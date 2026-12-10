@@ -1,0 +1,100 @@
+//! Sauvegarde et chargement de `.kadra.json`.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{model::Project, Error, Result};
+
+pub const PROJECT_FILE: &str = ".kadra.json";
+/// Fichiers dérivés (proxies, vignettes, temporaires), régénérables.
+pub const CACHE_DIR: &str = ".kadra";
+pub const MEDIA_DIR: &str = "media";
+pub const EXPORT_DIR: &str = "exports";
+const FORMAT_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct ProjectFile {
+    version: u32,
+    project: Project,
+}
+
+pub fn project_file(dir: &Path) -> PathBuf {
+    dir.join(PROJECT_FILE)
+}
+
+/// Écrit dans un fichier temporaire puis renomme, pour ne jamais laisser un
+/// projet à moitié écrit.
+pub fn save(dir: &Path, project: &Project) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let file = ProjectFile {
+        version: FORMAT_VERSION,
+        project: project.clone(),
+    };
+    let target = project_file(dir);
+    let temp = dir.join(format!("{PROJECT_FILE}.tmp"));
+    std::fs::write(&temp, serde_json::to_vec_pretty(&file)?)?;
+    std::fs::rename(&temp, &target)?;
+    Ok(())
+}
+
+pub fn load(dir: &Path) -> Result<Project> {
+    let file: ProjectFile = serde_json::from_slice(&std::fs::read(project_file(dir))?)?;
+    if file.version != FORMAT_VERSION {
+        return Err(Error::invalid(format!(
+            "version de projet non prise en charge : {}",
+            file.version
+        )));
+    }
+    let mut project = file.project;
+    project.tracks.iter_mut().for_each(|t| t.sort());
+    project.validate()?;
+    Ok(project)
+}
+
+/// Charge le projet du dossier, ou en crée un nouveau au nom du dossier.
+pub fn load_or_create(dir: &Path) -> Result<Project> {
+    if project_file(dir).exists() {
+        return load(dir);
+    }
+    let name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Mon short".into());
+    let project = Project::new(&name);
+    save(dir, &project)?;
+    Ok(project)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::tests::sample;
+
+    #[test]
+    fn round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = sample();
+        save(dir.path(), &project).unwrap();
+        save(dir.path(), &project).unwrap();
+        assert_eq!(load(dir.path()).unwrap(), project);
+    }
+
+    #[test]
+    fn creates_then_reloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let created = load_or_create(dir.path()).unwrap();
+        assert_eq!(load_or_create(dir.path()).unwrap(), created);
+    }
+
+    #[test]
+    fn refuses_corrupt_file_without_touching_it() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(project_file(dir.path()), "{oops").unwrap();
+        assert!(load_or_create(dir.path()).is_err());
+        assert_eq!(
+            std::fs::read_to_string(project_file(dir.path())).unwrap(),
+            "{oops"
+        );
+    }
+}

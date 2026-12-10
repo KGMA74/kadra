@@ -1,0 +1,377 @@
+//! Exécution de ffmpeg / ffprobe.
+
+use std::{
+    ffi::OsStr,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
+
+use serde::{Deserialize, Serialize};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, BufReader},
+    process::Command,
+};
+use tokio_util::sync::CancellationToken;
+
+use crate::{Error, Result};
+
+const EXE: &str = std::env::consts::EXE_SUFFIX;
+/// Seules entrées acceptées : un fichier local, jamais une URL cachée dans une playlist.
+const LOCAL_ONLY: [&str; 2] = ["-protocol_whitelist", "file,pipe"];
+
+#[derive(Debug, Clone)]
+pub struct Ffmpeg {
+    ffmpeg: PathBuf,
+    ffprobe: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MediaInfo {
+    pub duration: f64,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    pub has_audio: bool,
+}
+
+impl Ffmpeg {
+    /// Cherche les sidecars (avec ou sans suffixe de plateforme) dans `dirs`, puis
+    /// dans le PATH.
+    pub fn discover(dirs: &[PathBuf]) -> Result<Self> {
+        let path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect())
+            .unwrap_or_default();
+        let find = |tool: &str| {
+            dirs.iter()
+                .chain(&path_dirs)
+                .find_map(|dir| find_tool(dir, tool))
+                .ok_or_else(|| {
+                    Error::Ffmpeg(format!(
+                        "{tool} est introuvable (lancez scripts/fetch-ffmpeg.ps1)"
+                    ))
+                })
+        };
+        Ok(Self {
+            ffmpeg: find("ffmpeg")?,
+            ffprobe: find("ffprobe")?,
+        })
+    }
+
+    fn command(program: &Path) -> Command {
+        let mut command = Command::new(program);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        command
+    }
+
+    /// Lance ffmpeg jusqu'à la fin et retourne sa sortie d'erreur (analyses).
+    pub async fn run<S: AsRef<OsStr>>(&self, args: impl IntoIterator<Item = S>) -> Result<String> {
+        let output = Self::command(&self.ffmpeg)
+            .args(["-hide_banner", "-nostats", "-y"])
+            .args(args)
+            .output()
+            .await?;
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        if output.status.success() {
+            Ok(stderr)
+        } else {
+            Err(Error::Ffmpeg(tail(&stderr)))
+        }
+    }
+
+    /// Lance ffmpeg en remontant la progression (0..1) ; `cancel` tue le processus.
+    pub async fn run_with_progress<S: AsRef<OsStr>>(
+        &self,
+        args: impl IntoIterator<Item = S>,
+        cwd: &Path,
+        duration: f64,
+        cancel: &CancellationToken,
+        mut on_progress: impl FnMut(f64),
+    ) -> Result<()> {
+        let mut child = Self::command(&self.ffmpeg)
+            .current_dir(cwd)
+            .args(["-hide_banner", "-nostats", "-loglevel", "error", "-y"])
+            .args(["-progress", "pipe:1"])
+            .args(args)
+            .spawn()?;
+        let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
+            return Err(Error::Ffmpeg("sorties du processus indisponibles".into()));
+        };
+
+        // stderr est vidé en parallèle pour ne pas bloquer ffmpeg.
+        let errors = tokio::spawn(async move {
+            let mut bytes = Vec::new();
+            let _ = stderr.read_to_end(&mut bytes).await;
+            String::from_utf8_lossy(&bytes).into_owned()
+        });
+
+        let mut lines = BufReader::new(stdout).lines();
+        loop {
+            tokio::select! {
+                () = cancel.cancelled() => {
+                    child.kill().await?;
+                    return Err(Error::Cancelled);
+                }
+                line = lines.next_line() => match line? {
+                    Some(line) => {
+                        if let Some(seconds) = parse_progress(&line) {
+                            on_progress((seconds / duration).clamp(0.0, 1.0));
+                        }
+                    }
+                    None => break,
+                },
+            }
+        }
+        let status = child.wait().await?;
+        let stderr = errors.await.unwrap_or_default();
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Error::Ffmpeg(tail(&stderr)))
+        }
+    }
+
+    pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
+        let output = Self::command(&self.ffprobe)
+            .args(["-v", "error"])
+            .args(LOCAL_ONLY)
+            .args(["-print_format", "json", "-show_format", "-show_streams"])
+            .arg(path)
+            .output()
+            .await?;
+        if !output.status.success() {
+            return Err(Error::Ffmpeg(tail(&String::from_utf8_lossy(
+                &output.stderr,
+            ))));
+        }
+        parse_probe(&output.stdout)
+    }
+
+    /// Proxy 540p (petit côté) avec images clés rapprochées, pour une recherche rapide.
+    pub async fn proxy(
+        &self,
+        source: &Path,
+        target: &Path,
+        has_video: bool,
+        duration: f64,
+        cancel: &CancellationToken,
+        on_progress: impl FnMut(f64),
+    ) -> Result<()> {
+        let options = if has_video {
+            "-map 0:v:0 -map 0:a:0? \
+             -vf scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)',setsar=1,format=yuv420p \
+             -c:v libx264 -preset veryfast -crf 27 -g 15 \
+             -c:a aac -b:a 128k -ac 2 -movflags +faststart"
+        } else {
+            "-map 0:a:0 -vn -c:a aac -b:a 160k -ac 2 -movflags +faststart"
+        };
+        let args = input(&[], source)
+            .into_iter()
+            .chain(options.split_whitespace().map(OsStr::new))
+            .chain([target.as_os_str()]);
+        let cwd = target.parent().unwrap_or(Path::new("."));
+        self.run_with_progress(args, cwd, duration, cancel, on_progress)
+            .await
+    }
+
+    pub async fn thumbnail(&self, source: &Path, target: &Path, duration: f64) -> Result<()> {
+        let at = format!("{:.3}", (duration * 0.1).min(1.0));
+        let options = "-map 0:v:0 -frames:v 1 -update 1 -vf scale=240:-2 -q:v 4";
+        let args = input(&["-ss", &at], source)
+            .into_iter()
+            .chain(options.split_whitespace().map(OsStr::new))
+            .chain([target.as_os_str()]);
+        self.run(args).await.map(|_| ())
+    }
+
+    /// Applique un filtre audio d'analyse et retourne le journal de ffmpeg.
+    pub async fn analyze_audio(&self, source: &Path, filter: &str) -> Result<String> {
+        let options = ["-map", "0:a:0", "-af", filter, "-f", "null", "-"];
+        let args = input(&[], source)
+            .into_iter()
+            .chain(options.iter().map(OsStr::new));
+        self.run(args).await
+    }
+}
+
+fn input<'a>(options: &[&'a str], source: &'a Path) -> Vec<&'a OsStr> {
+    LOCAL_ONLY
+        .iter()
+        .chain(options)
+        .chain(&["-i"])
+        .map(|s| OsStr::new(*s))
+        .chain([source.as_os_str()])
+        .collect()
+}
+
+fn find_tool(dir: &Path, tool: &str) -> Option<PathBuf> {
+    let plain = dir.join(format!("{tool}{EXE}"));
+    if plain.is_file() {
+        return Some(plain);
+    }
+    let prefix = format!("{tool}-{}", std::env::consts::ARCH);
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|path| {
+            path.is_file()
+                && path
+                    .file_name()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|name| name.starts_with(&prefix))
+        })
+}
+
+/// Dernières lignes utiles d'un message d'erreur.
+fn tail(stderr: &str) -> String {
+    let lines: Vec<&str> = stderr.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return "échec sans message".into();
+    }
+    lines[lines.len().saturating_sub(6)..].join("\n")
+}
+
+fn parse_progress(line: &str) -> Option<f64> {
+    let micros: f64 = line.strip_prefix("out_time_us=")?.trim().parse().ok()?;
+    Some(micros / 1_000_000.0)
+}
+
+#[derive(Deserialize)]
+struct ProbeOutput {
+    #[serde(default)]
+    streams: Vec<ProbeStream>,
+    format: Option<ProbeFormat>,
+}
+
+#[derive(Deserialize)]
+struct ProbeFormat {
+    duration: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ProbeStream {
+    codec_type: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    avg_frame_rate: Option<String>,
+    duration: Option<String>,
+    #[serde(default)]
+    disposition: ProbeDisposition,
+    #[serde(default)]
+    side_data_list: Vec<ProbeSideData>,
+}
+
+#[derive(Deserialize, Default)]
+struct ProbeDisposition {
+    #[serde(default)]
+    attached_pic: u8,
+}
+
+#[derive(Deserialize)]
+struct ProbeSideData {
+    rotation: Option<f64>,
+}
+
+fn parse_probe(json: &[u8]) -> Result<MediaInfo> {
+    let probe: ProbeOutput = serde_json::from_slice(json)
+        .map_err(|e| Error::Ffmpeg(format!("réponse de ffprobe illisible : {e}")))?;
+    let of_kind = |kind: &str| {
+        let kind = kind.to_owned();
+        // La pochette d'un MP3 est un flux vidéo qui n'en est pas un.
+        probe.streams.iter().find(move |s| {
+            s.codec_type.as_deref() == Some(&kind) && s.disposition.attached_pic == 0
+        })
+    };
+    let (video, audio) = (of_kind("video"), of_kind("audio"));
+    let main = video
+        .or(audio)
+        .ok_or_else(|| Error::invalid("ce fichier ne contient ni vidéo ni audio"))?;
+
+    let parse = |d: Option<&String>| d.and_then(|d| d.parse::<f64>().ok()).filter(|d| *d > 0.0);
+    let duration = parse(main.duration.as_ref())
+        .or_else(|| parse(probe.format.as_ref().and_then(|f| f.duration.as_ref())))
+        .ok_or_else(|| Error::invalid("ce fichier n'a pas de durée : ni vidéo, ni audio"))?;
+
+    let (mut width, mut height) = video
+        .map(|v| (v.width.unwrap_or(0), v.height.unwrap_or(0)))
+        .unwrap_or_default();
+    // ffmpeg applique la rotation au décodage (vidéos de téléphone).
+    let rotated = video.is_some_and(|v| {
+        v.side_data_list
+            .iter()
+            .filter_map(|s| s.rotation)
+            .any(|r| (r.abs() % 180.0 - 90.0).abs() < 1.0)
+    });
+    if rotated {
+        std::mem::swap(&mut width, &mut height);
+    }
+    Ok(MediaInfo {
+        duration,
+        width,
+        height,
+        fps: video
+            .and_then(|v| v.avg_frame_rate.as_deref())
+            .and_then(parse_rate)
+            .unwrap_or(0.0),
+        has_audio: audio.is_some(),
+    })
+}
+
+fn parse_rate(rate: &str) -> Option<f64> {
+    let (num, den) = rate.split_once('/')?;
+    let (num, den): (f64, f64) = (num.parse().ok()?, den.parse().ok()?);
+    (den > 0.0).then(|| num / den)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probe_rotated_phone_video() {
+        let json = br#"{"streams":[
+            {"codec_type":"video","width":1920,"height":1080,"avg_frame_rate":"30000/1001",
+             "duration":"12.5","side_data_list":[{"rotation":-90}]},
+            {"codec_type":"audio","duration":"12.4"}],
+            "format":{"duration":"12.51"}}"#;
+        let info = parse_probe(json).unwrap();
+        assert_eq!(
+            (info.width, info.height, info.has_audio),
+            (1080, 1920, true)
+        );
+        assert_eq!(info.duration, 12.5);
+        assert!((info.fps - 29.97).abs() < 0.01);
+    }
+
+    #[test]
+    fn probe_mp3_with_cover() {
+        let json = br#"{"streams":[
+            {"codec_type":"audio","duration":"61.2"},
+            {"codec_type":"video","width":600,"height":600,"disposition":{"attached_pic":1}}],
+            "format":{"duration":"61.2"}}"#;
+        let info = parse_probe(json).unwrap();
+        assert_eq!((info.width, info.duration, info.has_audio), (0, 61.2, true));
+    }
+
+    #[test]
+    fn probe_rejects_still_image() {
+        let json = br#"{"streams":[{"codec_type":"video","width":600,"height":600}],"format":{}}"#;
+        assert!(parse_probe(json).is_err());
+    }
+
+    #[test]
+    fn progress_lines() {
+        assert_eq!(parse_progress("out_time_us=1500000"), Some(1.5));
+        assert_eq!(parse_progress("out_time_us=N/A"), None);
+        assert_eq!(parse_progress("frame=12"), None);
+    }
+}

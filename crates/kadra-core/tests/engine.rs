@@ -1,0 +1,315 @@
+//! Parcours complet avec le vrai ffmpeg (ignoré s'il est absent).
+
+#![allow(clippy::unwrap_used)]
+
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Arc,
+    time::Duration,
+};
+
+use kadra_core::{
+    command::Origin,
+    engine::Event,
+    ffmpeg::Ffmpeg,
+    intent::EditIntent,
+    jobs::{Job, JobStatus},
+    render::{Preset, Quality},
+    Engine, Error,
+};
+use serde_json::json;
+
+fn binaries() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/binaries")
+}
+
+fn ffmpeg() -> Option<Ffmpeg> {
+    let found = Ffmpeg::discover(&[binaries()]).ok();
+    if found.is_none() {
+        eprintln!("ffmpeg absent : test ignoré");
+    }
+    found
+}
+
+/// Génère un fichier de test.
+fn generate(target: &Path, args: &[&str]) {
+    let exe = std::fs::read_dir(binaries())
+        .ok()
+        .and_then(|mut dir| {
+            dir.find_map(|e| {
+                let path = e.ok()?.path();
+                let name = path.file_name()?.to_str()?;
+                name.starts_with("ffmpeg").then(|| path.clone())
+            })
+        })
+        .unwrap_or_else(|| "ffmpeg".into());
+    let status = Command::new(exe)
+        .args(["-v", "error", "-y"])
+        .args(args)
+        .arg(target)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn video(target: &Path) {
+    let args = "-f lavfi -i testsrc=s=640x360:r=25:d=4 -f lavfi -i sine=f=300:d=4 \
+                -pix_fmt yuv420p -c:v libx264 -preset ultrafast -shortest";
+    generate(target, &args.split_whitespace().collect::<Vec<_>>());
+}
+
+/// 1 s de son, 1 s de silence, 1 s de son.
+fn voice(target: &Path) {
+    let source = "aevalsrc='0.4*sin(2*PI*440*t)*(lt(t,1)+gte(t,2))':d=3:s=48000";
+    generate(target, &["-f", "lavfi", "-i", source]);
+}
+
+fn edit(engine: &Engine, json: serde_json::Value) -> uuid::Uuid {
+    let intent: EditIntent = serde_json::from_value(json).unwrap();
+    engine.edit(intent, Origin::Ui).unwrap().clip_id.unwrap()
+}
+
+async fn wait(engine: &Engine, id: uuid::Uuid) -> Job {
+    for _ in 0..600 {
+        let job = engine.jobs().get(id).unwrap();
+        if job.status != JobStatus::Running {
+            return job;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("tâche trop longue");
+}
+
+async fn wait_for_proxies(engine: &Engine) {
+    for _ in 0..600 {
+        let media = engine.state().project.media;
+        if media.iter().all(|m| m.proxy_path.is_some()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("proxies trop longs : {:?}", engine.jobs().list());
+}
+
+fn open(ffmpeg: Ffmpeg, dir: &Path) -> Arc<Engine> {
+    Engine::new(ffmpeg, dir).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn import_edit_export() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let outside = tempfile::tempdir().unwrap();
+    // Espaces, accents et apostrophe dans les chemins.
+    let dir = outside.path().join("mon projet d'été");
+    let clip_file = outside.path().join("scène 1.mp4");
+    let voice_file = outside.path().join("voix.wav");
+    video(&clip_file);
+    voice(&voice_file);
+
+    let engine = open(ffmpeg.clone(), &dir);
+    let scene = engine.import_media(&clip_file, Origin::Ui).await.unwrap();
+    let voice = engine.import_media(&voice_file, Origin::Ui).await.unwrap();
+    assert_eq!(
+        (scene.width, scene.height, scene.has_audio),
+        (640, 360, true)
+    );
+    assert!(!voice.has_video());
+    assert!(
+        dir.join(&scene.path).is_file(),
+        "le média est copié dans le projet"
+    );
+
+    wait_for_proxies(&engine).await;
+    let state = engine.state();
+    for media in &state.project.media {
+        let proxy = media.proxy_path.as_ref().unwrap();
+        let info = ffmpeg.probe(&dir.join(proxy)).await.unwrap();
+        assert!((info.duration - media.duration).abs() < 0.2);
+        if media.has_video() {
+            assert_eq!(info.height, 540);
+            assert!(dir.join(media.thumbnail_path.as_ref().unwrap()).is_file());
+        }
+    }
+
+    // Montage : deux scènes, un texte piégeux, voix et musique (donc ducking).
+    let music = state.project.tracks[3].id;
+    let first = edit(
+        &engine,
+        json!({"type": "add_clip", "media_id": scene.id, "out_point": 2.0}),
+    );
+    for clip in [
+        json!({"type": "add_clip", "media_id": scene.id, "in_point": 1.0}),
+        json!({"type": "add_clip", "media_id": voice.id, "start": 0.5}),
+        json!({"type": "add_clip", "media_id": voice.id, "track_id": music, "start": 0.0}),
+        json!({
+            "type": "add_text", "start": 0.2, "duration": 2.0,
+            "content": "L'été : 100%\n[ça marche]; \\o/", "background": "#00000080"
+        }),
+        json!({
+            "type": "set_audio", "clip_id": first,
+            "volume_db": -3.0, "fade_in": 0.3, "fade_out": 0.3
+        }),
+    ] {
+        edit(&engine, clip);
+    }
+    assert_eq!(engine.state().duration, 5.0);
+
+    // Image.
+    let png = engine.frame_png(1.0).await.unwrap();
+    assert!(png.starts_with(b"\x89PNG"));
+    assert!(engine.frame_png(99.0).await.is_ok(), "noir après la fin");
+
+    // Exports.
+    for (preset, size) in [
+        (Preset::Shorts, (1080, 1920)),
+        (Preset::Youtube, (1920, 1080)),
+    ] {
+        let mut events = engine.subscribe();
+        let job = engine.start_render(Quality::Export(preset), None).unwrap();
+        let job = wait(&engine, job.id).await;
+        assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+        let output = job.output.unwrap();
+        let info = ffmpeg.probe(&output).await.unwrap();
+        assert_eq!((info.width, info.height), size);
+        assert!(
+            (info.duration - 5.0).abs() < 0.05,
+            "durée {}",
+            info.duration
+        );
+        assert!((info.fps - 30.0).abs() < 0.01);
+        assert!(info.has_audio);
+
+        let mut progressed = false;
+        while let Ok(event) = events.try_recv() {
+            progressed |= matches!(event, Event::Job(j) if j.progress > 0.0 && j.progress < 1.0);
+        }
+        assert!(progressed, "la progression doit remonter");
+    }
+    let temp = std::fs::read_dir(dir.join(".kadra/tmp")).unwrap().count();
+    assert_eq!(temp, 0, "les fichiers temporaires sont supprimés");
+
+    // Sauvegarde puis réouverture.
+    engine.save().await.unwrap();
+    assert!(!engine.state().dirty);
+    let reopened = open(ffmpeg, &dir);
+    assert_eq!(reopened.state().project, engine.state().project);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn analysis() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    voice(&dir.path().join("voix.wav"));
+    let engine = open(ffmpeg, dir.path());
+    let media = engine
+        .import_media(Path::new("voix.wav"), Origin::Mcp)
+        .await
+        .unwrap();
+    assert_eq!(
+        media.path,
+        Path::new("voix.wav"),
+        "déjà dans le projet : pas de copie"
+    );
+
+    let silences = engine.detect_silences(media.id, -35.0, 0.4).await.unwrap();
+    assert_eq!(silences.len(), 1);
+    assert!((silences[0].start - 1.0).abs() < 0.05 && (silences[0].end - 2.0).abs() < 0.05);
+
+    let loudness = engine.loudness(media.id).await.unwrap();
+    assert!(
+        (-30.0..0.0).contains(&loudness.integrated_lufs),
+        "{loudness:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelling_an_export_leaves_nothing() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    video(&dir.path().join("a.mp4"));
+    let engine = open(ffmpeg, dir.path());
+    let media = engine
+        .import_media(Path::new("a.mp4"), Origin::Mcp)
+        .await
+        .unwrap();
+    wait_for_proxies(&engine).await;
+    for _ in 0..10 {
+        edit(&engine, json!({"type": "add_clip", "media_id": media.id}));
+    }
+    let export = Quality::Export(Preset::Shorts);
+    let job = engine.start_render(export, None).unwrap();
+    assert!(engine.start_render(export, None).is_err(), "déjà en cours");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    engine.jobs().cancel(job.id).unwrap();
+    assert_eq!(wait(&engine, job.id).await.status, JobStatus::Cancelled);
+    let exported = std::fs::read_dir(dir.path().join("exports")).map_or(0, Iterator::count);
+    assert_eq!(exported, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_cannot_import_outside_the_project() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.mp4");
+    std::fs::write(&secret, "x").unwrap();
+    let engine = open(ffmpeg, &outside.path().join("projet"));
+    for path in [secret.as_path(), Path::new("../secret.mp4")] {
+        let error = engine.import_media(path, Origin::Mcp).await.unwrap_err();
+        assert!(matches!(error, Error::PathForbidden(_)), "{error}");
+    }
+    let not_media = Path::new(".kadra.json");
+    let error = engine
+        .import_media(not_media, Origin::Mcp)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Invalid(_)), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invalid_media_is_not_kept() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let outside = tempfile::tempdir().unwrap();
+    let fake = outside.path().join("faux.mp4");
+    std::fs::write(&fake, "pas une vidéo").unwrap();
+    let dir = outside.path().join("projet");
+    let engine = open(ffmpeg, &dir);
+    assert!(engine.import_media(&fake, Origin::Ui).await.is_err());
+    assert!(engine.state().project.media.is_empty());
+    assert_eq!(std::fs::read_dir(dir.join("media")).unwrap().count(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn autosave_writes_the_project() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(ffmpeg, dir.path());
+    tokio::spawn(Arc::clone(&engine).autosave());
+    edit(
+        &engine,
+        json!({"type": "add_text", "start": 0.0, "duration": 1.0, "content": "Salut"}),
+    );
+    assert!(engine.state().dirty);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!engine.state().dirty);
+    let saved = kadra_core::storage::load(dir.path()).unwrap();
+    assert_eq!(saved.duration(), 1.0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn confirmation() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(ffmpeg, dir.path());
+    for accepted in [true, false] {
+        let mut events = engine.subscribe();
+        let asking = Arc::clone(&engine);
+        let task =
+            tokio::spawn(async move { asking.confirm("Exporter ?".into(), "a.mp4".into()).await });
+        let Ok(Event::Confirm(request)) = events.recv().await else {
+            panic!("pas de demande")
+        };
+        engine.resolve_confirmation(request.id, accepted);
+        assert_eq!(task.await.unwrap().is_ok(), accepted);
+    }
+}

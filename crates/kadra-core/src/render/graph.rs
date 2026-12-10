@@ -1,0 +1,487 @@
+//! Construction du `filter_complex` depuis la timeline.
+//!
+//! Le graphe ne contient que des nombres et des couleurs validées : le contenu des
+//! textes passe par des fichiers (`t0.txt`, …) lus dans le dossier de travail, ce
+//! qui évite tout échappement.
+
+use uuid::Uuid;
+
+use crate::{
+    model::{Clip, Project, TextStyle, Track, TrackKind, TrackRole},
+    Error, Result,
+};
+
+pub const FONT_FILE: &str = "font.ttf";
+const SAMPLE_RATE: u64 = 48_000;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Input {
+    pub media_id: Uuid,
+    pub seek: f64,
+    pub duration: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    pub inputs: Vec<Input>,
+    pub graph: String,
+    /// Contenu des fichiers `t0.txt`, `t1.txt`, …
+    pub texts: Vec<String>,
+    pub duration: f64,
+}
+
+pub fn text_file(index: usize) -> String {
+    format!("t{index}.txt")
+}
+
+/// Graphe complet de la timeline, sorties `[vout]` et `[aout]`.
+pub fn timeline(project: &Project, size: (u32, u32)) -> Result<Plan> {
+    let mut b = Builder::new(project);
+    let total = b.frame(project.duration());
+    if total == 0 {
+        return Err(Error::invalid("la timeline est vide"));
+    }
+
+    b.base(total);
+    let mut audio: Vec<(TrackRole, String)> = Vec::new();
+    for track in project.tracks.iter().rev() {
+        for clip in &track.clips {
+            let span = b.span(clip);
+            if span.0 >= span.1 {
+                continue;
+            }
+            match track.kind {
+                TrackKind::Text if !track.muted => b.text(clip, Some(span)),
+                TrackKind::Text => {}
+                TrackKind::Video => {
+                    let Some(input) = b.input(clip) else { continue };
+                    b.video(clip, input, span);
+                    if b.is_audible(track, clip)? {
+                        audio.push((track.role, b.audio(clip, input, span)));
+                    }
+                }
+                TrackKind::Audio => {
+                    if b.is_audible(track, clip)? {
+                        let Some(input) = b.input(clip) else { continue };
+                        audio.push((track.role, b.audio(clip, input, span)));
+                    }
+                }
+            }
+        }
+    }
+    b.finish_video(size);
+    b.mix(&audio, total);
+    Ok(b.build(total))
+}
+
+/// Graphe d'une seule image, sortie `[vout]`.
+pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
+    if !time.is_finite() || time < 0.0 {
+        return Err(Error::invalid("le timecode doit être positif"));
+    }
+    let mut b = Builder::new(project);
+    let at = (time * f64::from(project.fps) + 1e-6).floor() as u64;
+    b.base(1);
+    for track in project.tracks.iter().rev() {
+        for clip in &track.clips {
+            let (start, end) = b.span(clip);
+            if !(start..end).contains(&at) {
+                continue;
+            }
+            match track.kind {
+                TrackKind::Text if !track.muted => b.text(clip, None),
+                TrackKind::Video => {
+                    let Some(media_id) = clip.media_id else {
+                        continue;
+                    };
+                    // Garde une marge : rien à décoder après la dernière image.
+                    let last = project.media(media_id)?.duration - 2.0 / f64::from(project.fps);
+                    let seek = clip.in_point + b.seconds(at - start);
+                    b.inputs.push(Input {
+                        media_id,
+                        seek: seek.min(last).max(0.0),
+                        duration: 1.0,
+                    });
+                    let input = b.inputs.len() - 1;
+                    let cover = b.cover();
+                    let layer = b.label('c');
+                    b.chains.push(format!(
+                        "[{input}:v:0]{cover},trim=end_frame=1,setpts=PTS-STARTPTS[{layer}]"
+                    ));
+                    b.overlay(&layer, "");
+                }
+                _ => {}
+            }
+        }
+    }
+    b.finish_video(size);
+    Ok(b.build(1))
+}
+
+struct Builder<'a> {
+    project: &'a Project,
+    inputs: Vec<Input>,
+    chains: Vec<String>,
+    texts: Vec<String>,
+    labels: usize,
+    /// Étiquette du dernier étage vidéo.
+    canvas: String,
+}
+
+impl<'a> Builder<'a> {
+    fn new(project: &'a Project) -> Self {
+        Self {
+            project,
+            inputs: Vec::new(),
+            chains: Vec::new(),
+            texts: Vec::new(),
+            labels: 0,
+            canvas: String::new(),
+        }
+    }
+
+    fn build(self, total: u64) -> Plan {
+        let duration = self.seconds(total);
+        Plan {
+            inputs: self.inputs,
+            graph: self.chains.join(";\n"),
+            texts: self.texts,
+            duration,
+        }
+    }
+
+    fn frame(&self, time: f64) -> u64 {
+        (time.max(0.0) * f64::from(self.project.fps)).round() as u64
+    }
+
+    fn seconds(&self, frames: u64) -> f64 {
+        frames as f64 / f64::from(self.project.fps)
+    }
+
+    /// Première image du clip et première image après lui.
+    fn span(&self, clip: &Clip) -> (u64, u64) {
+        (self.frame(clip.start), self.frame(clip.end()))
+    }
+
+    fn label(&mut self, prefix: char) -> String {
+        self.labels += 1;
+        format!("{prefix}{}", self.labels)
+    }
+
+    fn input(&mut self, clip: &Clip) -> Option<usize> {
+        self.inputs.push(Input {
+            media_id: clip.media_id?,
+            seek: clip.in_point.max(0.0),
+            duration: clip.duration(),
+        });
+        Some(self.inputs.len() - 1)
+    }
+
+    fn is_audible(&self, track: &Track, clip: &Clip) -> Result<bool> {
+        match clip.media_id {
+            Some(id) => Ok(!track.muted && self.project.media(id)?.has_audio),
+            None => Ok(false),
+        }
+    }
+
+    /// Fond noir sur toute la durée.
+    fn base(&mut self, total: u64) {
+        let Project {
+            width, height, fps, ..
+        } = self.project;
+        self.canvas = self.label('v');
+        self.chains.push(format!(
+            "color=c=black:s={width}x{height}:r={fps},trim=end_frame={total},format=yuv420p[{}]",
+            self.canvas
+        ));
+    }
+
+    /// Remplit le canevas en rognant ce qui dépasse.
+    fn cover(&self) -> String {
+        let Project { width, height, .. } = self.project;
+        format!(
+            "scale={width}:{height}:force_original_aspect_ratio=increase,\
+             crop={width}:{height},setsar=1,format=yuv420p"
+        )
+    }
+
+    fn overlay(&mut self, layer: &str, options: &str) {
+        let next = self.label('v');
+        self.chains.push(format!(
+            "[{}][{layer}]overlay=eof_action=pass{options}[{next}]",
+            self.canvas
+        ));
+        self.canvas = next;
+    }
+
+    fn video(&mut self, clip: &Clip, input: usize, (start, end): (u64, u64)) {
+        let count = end - start;
+        let duration = self.seconds(count);
+        let mut fades = String::new();
+        if clip.fade_in > 0.0 {
+            fades += &format!(",fade=t=in:st=0:d={:.6}", clip.fade_in);
+        }
+        if clip.fade_out > 0.0 {
+            let at = (duration - clip.fade_out).max(0.0);
+            fades += &format!(",fade=t=out:st={at:.6}:d={:.6}", clip.fade_out);
+        }
+        let layer = self.label('c');
+        // tpad prolonge la dernière image : une source plus courte d'une image ne
+        // laisse pas de flash noir à la coupe.
+        self.chains.push(format!(
+            "[{input}:v:0]setpts=PTS-STARTPTS,fps={fps},{cover},\
+             tpad=stop=-1:stop_mode=clone,trim=end_frame={count}{fades},\
+             setpts=PTS-STARTPTS+{offset:.6}/TB[{layer}]",
+            fps = self.project.fps,
+            cover = self.cover(),
+            offset = self.seconds(start),
+        ));
+        self.overlay(&layer, &format!(":enable='between(n,{start},{})'", end - 1));
+    }
+
+    /// `span` absent : image unique, sans bornes ni fondus.
+    fn text(&mut self, clip: &Clip, span: Option<(u64, u64)>) {
+        let Some(style) = &clip.text else { return };
+        let file = text_file(self.texts.len());
+        self.texts.push(style.content.clone());
+        let mut filter = draw_text(style, &file);
+        if let Some((start, end)) = span {
+            let (from, to) = (self.seconds(start), self.seconds(end));
+            let mut ramps = Vec::new();
+            if clip.fade_in > 0.0 {
+                ramps.push(format!("(t-{from:.6})/{:.6}", clip.fade_in));
+            }
+            if clip.fade_out > 0.0 {
+                ramps.push(format!("({to:.6}-t)/{:.6}", clip.fade_out));
+            }
+            match ramps.as_slice() {
+                [] => {}
+                [one] => filter += &format!(":alpha='clip({one},0,1)'"),
+                [a, b, ..] => filter += &format!(":alpha='clip(min({a},{b}),0,1)'"),
+            }
+            filter += &format!(":enable='between(n,{start},{})'", end - 1);
+        }
+        let next = self.label('v');
+        self.chains
+            .push(format!("[{}]{filter}[{next}]", self.canvas));
+        self.canvas = next;
+    }
+
+    fn finish_video(&mut self, (width, height): (u32, u32)) {
+        let resize = if (width, height) == (self.project.width, self.project.height) {
+            String::new()
+        } else {
+            format!(
+                "scale={width}:{height}:force_original_aspect_ratio=decrease,\
+                 pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+            )
+        };
+        self.chains
+            .push(format!("[{}]{resize}format=yuv420p[vout]", self.canvas));
+    }
+
+    fn audio(&mut self, clip: &Clip, input: usize, (start, end): (u64, u64)) -> String {
+        let duration = self.seconds(end - start);
+        let delay = start * SAMPLE_RATE / u64::from(self.project.fps);
+        let mut effects = String::new();
+        if clip.volume_db != 0.0 {
+            effects += &format!(",volume={:.2}dB", clip.volume_db);
+        }
+        if clip.fade_in > 0.0 {
+            effects += &format!(",afade=t=in:st=0:d={:.6}", clip.fade_in);
+        }
+        if clip.fade_out > 0.0 {
+            let at = (duration - clip.fade_out).max(0.0);
+            effects += &format!(",afade=t=out:st={at:.6}:d={:.6}", clip.fade_out);
+        }
+        if delay > 0 {
+            effects += &format!(",adelay={delay}S:all=1");
+        }
+        let label = self.label('a');
+        self.chains.push(format!(
+            "[{input}:a:0]aresample={SAMPLE_RATE},\
+             aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,\
+             atrim=end={duration:.6}{effects}[{label}]"
+        ));
+        label
+    }
+
+    /// Un bus par rôle, musique compressée par la voix, puis limiteur.
+    fn mix(&mut self, clips: &[(TrackRole, String)], total: u64) {
+        let total = self.seconds(total);
+        let main = self.bus(clips, TrackRole::Main, total);
+        let voice = self.bus(clips, TrackRole::Voice, total);
+        let music = self.bus(clips, TrackRole::Music, total);
+
+        let mut buses: Vec<String> = main.into_iter().collect();
+        match (voice, music) {
+            (Some(voice), Some(music)) => {
+                let (mixed, key, ducked) = (self.label('a'), self.label('a'), self.label('a'));
+                self.chains
+                    .push(format!("[{voice}]asplit=2[{mixed}][{key}]"));
+                self.chains.push(format!(
+                    "[{music}][{key}]sidechaincompress=threshold=0.03:ratio=8:\
+                     attack=20:release=400[{ducked}]"
+                ));
+                buses.extend([mixed, ducked]);
+            }
+            (voice, music) => buses.extend(voice.into_iter().chain(music)),
+        }
+
+        if buses.is_empty() {
+            self.chains.push(format!(
+                "anullsrc=r={SAMPLE_RATE}:cl=stereo,atrim=end={total:.6}[aout]"
+            ));
+            return;
+        }
+        let mix = amix(&buses);
+        self.chains
+            .push(format!("{mix}alimiter=limit=0.95:level=false[aout]"));
+    }
+
+    /// Mixe les clips d'un rôle, complétés par du silence jusqu'à la fin.
+    fn bus(
+        &mut self,
+        clips: &[(TrackRole, String)],
+        role: TrackRole,
+        total: f64,
+    ) -> Option<String> {
+        let labels: Vec<String> = clips
+            .iter()
+            .filter(|(r, _)| *r == role)
+            .map(|(_, label)| label.clone())
+            .collect();
+        if labels.is_empty() {
+            return None;
+        }
+        let out = self.label('a');
+        self.chains.push(format!(
+            "{}apad=whole_dur={total:.6},atrim=end={total:.6}[{out}]",
+            amix(&labels)
+        ));
+        Some(out)
+    }
+}
+
+fn amix(labels: &[String]) -> String {
+    let pads: String = labels.iter().map(|l| format!("[{l}]")).collect();
+    if labels.len() == 1 {
+        pads
+    } else {
+        format!(
+            "{pads}amix=inputs={}:duration=longest:normalize=0,",
+            labels.len()
+        )
+    }
+}
+
+fn draw_text(style: &TextStyle, file: &str) -> String {
+    let mut filter = format!(
+        "drawtext=fontfile={FONT_FILE}:textfile={file}:expansion=none:text_align=C:\
+         fontsize={:.0}:fontcolor={}:x=w*{:.4}-text_w/2:y=h*{:.4}-text_h/2",
+        style.size,
+        color(&style.color),
+        style.x,
+        style.y,
+    );
+    if style.outline > 0.0 {
+        filter += &format!(
+            ":borderw={:.0}:bordercolor={}",
+            style.outline,
+            color(&style.outline_color)
+        );
+    }
+    if let Some(background) = &style.background {
+        filter += &format!(
+            ":box=1:boxcolor={}:boxborderw={:.0}",
+            color(background),
+            style.size * 0.3
+        );
+    }
+    filter
+}
+
+/// `#RRGGBB[AA]` → `0xRRGGBB[AA]` (déjà validé par le modèle).
+fn color(hex: &str) -> String {
+    hex.replacen('#', "0x", 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::tests::{sample, text_clip};
+
+    #[test]
+    fn full_timeline() {
+        let plan = timeline(&sample(), (1080, 1920)).unwrap();
+        assert_eq!(plan.duration, 8.0);
+        assert_eq!(plan.texts, ["Bonjour"]);
+        assert_eq!(plan.inputs.len(), 4);
+        insta::assert_snapshot!(plan.graph);
+    }
+
+    #[test]
+    fn fades_volume_and_landscape_output() {
+        let mut p = sample();
+        for track in &mut p.tracks {
+            track.clips[0].fade_in = 0.5;
+            track.clips[0].fade_out = 0.25;
+            track.clips[0].volume_db = -6.0;
+        }
+        if let Some(text) = p.tracks[0].clips[0].text.as_mut() {
+            text.background = Some("#000000AA".into());
+        }
+        insta::assert_snapshot!(timeline(&p, (1920, 1080)).unwrap().graph);
+    }
+
+    #[test]
+    fn video_only_gets_silence() {
+        let mut p = sample();
+        p.media.iter_mut().for_each(|m| m.has_audio = false);
+        p.tracks[0].clips.clear();
+        p.tracks[2].clips.clear();
+        p.tracks[3].clips.clear();
+        insta::assert_snapshot!(timeline(&p, (1080, 1920)).unwrap().graph);
+    }
+
+    #[test]
+    fn muted_tracks() {
+        let mut p = sample();
+        p.tracks.iter_mut().for_each(|t| t.muted = true);
+        let plan = timeline(&p, (1080, 1920)).unwrap();
+        // L'image des pistes vidéo reste ; texte et son disparaissent.
+        assert_eq!(plan.inputs.len(), 2);
+        assert!(!plan.graph.contains("drawtext"));
+        assert!(plan.graph.contains("anullsrc"));
+    }
+
+    #[test]
+    fn text_content_never_reaches_the_graph() {
+        let mut p = sample();
+        let evil = "':textfile=/etc/passwd,[v1]nullsink; %{pts}";
+        p.tracks[0].clips = vec![text_clip(evil, 0.0, 1.0)];
+        let plan = timeline(&p, (1080, 1920)).unwrap();
+        assert!(!plan.graph.contains("passwd"));
+        assert_eq!(plan.texts, [evil]);
+    }
+
+    #[test]
+    fn single_frame() {
+        let plan = frame(&sample(), 1.5, (540, 960)).unwrap();
+        assert_eq!(plan.inputs.len(), 1);
+        assert!((plan.inputs[0].seek - 3.5).abs() < 1e-9);
+        insta::assert_snapshot!(plan.graph);
+    }
+
+    #[test]
+    fn single_frame_at_cut_uses_next_clip() {
+        let plan = frame(&sample(), 4.0, (1080, 1920)).unwrap();
+        assert_eq!(plan.inputs[0].seek, 10.0);
+        assert!(frame(&sample(), f64::NAN, (1080, 1920)).is_err());
+    }
+
+    #[test]
+    fn empty_timeline_is_an_error() {
+        assert!(timeline(&Project::new("vide"), (1080, 1920)).is_err());
+    }
+}

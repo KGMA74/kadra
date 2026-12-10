@@ -1,0 +1,681 @@
+//! Moteur partagé par l'UI et le serveur MCP : il détient le projet, seule source
+//! de vérité, et publie chaque changement.
+
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use serde::Serialize;
+use tokio::sync::{broadcast, oneshot, Notify, Semaphore};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+use crate::{
+    analysis::{self, Loudness, Silence},
+    command::{History, ImportMedia, Origin},
+    ffmpeg::{Ffmpeg, MediaInfo},
+    intent::{EditIntent, EditOutcome},
+    jobs::{Job, JobKind, Jobs},
+    model::{file_name, MediaItem, Project},
+    paths,
+    render::{self, Quality},
+    storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR},
+    Error, Result,
+};
+
+const EXTENSIONS: [&str; 14] = [
+    "mp4", "mov", "m4v", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus",
+    "wma",
+];
+const CONFIRM_TIMEOUT: Duration = Duration::from_secs(55);
+const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);
+const JOURNAL_LIMIT: usize = 500;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectState {
+    pub revision: u64,
+    pub dir: PathBuf,
+    pub project: Project,
+    pub duration: f64,
+    pub dirty: bool,
+    pub undo_label: Option<String>,
+    pub redo_label: Option<String>,
+    /// Commandes MCP encore annulables.
+    pub mcp_edits: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct JournalEntry {
+    pub id: Uuid,
+    /// Millisecondes Unix.
+    pub time: u64,
+    pub tool: String,
+    pub summary: String,
+    pub ok: bool,
+    /// Vrai si l'appel a modifié le projet.
+    pub edit: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ConfirmRequest {
+    pub id: Uuid,
+    pub title: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    Project(Box<ProjectState>),
+    Job(Job),
+    Journal(JournalEntry),
+    Confirm(ConfirmRequest),
+    /// La demande n'attend plus de réponse.
+    ConfirmClosed(Uuid),
+    /// Un client MCP s'est connecté.
+    McpClient(String),
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct UndoMcp {
+    pub undone: usize,
+    /// Restantes, protégées par une modification plus récente de l'utilisateur.
+    pub remaining: usize,
+}
+
+struct Editor {
+    /// Change à chaque ouverture de projet, pour ignorer les tâches périmées.
+    session: u64,
+    dir: PathBuf,
+    project: Project,
+    history: History,
+    revision: u64,
+    saved: u64,
+}
+
+pub struct Engine {
+    ffmpeg: Ffmpeg,
+    editor: Mutex<Editor>,
+    jobs: Jobs,
+    events: broadcast::Sender<Event>,
+    changed: Notify,
+    saving: tokio::sync::Mutex<()>,
+    transcodes: Semaphore,
+    deriving: Mutex<HashSet<Uuid>>,
+    confirmations: Mutex<HashMap<Uuid, oneshot::Sender<bool>>>,
+    journal: Mutex<Vec<JournalEntry>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Engine {
+    pub fn new(ffmpeg: Ffmpeg, dir: &Path) -> Result<Arc<Self>> {
+        Ok(Arc::new(Self {
+            ffmpeg,
+            editor: Mutex::new(Editor::open(dir, 1)?),
+            jobs: Jobs::default(),
+            events: broadcast::channel(256).0,
+            changed: Notify::new(),
+            saving: tokio::sync::Mutex::new(()),
+            transcodes: Semaphore::new(2),
+            deriving: Mutex::default(),
+            confirmations: Mutex::default(),
+            journal: Mutex::default(),
+        }))
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+
+    fn emit(&self, event: Event) {
+        // Une erreur signifie seulement que personne n'écoute.
+        let _ = self.events.send(event);
+    }
+
+    /// Publie l'état courant. L'envoi se fait sous le verrou pour que les
+    /// abonnés reçoivent les révisions dans l'ordre.
+    pub fn emit_project(&self) {
+        let editor = lock(&self.editor);
+        self.emit(Event::Project(Box::new(editor.state())));
+    }
+
+    // --- Projet -----------------------------------------------------------
+
+    pub fn state(&self) -> ProjectState {
+        lock(&self.editor).state()
+    }
+
+    pub fn dir(&self) -> PathBuf {
+        lock(&self.editor).dir.clone()
+    }
+
+    fn snapshot(&self) -> (PathBuf, Project) {
+        let editor = lock(&self.editor);
+        (editor.dir.clone(), editor.project.clone())
+    }
+
+    /// Ouvre le projet d'un dossier, ou l'y crée.
+    pub async fn open_project(self: &Arc<Self>, dir: &Path) -> Result<()> {
+        self.save().await?;
+        let session = lock(&self.editor).session + 1;
+        let editor = Editor::open(dir, session)?;
+        self.jobs.cancel_all();
+        *lock(&self.editor) = editor;
+        lock(&self.journal).clear();
+        self.emit_project();
+        self.derive_missing();
+        Ok(())
+    }
+
+    pub async fn save(&self) -> Result<()> {
+        let _guard = self.saving.lock().await;
+        let (dir, project, revision, session) = {
+            let editor = lock(&self.editor);
+            if editor.revision == editor.saved {
+                return Ok(());
+            }
+            (
+                editor.dir.clone(),
+                editor.project.clone(),
+                editor.revision,
+                editor.session,
+            )
+        };
+        tokio::task::spawn_blocking(move || storage::save(&dir, &project))
+            .await
+            .map_err(std::io::Error::other)??;
+        {
+            let mut editor = lock(&self.editor);
+            if editor.session == session {
+                editor.saved = revision;
+            }
+        }
+        self.emit_project();
+        Ok(())
+    }
+
+    /// Enregistre peu après chaque changement. Ne se termine jamais.
+    pub async fn autosave(self: Arc<Self>) {
+        loop {
+            self.changed.notified().await;
+            while tokio::time::timeout(AUTOSAVE_DELAY, self.changed.notified())
+                .await
+                .is_ok()
+            {}
+            if let Err(error) = self.save().await {
+                tracing::error!(%error, "enregistrement automatique impossible");
+            }
+        }
+    }
+
+    /// Modifie l'éditeur, puis publie le nouvel état si tout s'est bien passé.
+    fn change<T>(&self, change: impl FnOnce(&mut Editor) -> Result<T>) -> Result<T> {
+        let value = {
+            let mut editor = lock(&self.editor);
+            let value = change(&mut editor)?;
+            editor.revision += 1;
+            self.emit(Event::Project(Box::new(editor.state())));
+            value
+        };
+        self.changed.notify_one();
+        Ok(value)
+    }
+
+    // --- Édition ----------------------------------------------------------
+
+    pub fn edit(&self, intent: EditIntent, origin: Origin) -> Result<EditOutcome> {
+        self.change(|editor| {
+            let (command, clip_id) = intent.into_command(&editor.project)?;
+            let label = editor
+                .history
+                .execute(&mut editor.project, command, origin)?;
+            Ok(EditOutcome {
+                label,
+                clip_id,
+                revision: editor.revision + 1,
+            })
+        })
+    }
+
+    pub fn undo(&self) -> Result<String> {
+        self.change(|editor| editor.history.undo(&mut editor.project))
+    }
+
+    pub fn redo(self: &Arc<Self>) -> Result<String> {
+        let label = self.change(|editor| editor.history.redo(&mut editor.project))?;
+        self.derive_missing();
+        Ok(label)
+    }
+
+    /// Annule les modifications de Claude, sans toucher à celles de l'utilisateur.
+    pub fn undo_mcp(&self) -> Result<UndoMcp> {
+        self.change(|editor| {
+            let undone = editor.history.undo_mcp(&mut editor.project)?;
+            Ok(UndoMcp {
+                undone,
+                remaining: editor.history.mcp_count(),
+            })
+        })
+    }
+
+    // --- Médias -----------------------------------------------------------
+
+    /// Importe un média. Un fichier extérieur au projet y est copié (UI) ou refusé (MCP).
+    pub async fn import_media(self: &Arc<Self>, path: &Path, origin: Origin) -> Result<MediaItem> {
+        let (session, dir) = {
+            let editor = lock(&self.editor);
+            (editor.session, editor.dir.clone())
+        };
+        check_extension(path)?;
+        let source = match origin {
+            Origin::Mcp => paths::resolve_inside(&dir, path)?,
+            Origin::Ui => dunce::canonicalize(path)?,
+        };
+        if !source.is_file() {
+            return Err(Error::invalid("ce chemin n'est pas un fichier"));
+        }
+
+        let inside = source.strip_prefix(&dir).map(Path::to_path_buf).ok();
+        let relative = match &inside {
+            Some(relative) => relative.clone(),
+            None => self.copy_into_project(&source, &dir).await?,
+        };
+        let result = self.register_media(session, &dir, &relative, origin).await;
+        if result.is_err() && inside.is_none() {
+            // La copie n'a servi à rien.
+            let _ = tokio::fs::remove_file(dir.join(&relative)).await;
+        }
+        result
+    }
+
+    async fn copy_into_project(&self, source: &Path, dir: &Path) -> Result<PathBuf> {
+        let media_dir = dir.join(MEDIA_DIR);
+        tokio::fs::create_dir_all(&media_dir).await?;
+        let part = |p: Option<&std::ffi::OsStr>| {
+            p.map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        let stem = paths::sanitize_file_stem(&part(source.file_stem()));
+        let target = paths::unique_path(&media_dir, &stem, &part(source.extension()));
+
+        let (job, cancel) = self.start_job(JobKind::Import, file_name(source));
+        let copy = tokio::select! {
+            () = cancel.cancelled() => Err(Error::Cancelled),
+            copied = tokio::fs::copy(source, &target) => copied.map(|_| ()).map_err(Error::from),
+        };
+        let failed = copy.is_err();
+        self.finish_job(job.id, copy.map(|()| None));
+        if failed {
+            let _ = tokio::fs::remove_file(&target).await;
+            return Err(Error::invalid(
+                "la copie du fichier dans le projet a échoué",
+            ));
+        }
+        Ok(Path::new(MEDIA_DIR).join(file_name(&target)))
+    }
+
+    async fn register_media(
+        self: &Arc<Self>,
+        session: u64,
+        dir: &Path,
+        relative: &Path,
+        origin: Origin,
+    ) -> Result<MediaItem> {
+        let info = self.ffmpeg.probe(&dir.join(relative)).await?;
+        let item = MediaItem {
+            id: Uuid::new_v4(),
+            path: relative.to_path_buf(),
+            duration: info.duration,
+            width: info.width,
+            height: info.height,
+            fps: info.fps,
+            has_audio: info.has_audio,
+            proxy_path: None,
+            thumbnail_path: None,
+        };
+        self.change(|editor| {
+            if editor.session != session {
+                return Err(Error::Cancelled);
+            }
+            let command = Box::new(ImportMedia::new(item.clone()));
+            editor.history.execute(&mut editor.project, command, origin)
+        })?;
+        self.derive_missing();
+        Ok(item)
+    }
+
+    /// Lance la génération des proxies et vignettes qui manquent.
+    pub fn derive_missing(self: &Arc<Self>) {
+        let (session, dir, missing) = {
+            let editor = lock(&self.editor);
+            let missing: Vec<MediaItem> = editor
+                .project
+                .media
+                .iter()
+                .filter(|m| m.proxy_path.is_none())
+                .cloned()
+                .collect();
+            (editor.session, editor.dir.clone(), missing)
+        };
+        for media in missing {
+            if !lock(&self.deriving).insert(media.id) {
+                continue;
+            }
+            let (engine, dir) = (Arc::clone(self), dir.clone());
+            tokio::spawn(async move {
+                engine.derive(session, &dir, &media).await;
+                lock(&engine.deriving).remove(&media.id);
+            });
+        }
+    }
+
+    async fn derive(&self, session: u64, dir: &Path, media: &MediaItem) {
+        let Ok(_permit) = self.transcodes.acquire().await else {
+            return;
+        };
+        if lock(&self.editor).session != session {
+            return;
+        }
+        let (job, cancel) = self.start_job(JobKind::Proxy, media.file_name());
+        let result = self
+            .derive_files(session, dir, media, &cancel, |value| {
+                self.job_progress(job.id, value);
+            })
+            .await;
+        self.finish_job(job.id, result.map(|()| None));
+    }
+
+    async fn derive_files(
+        &self,
+        session: u64,
+        dir: &Path,
+        media: &MediaItem,
+        cancel: &CancellationToken,
+        on_progress: impl FnMut(f64),
+    ) -> Result<()> {
+        let source = dir.join(&media.path);
+        let cache = Path::new(CACHE_DIR);
+        if media.has_video() {
+            let relative = cache.join("thumbs").join(format!("{}.jpg", media.id));
+            let target = dir.join(&relative);
+            tokio::fs::create_dir_all(dir.join(cache).join("thumbs")).await?;
+            self.ffmpeg
+                .thumbnail(&source, &target, media.duration)
+                .await?;
+            self.set_derived(session, media.id, |m| m.thumbnail_path = Some(relative));
+        }
+
+        let ext = if media.has_video() { "mp4" } else { "m4a" };
+        let relative = cache.join("proxies").join(format!("{}.{ext}", media.id));
+        let target = dir.join(&relative);
+        let partial = target.with_extension(format!("part.{ext}"));
+        tokio::fs::create_dir_all(dir.join(cache).join("proxies")).await?;
+        let made = self
+            .ffmpeg
+            .proxy(
+                &source,
+                &partial,
+                media.has_video(),
+                media.duration,
+                cancel,
+                on_progress,
+            )
+            .await;
+        if let Err(error) = made {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(error);
+        }
+        tokio::fs::rename(&partial, &target).await?;
+        self.set_derived(session, media.id, |m| m.proxy_path = Some(relative));
+        Ok(())
+    }
+
+    /// Les fichiers dérivés ne sont pas une édition : hors historique.
+    fn set_derived(&self, session: u64, media_id: Uuid, set: impl FnOnce(&mut MediaItem)) {
+        let result = self.change(|editor| {
+            if editor.session != session {
+                return Err(Error::Cancelled);
+            }
+            let media = editor.project.media.iter_mut().find(|m| m.id == media_id);
+            set(media.ok_or(Error::MediaNotFound(media_id))?);
+            Ok(())
+        });
+        if let Err(error) = result {
+            tracing::debug!(%error, "fichier dérivé ignoré");
+        }
+    }
+
+    /// Inspecte un fichier du projet sans l'importer.
+    pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
+        check_extension(path)?;
+        let path = paths::resolve_inside(&self.dir(), path)?;
+        self.ffmpeg.probe(&path).await
+    }
+
+    // --- Analyse ----------------------------------------------------------
+
+    /// Silences d'un média, en temps du média.
+    pub async fn detect_silences(
+        &self,
+        media_id: Uuid,
+        threshold_db: f64,
+        min_duration: f64,
+    ) -> Result<Vec<Silence>> {
+        let (path, duration) = self.audio_source(media_id)?;
+        analysis::detect_silences(&self.ffmpeg, &path, duration, threshold_db, min_duration).await
+    }
+
+    pub async fn loudness(&self, media_id: Uuid) -> Result<Loudness> {
+        let (path, _) = self.audio_source(media_id)?;
+        analysis::loudness(&self.ffmpeg, &path).await
+    }
+
+    fn audio_source(&self, media_id: Uuid) -> Result<(PathBuf, f64)> {
+        let editor = lock(&self.editor);
+        let media = editor.project.media(media_id)?;
+        if !media.has_audio {
+            return Err(Error::invalid(format!(
+                "« {} » n'a pas de son",
+                media.file_name()
+            )));
+        }
+        Ok((editor.dir.join(&media.path), media.duration))
+    }
+
+    // --- Rendu ------------------------------------------------------------
+
+    /// Image PNG de la timeline (petit côté de 540 px).
+    pub async fn frame_png(&self, time: f64) -> Result<Vec<u8>> {
+        let (dir, project) = self.snapshot();
+        render::frame_png(&self.ffmpeg, &project, &dir, time).await
+    }
+
+    /// Lance un rendu en arrière-plan. Les exports vont dans `exports/`.
+    pub fn start_render(self: &Arc<Self>, quality: Quality, name: Option<&str>) -> Result<Job> {
+        let (dir, project) = self.snapshot();
+        render::graph::timeline(&project, (project.width, project.height))?;
+        let (kind, label) = match quality {
+            Quality::Preview => (JobKind::Preview, "Aperçu 540p".to_owned()),
+            Quality::Export(preset) => {
+                let name = name
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or(&project.name);
+                let name = name.trim().trim_end_matches(".mp4");
+                let label = paths::sanitize_file_stem(&format!("{name}-{}", preset.slug()));
+                (JobKind::Export, label)
+            }
+        };
+        if self.jobs.is_running(kind, &label) {
+            return Err(Error::invalid("ce rendu est déjà en cours"));
+        }
+        let (job, cancel) = self.start_job(kind, label.clone());
+        let (engine, id) = (Arc::clone(self), job.id);
+        tokio::spawn(async move {
+            let target = match quality {
+                Quality::Preview => dir.join(CACHE_DIR).join("preview.mp4"),
+                Quality::Export(_) => paths::unique_path(&dir.join(EXPORT_DIR), &label, "mp4"),
+            };
+            let progress = |value| engine.job_progress(id, value);
+            let result = render::render(
+                &engine.ffmpeg,
+                &project,
+                &dir,
+                quality,
+                &target,
+                &cancel,
+                progress,
+            )
+            .await;
+            engine.finish_job(id, result.map(|()| Some(target)));
+        });
+        Ok(job)
+    }
+
+    // --- Tâches -----------------------------------------------------------
+
+    pub fn jobs(&self) -> &Jobs {
+        &self.jobs
+    }
+
+    fn start_job(&self, kind: JobKind, label: String) -> (Job, CancellationToken) {
+        let (job, token) = self.jobs.start(kind, label);
+        self.emit(Event::Job(job.clone()));
+        (job, token)
+    }
+
+    fn job_progress(&self, id: Uuid, value: f64) {
+        if let Some(job) = self.jobs.progress(id, value) {
+            self.emit(Event::Job(job));
+        }
+    }
+
+    fn finish_job(&self, id: Uuid, result: Result<Option<PathBuf>>) {
+        if let Some(job) = self.jobs.finish(id, result) {
+            self.emit(Event::Job(job));
+        }
+    }
+
+    // --- MCP --------------------------------------------------------------
+
+    pub fn log(&self, tool: &str, summary: String, ok: bool, edit: bool) {
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or_default();
+        let entry = JournalEntry {
+            id: Uuid::new_v4(),
+            time,
+            tool: tool.into(),
+            summary,
+            ok,
+            edit,
+        };
+        {
+            let mut journal = lock(&self.journal);
+            if journal.len() >= JOURNAL_LIMIT {
+                journal.remove(0);
+            }
+            journal.push(entry.clone());
+        }
+        self.emit(Event::Journal(entry));
+    }
+
+    pub fn journal(&self) -> Vec<JournalEntry> {
+        lock(&self.journal).clone()
+    }
+
+    pub fn mcp_client_connected(&self, name: String) {
+        self.emit(Event::McpClient(name));
+    }
+
+    /// Demande l'accord de l'utilisateur dans l'UI. Sans réponse, c'est un refus.
+    pub async fn confirm(&self, title: String, detail: String) -> Result<()> {
+        let id = Uuid::new_v4();
+        let (sender, receiver) = oneshot::channel();
+        lock(&self.confirmations).insert(id, sender);
+        // Retire la demande même si l'appelant abandonne.
+        let _cleanup = Cleanup { engine: self, id };
+        self.emit(Event::Confirm(ConfirmRequest { id, title, detail }));
+        match tokio::time::timeout(CONFIRM_TIMEOUT, receiver).await {
+            Ok(Ok(true)) => Ok(()),
+            _ => Err(Error::Refused),
+        }
+    }
+
+    pub fn resolve_confirmation(&self, id: Uuid, accepted: bool) {
+        if let Some(sender) = lock(&self.confirmations).remove(&id) {
+            let _ = sender.send(accepted);
+        }
+    }
+}
+
+struct Cleanup<'a> {
+    engine: &'a Engine,
+    id: Uuid,
+}
+
+impl Drop for Cleanup<'_> {
+    fn drop(&mut self) {
+        lock(&self.engine.confirmations).remove(&self.id);
+        self.engine.emit(Event::ConfirmClosed(self.id));
+    }
+}
+
+impl Editor {
+    fn open(dir: &Path, session: u64) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let dir = dunce::canonicalize(dir)?;
+        let mut project = storage::load_or_create(&dir)?;
+        // Le cache a pu être vidé.
+        for media in &mut project.media {
+            for path in [&mut media.proxy_path, &mut media.thumbnail_path] {
+                if path.as_ref().is_some_and(|p| !dir.join(p).is_file()) {
+                    *path = None;
+                }
+            }
+        }
+        // Restes d'un rendu interrompu.
+        let _ = std::fs::remove_dir_all(dir.join(CACHE_DIR).join("tmp"));
+        Ok(Self {
+            session,
+            dir,
+            project,
+            history: History::default(),
+            revision: 0,
+            saved: 0,
+        })
+    }
+
+    fn state(&self) -> ProjectState {
+        ProjectState {
+            revision: self.revision,
+            dir: self.dir.clone(),
+            project: self.project.clone(),
+            duration: self.project.duration(),
+            dirty: self.revision != self.saved,
+            undo_label: self.history.undo_label(),
+            redo_label: self.history.redo_label(),
+            mcp_edits: self.history.mcp_count(),
+        }
+    }
+}
+
+fn check_extension(path: &Path) -> Result<()> {
+    let known = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    if known {
+        Ok(())
+    } else {
+        Err(Error::invalid(format!(
+            "format non pris en charge : {} (vidéo ou audio attendu)",
+            file_name(path)
+        )))
+    }
+}
