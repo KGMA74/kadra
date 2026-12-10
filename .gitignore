@@ -1,0 +1,15 @@
+# Rust
+/target
+
+# Node
+node_modules/
+
+# Sidecars ffmpeg (scripts/fetch-ffmpeg.ps1)
+/src-tauri/binaries/
+
+# Généré par Tauri
+/src-tauri/gen/schemas/
+
+# Outils locaux
+/.github/modernize/
+*.snap.new
