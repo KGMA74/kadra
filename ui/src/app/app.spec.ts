@@ -175,6 +175,18 @@ describe('App', () => {
     expect(pill()).toBe('Claude au repos');
   });
 
+  it('montre que le serveur MCP a fini par démarrer', async () => {
+    const info = await backend.mcpInfo();
+    const pill = () => element.querySelector('k-top-bar .pill')?.textContent?.trim();
+    backend.emit('mcp-info', { ...info, error: 'port pris' as never });
+    await settle();
+    expect(pill()).toBe('MCP arrêté');
+
+    backend.emit('mcp-info', info);
+    await settle();
+    expect(pill()).toBe('Connecter Claude');
+  });
+
   it('supprime la sélection avec Suppr, sans toucher à l’état local', async () => {
     store.selectedId.set('c1');
     await settle();

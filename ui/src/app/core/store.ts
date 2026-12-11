@@ -90,6 +90,7 @@ export class EditorStore {
         this.confirmations.update((c) => c.filter((r) => r.id !== id)),
       ),
       this.backend.on('mcp-activity', () => this.markMcpActive()),
+      this.backend.on('mcp-info', (info) => this.mcp.set(info)),
       this.backend.onFileDrop((drop) => {
         this.fileOver.set(drop.type === 'over');
         if (drop.type === 'drop') void this.importFiles(drop.paths);

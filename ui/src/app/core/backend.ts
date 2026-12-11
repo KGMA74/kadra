@@ -24,6 +24,7 @@ export interface Events {
   'confirm-request': ConfirmRequest;
   'confirm-closed': string;
   'mcp-activity': null;
+  'mcp-info': McpInfo;
 }
 
 export type FileDrop = { type: 'over' } | { type: 'leave' } | { type: 'drop'; paths: string[] };

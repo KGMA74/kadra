@@ -62,6 +62,8 @@
   l'original dans les clips : rien à recalculer au rendu, et une seule annulation.
 - **Jeton MCP** : gardé dans les réglages d'un lancement à l'autre, pour ne pas avoir à
   reconnecter Claude ; « Nouveau jeton » le remplace aussitôt.
+- **Port MCP occupé** : le serveur réessaie toutes les deux secondes (`mcp::retry`), car une
+  fenêtre de Kadra qui se ferme garde le port un moment.
 - **Claude n'annule que ses propres modifications** (`Engine::undo_own`).
 - **Confirmations** : l'utilisateur peut s'en passer (« Accepter sans demander »). Ce
   réglage n'est accessible que depuis l'UI, jamais par un outil MCP.

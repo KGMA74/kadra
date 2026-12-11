@@ -1,10 +1,19 @@
 //! Cycle de vie du serveur MCP.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use kadra_core::Engine;
 use kadra_mcp::{generate_token, serve, ServerHandle};
 use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::App;
+
+/// Délai entre deux essais quand le port est occupé.
+const RETRY: Duration = Duration::from_secs(2);
 
 pub struct Mcp {
     engine: Arc<Engine>,
@@ -17,7 +26,7 @@ struct Server {
     running: Result<ServerHandle, String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct McpInfo {
     pub port: u16,
     pub url: String,
@@ -59,6 +68,12 @@ impl Mcp {
         Ok(())
     }
 
+    /// Port à réessayer, si le serveur n'a pas pu démarrer.
+    fn stopped_port(&self) -> Option<u16> {
+        let server = self.lock();
+        server.running.is_err().then_some(server.port)
+    }
+
     /// Nouveau jeton, effectif tout de suite.
     pub fn regenerate_token(&self) -> String {
         let token = generate_token();
@@ -90,6 +105,22 @@ impl Mcp {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Server> {
         self.server.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Réessaie tant que le port est pris : une fenêtre de Kadra qui se ferme le garde un moment.
+pub async fn retry(handle: AppHandle) {
+    let app = handle.state::<App>();
+
+    while let Some(port) = app.mcp.stopped_port() {
+        tokio::time::sleep(RETRY).await;
+        if app.mcp.set_port(port).await.is_err() {
+            continue;
+        }
+
+        if let Err(error) = handle.emit("mcp-info", app.mcp.info()) {
+            tracing::warn!(%error, "event non transmis à l'UI");
+        }
     }
 }
 

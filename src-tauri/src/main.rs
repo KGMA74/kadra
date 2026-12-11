@@ -39,6 +39,7 @@ fn main() {
         .setup(|app| {
             let state = tauri::async_runtime::block_on(start(app.handle()))?;
             app.manage(state);
+            tauri::async_runtime::spawn(mcp::retry(app.handle().clone()));
 
             Ok(())
         })
