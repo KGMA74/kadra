@@ -77,7 +77,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Export par la carte graphique
 
 ## 15. Image et son
-- [ ] Polices au choix
+- [x] Polices au choix
 - [ ] Position, taille, rotation et opacité d'un clip, animées par images clés
 - [ ] Effets (couleurs, flou), ombres, nouvelles transitions
 - [ ] Emojis et mots en couleur

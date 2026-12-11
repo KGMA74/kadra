@@ -6,6 +6,7 @@ mod denoise;
 pub mod engine;
 pub mod error;
 pub mod ffmpeg;
+pub mod fonts;
 pub mod intent;
 pub mod jobs;
 pub mod model;

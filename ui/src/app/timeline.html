@@ -112,7 +112,7 @@
   </button>
 </div>
 
-<div class="body">
+<div #body class="body">
   <div class="heads">
     @for (row of rows(); track row.track.id) {
       <div class="head" [style.height.px]="row.height" (contextmenu)="trackMenu($event, row.track)">

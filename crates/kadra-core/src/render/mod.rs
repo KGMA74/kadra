@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::{
     analysis,
     ffmpeg::{Encoder, Ffmpeg},
+    fonts,
     model::{MediaItem, Project},
     storage::CACHE_DIR,
     Error, Result,
@@ -143,16 +144,19 @@ impl WorkDir {
         let work = Self(dir);
         std::fs::write(work.0.join("graph.txt"), &plan.graph)?;
 
-        for (index, text) in plan.texts.iter().enumerate() {
-            std::fs::write(work.0.join(graph::text_file(index)), text)?;
+        for (name, content) in &plan.files {
+            std::fs::write(work.0.join(name), content)?;
         }
 
-        if let Some(script) = &plan.subtitles {
-            std::fs::write(work.0.join(ass::FILE), script)?;
-        }
-
-        if !plan.texts.is_empty() || plan.subtitles.is_some() {
+        if !plan.files.is_empty() {
             std::fs::copy(find_font()?, work.0.join(FONT_FILE))?;
+        }
+
+        for font in fonts::BUNDLED.iter() {
+            let mention = format!(",{},", font.name);
+            if plan.files.iter().any(|(_, text)| text.contains(&mention)) {
+                std::fs::write(work.0.join(font.file), font.data)?;
+            }
         }
 
         Ok(work)

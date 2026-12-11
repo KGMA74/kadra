@@ -1,15 +1,17 @@
 //! Textes animés : un fichier de sous-titres ASS, dessiné par libass.
 
-use crate::model::{Animation, Clip, TextStyle};
+use crate::{
+    fonts,
+    model::{Animation, Clip, TextStyle, TextWord},
+};
 
-pub const FILE: &str = "subs.ass";
-
-/// ASS mesure la hauteur de ligne de la police, `drawtext` son cadratin (valeur d'Arial).
-const LINE_HEIGHT: f64 = 1.117;
 /// Déplacement d'un texte qui glisse, en fraction de la hauteur.
 const SLIDE: f64 = 0.03;
 
-/// Texte animé, calé sur les images.
+/// Couleur de l'ombre, à demi transparente.
+const SHADOW: &str = "&H60000000";
+
+/// Texte, calé sur les images.
 pub struct Cue<'a> {
     pub clip: &'a Clip,
     pub style: &'a TextStyle,
@@ -21,7 +23,7 @@ pub struct Cue<'a> {
 pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
     let mut out = format!(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: {width}\nPlayResY: {height}\n\
-         WrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n\
+         WrapStyle: 2\nScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
          Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, \
          BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, \
          BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
@@ -32,13 +34,17 @@ pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
         // Bordure 4 : fond plein, dont l'ombre donne la marge.
         let (border, shadow, back) = match &style.background {
             Some(color) => (4, style.size * 0.3, full_color(color)),
-            None => (1, 0.0, "&HFF000000".into()),
+            None => (1, style.shadow, SHADOW.into()),
         };
 
+        // Les polices livrées n'ont qu'une graisse : les engraisser les déformerait.
+        let bold = if style.font == fonts::DEFAULT { -1 } else { 0 };
+
         out += &format!(
-            "Style: S{index},Arial,{size:.1},{color},{color},{outline_color},{back},\
-             -1,0,0,0,100,100,0,0,{border},{outline:.1},{shadow:.1},5,0,0,0,1\n",
-            size = style.size * LINE_HEIGHT,
+            "Style: S{index},{font},{size:.1},{color},{color},{outline_color},{back},\
+             {bold},0,0,0,100,100,0,0,{border},{outline:.1},{shadow:.1},5,0,0,0,1\n",
+            font = style.font,
+            size = style.size * fonts::line_height(&style.font),
             color = full_color(&style.color),
             outline_color = full_color(&style.outline_color),
             outline = style.outline,
@@ -83,7 +89,7 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
             tags,
             text: words
                 .iter()
-                .map(|w| w.separator() + &escape(w.text))
+                .map(|w| w.separator() + &paint(style, w, false))
                 .collect(),
         }]
     };
@@ -143,22 +149,18 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
 const POP: &str = "\\fscx70\\fscy70\\t(0,120,\\fscx106\\fscy106)\\t(120,200,\\fscx100\\fscy100)";
 
 /// Texte pendant que le mot `current` est dit.
-fn spoken(style: &TextStyle, words: &[crate::model::TextWord], current: usize) -> String {
+fn spoken(style: &TextStyle, words: &[TextWord], current: usize) -> String {
     if style.animation == Animation::Word {
-        return escape(words[current].text);
+        return paint(style, &words[current], false);
     }
 
     words
         .iter()
         .enumerate()
         .map(|(i, word)| {
-            let text = escape(word.text);
+            let lit = style.animation == Animation::Highlight && i == current;
+            let text = paint(style, word, lit);
             let text = match style.animation {
-                Animation::Highlight if i == current => format!(
-                    "{{\\1c{}}}{text}{{\\1c{}}}",
-                    inline_color(&style.highlight_color),
-                    inline_color(&style.color)
-                ),
                 // Les mots à venir gardent leur place ; le fond, lui, reste visible.
                 Animation::Reveal if i == current + 1 => {
                     format!("{{\\1a&HFF&\\3a&HFF&}}{text}")
@@ -170,6 +172,20 @@ fn spoken(style: &TextStyle, words: &[crate::model::TextWord], current: usize) -
             word.separator() + &text
         })
         .collect()
+}
+
+/// Un mot, en couleur s'il est prononcé ou marqué.
+fn paint(style: &TextStyle, word: &TextWord, lit: bool) -> String {
+    let text = escape(&word.text);
+    if !lit && !word.marked {
+        return text;
+    }
+
+    format!(
+        "{{\\1c{}}}{text}{{\\1c{}}}",
+        inline_color(&style.highlight_color),
+        inline_color(&style.color)
+    )
 }
 
 /// Neutralise les balises : le texte de l'utilisateur ne doit rien commander.
@@ -258,6 +274,26 @@ mod tests {
         assert!(events(Animation::Reveal)[0].ends_with("Un {\\1a&HFF&\\3a&HFF&}deux"));
         assert!(events(Animation::Pop)[0].contains("\\t(0,120"));
         assert!(events(Animation::Slide)[0].contains("\\move("));
+    }
+
+    #[test]
+    fn marked_words_fonts_and_shadow() {
+        let mut clip = text_clip("un *secret*", 0.0, 1.0);
+        let style = clip.text.as_mut().unwrap();
+        style.font = "Bebas Neue".into();
+        style.shadow = 5.0;
+
+        let cue = Cue {
+            style: clip.text.as_ref().unwrap(),
+            clip: &clip,
+            start: 0.0,
+            end: 1.0,
+        };
+
+        let out = script((1080, 1920), &[cue]);
+        assert!(out.contains("Style: S0,Bebas Neue,109.2,"), "{out}");
+        assert!(out.contains("&H60000000,0,0,0,0,100,100,0,0,1,6.0,5.0,5,"));
+        assert!(out.ends_with("}un {\\1c&H00D4FF&}secret{\\1c&HFFFFFF&}\n"));
     }
 
     #[test]

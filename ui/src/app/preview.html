@@ -53,7 +53,11 @@
         (lostpointercapture)="cancelText()"
       >
         @for (part of parts(clip); track $index) {
-          <span [attr.data-part]="part.word ? 'word' : 'space'" [textContent]="part.text"></span>
+          <span
+            [attr.data-part]="part.word ? 'word' : 'space'"
+            [attr.data-marked]="part.marked"
+            [textContent]="part.text"
+          ></span>
         }
       </div>
     }

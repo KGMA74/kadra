@@ -1,5 +1,5 @@
 ---
-source: crates/kadra-core/src/render/graph.rs
+source: crates/kadra-core/src/render/graph/tests.rs
 expression: plan.graph
 ---
 color=c=black:s=1080x1920:r=30,trim=end_frame=240,format=yuv420p[v1];
@@ -11,7 +11,7 @@ color=c=black:s=1080x1920:r=30,trim=end_frame=240,format=yuv420p[v1];
 [3:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=increase:out_range=tv,crop=1080:1920,setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone,trim=end_frame=120,setpts=PTS-STARTPTS+4.000000/TB[c7];
 [v5][c7]overlay=eof_action=pass:enable='between(n,120,239)'[v8];
 [3:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=end=4.000000,adelay=192000S:all=1[a9];
-[v8]drawtext=fontfile=font.ttf:textfile=t0.txt:expansion=none:text_align=C:fontsize=84:fontcolor=0xFFFFFF:x=w*0.5000-text_w/2:y=h*0.6000-text_h/2:borderw=6:bordercolor=0x000000:enable='between(n,30,89)'[v10];
+[v8]ass=f=subs0.ass:fontsdir=.[v10];
 [v10]format=yuv420p[vout];
 [a6][a9]amix=inputs=2:duration=longest:normalize=0,apad=whole_dur=8.000000,atrim=end=8.000000[a11];
 [a3]apad=whole_dur=8.000000,atrim=end=8.000000[a12];

@@ -398,6 +398,8 @@ impl KadraServer {
                 serde_json::from_value(name).ok()
             }),
             highlight_color: args.highlight_color,
+            font: args.font,
+            shadow: args.shadow,
             size: args.size,
             color: args.color,
             background: args.background,

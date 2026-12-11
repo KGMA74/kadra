@@ -21,6 +21,8 @@ function state(revision: number, start = 0): ProjectState {
     text: {
       animation: 'none' as const,
       highlight_color: '#FFD400',
+      font: 'Arial',
+      shadow: 0,
       word_times: [],
       content: 'Bonjour',
       size: 84,

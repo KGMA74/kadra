@@ -29,6 +29,7 @@ import {
   fadeAt,
   popScale,
   tailOf,
+  TextPart,
   textParts,
   wordAt,
   wordStarts,
@@ -232,11 +233,13 @@ export class Preview {
       const { animation } = style;
       part.style.display = animation === 'word' && !spoken ? 'none' : '';
       part.style.visibility = animation === 'reveal' && word > current ? 'hidden' : '';
-      part.style.color = animation === 'highlight' && spoken ? style.highlight_color : '';
+
+      const lit = part.dataset['marked'] === 'true' || (animation === 'highlight' && spoken);
+      part.style.color = lit ? style.highlight_color : '';
     }
   }
 
-  protected parts(clip: Clip): { text: string; word: boolean }[] {
+  protected parts(clip: Clip): TextPart[] {
     return textParts(clip.text?.content ?? '');
   }
 
@@ -244,7 +247,7 @@ export class Preview {
     return `${clip.framing.x * 100}% ${clip.framing.y * 100}%`;
   }
 
-  /** Même rendu que `drawtext` à l'export, à l'échelle de l'aperçu. */
+  /** Même rendu qu'à l'export, à l'échelle de l'aperçu. */
   protected textStyle(clip: Clip): Record<string, string> {
     const text = clip.text as TextStyle;
     const height = this.store.project()?.height ?? 1920;
@@ -255,8 +258,13 @@ export class Preview {
     return {
       left: `${x * 100}%`,
       top: `${y * 100}%`,
+      'font-family': text.font === 'Arial' ? "'Kadra Arial', Arial, sans-serif" : `'${text.font}'`,
       'font-size': unit(text.size),
       color: text.color,
+      filter:
+        text.shadow > 0 && !text.background
+          ? `drop-shadow(${unit(text.shadow)} ${unit(text.shadow)} 0 rgb(0 0 0 / 0.62))`
+          : '',
       // Le contour CSS est centré sur le tracé, celui de ffmpeg est à l'extérieur.
       '-webkit-text-stroke': `${unit(text.outline * 2)} ${text.outline_color}`,
       background: text.background ?? 'transparent',

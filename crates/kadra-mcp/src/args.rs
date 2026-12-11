@@ -111,6 +111,12 @@ pub struct CaptionsArgs {
     /// Colour of the spoken word.
     pub highlight_color: Option<String>,
 
+    /// Same fonts as add_text.
+    pub font: Option<String>,
+
+    /// Shadow in pixels.
+    pub shadow: Option<f64>,
+
     /// Vertical position, from 0 (top) to 1 (bottom) (default 0.6, at most 0.65 for Shorts).
     pub y: Option<f64>,
 }
@@ -229,7 +235,8 @@ pub struct BatchArgs {
 #[serde(deny_unknown_fields)]
 pub struct AddTextArgs {
     /// Displayed text. No automatic line wrapping: insert \n, about twenty characters per
-    /// line at the default size.
+    /// line at the default size. Words between asterisks, as in "a *big* secret", are drawn
+    /// in highlight_color.
     pub content: String,
 
     /// Position on the timeline, in seconds.
@@ -269,8 +276,17 @@ pub struct AddTextArgs {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<AnimationArg>,
 
-    /// Colour of the spoken word, for the highlight animation (default yellow).
+    /// Colour of the words between asterisks, and of the spoken word for the highlight
+    /// animation (default yellow).
     pub highlight_color: Option<String>,
+
+    /// Arial (default), Bebas Neue (tall capitals), Archivo Black (heavy), Russo One (tech),
+    /// Titan One or Lilita One (round), Luckiest Guy (comic), Abril Fatface (elegant),
+    /// Permanent Marker or Caveat Brush (handwritten), Special Elite (typewriter).
+    pub font: Option<String>,
+
+    /// Shadow in pixels, 0 to 40 (default 0).
+    pub shadow: Option<f64>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
@@ -293,6 +309,18 @@ pub enum StyleArg {
 
     /// Small, on a dark box, appearing word by word: for explanations.
     Subtle,
+
+    /// Very big condensed capitals with a shadow: for titles and numbers.
+    Headline,
+
+    /// Yellow cartoon letters: for funny videos.
+    Comic,
+
+    /// Handwritten with a marker.
+    Marker,
+
+    /// Typewriter on a paper strip: for stories and investigations.
+    Typewriter,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
@@ -366,8 +394,14 @@ pub struct UpdateTextArgs {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<AnimationArg>,
 
-    /// Colour of the spoken word, for the highlight animation.
+    /// Colour of the words between asterisks and of the spoken word.
     pub highlight_color: Option<String>,
+
+    /// Same fonts as add_text.
+    pub font: Option<String>,
+
+    /// Shadow in pixels.
+    pub shadow: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

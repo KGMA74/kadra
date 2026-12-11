@@ -1,0 +1,201 @@
+use super::*;
+use crate::model::{
+    tests::{clip, sample, still, text_clip},
+    Animation, Transition,
+};
+
+#[test]
+fn full_timeline() {
+    let plan = timeline(&sample(), (1080, 1920)).unwrap();
+    assert_eq!(plan.duration, 8.0);
+    assert!(plan.files[0].1.contains("Bonjour"));
+    assert_eq!(plan.inputs.len(), 4);
+    insta::assert_snapshot!(plan.graph);
+}
+
+#[test]
+fn fades_volume_and_landscape_output() {
+    let mut p = sample();
+    for track in &mut p.tracks {
+        track.clips[0].fade_in = 0.5;
+        track.clips[0].fade_out = 0.25;
+        track.clips[0].volume_db = -6.0;
+    }
+
+    if let Some(text) = p.tracks[0].clips[0].text.as_mut() {
+        text.background = Some("#000000AA".into());
+    }
+
+    insta::assert_snapshot!(timeline(&p, (1920, 1080)).unwrap().graph);
+}
+
+#[test]
+fn video_only_gets_silence() {
+    let mut p = sample();
+    p.media.iter_mut().for_each(|m| m.has_audio = false);
+    p.tracks[0].clips.clear();
+    p.tracks[2].clips.clear();
+    p.tracks[3].clips.clear();
+    insta::assert_snapshot!(timeline(&p, (1080, 1920)).unwrap().graph);
+}
+
+#[test]
+fn sound_alone_is_measured_then_amplified() {
+    let plan = sound(&sample()).unwrap().unwrap();
+    // Deux clips vidéo, la voix et la musique.
+    assert_eq!(plan.inputs.len(), 4);
+    assert!(!plan.graph.contains("overlay"));
+    assert!(plan.graph.ends_with("loudnorm=print_format=json[aout]"));
+
+    let plan = timeline_with_gain(&sample(), (1080, 1920), Some(3.5)).unwrap();
+    assert!(plan
+        .graph
+        .contains("volume=3.50dB,alimiter=limit=0.89:level=false[aout]"));
+
+    let mut silent = sample();
+    silent.tracks.iter_mut().for_each(|t| t.muted = true);
+    assert!(sound(&silent).unwrap().is_none());
+}
+
+#[test]
+fn muted_tracks() {
+    let mut p = sample();
+    p.tracks.iter_mut().for_each(|t| t.muted = true);
+    let plan = timeline(&p, (1080, 1920)).unwrap();
+    // L'image des pistes vidéo reste ; texte et son disparaissent.
+    assert_eq!(plan.inputs.len(), 2);
+    assert!(!plan.graph.contains("ass="));
+    assert!(plan.graph.contains("anullsrc"));
+}
+
+#[test]
+fn text_content_never_reaches_the_graph() {
+    let mut p = sample();
+    let evil = "':textfile=/etc/passwd,[v1]nullsink; %{pts}";
+    p.tracks[0].clips = vec![text_clip(evil, 0.0, 1.0)];
+    let plan = timeline(&p, (1080, 1920)).unwrap();
+    assert!(!plan.graph.contains("passwd"));
+    assert!(plan.files[0].1.contains("passwd"));
+}
+
+#[test]
+fn text_goes_behind_the_tracks_above_it() {
+    let mut p = sample();
+    let mut above = Track::new(TrackKind::Video, TrackRole::Main, "Images");
+    above.clips = vec![clip(p.media[0].id, 1.0, 0.0, 2.0)];
+    p.tracks.insert(0, above);
+
+    let graph = timeline(&p, (1080, 1920)).unwrap().graph;
+    let text = graph.find("ass=f=subs0.ass").unwrap();
+    let image = graph.rfind("overlay=").unwrap();
+    assert!(text < image, "{graph}");
+}
+
+#[test]
+fn single_frame() {
+    let plan = frame(&sample(), 1.5, (540, 960)).unwrap();
+    assert_eq!(plan.inputs.len(), 1);
+    assert!((plan.inputs[0].seek - 3.5).abs() < 1e-9);
+    insta::assert_snapshot!(plan.graph);
+}
+
+#[test]
+fn single_frame_at_cut_uses_next_clip() {
+    let plan = frame(&sample(), 4.0, (1080, 1920)).unwrap();
+    assert_eq!(plan.inputs[0].seek, 10.0);
+    assert!(frame(&sample(), f64::NAN, (1080, 1920)).is_err());
+}
+
+#[test]
+fn framing_and_speed() {
+    let mut p = sample();
+    let image = still(&mut p);
+
+    let [a, b] = &mut p.tracks[1].clips[..] else {
+        panic!("deux clips attendus")
+    };
+
+    a.framing = Framing {
+        fit: Fit::Contain,
+        zoom: 1.5,
+        zoom_end: 1.5,
+        x: 0.25,
+        y: 0.5,
+    };
+
+    a.speed = 2.0;
+    b.framing = Framing {
+        fit: Fit::Blur,
+        ..Framing::default()
+    };
+
+    let mut photo = clip(image, 8.0, 0.0, 3.0);
+    photo.framing.zoom = 1.4;
+    photo.framing.y = 0.2;
+    p.tracks[1].clips.push(photo);
+    p.tracks[2].clips[0].speed = 4.0;
+    p.validate().unwrap();
+    let plan = timeline(&p, (1080, 1920)).unwrap();
+    // L'entrée lit toute la source, quelle que soit la vitesse.
+    assert!(plan.inputs.iter().any(|i| i.duration == 6.0));
+    insta::assert_snapshot!(plan.graph);
+    let halfway = frame(&p, 9.5, (540, 960)).unwrap();
+
+    assert!(
+        halfway.graph.contains("scale=1294:2300"),
+        "{}",
+        halfway.graph
+    );
+}
+
+#[test]
+fn transitions_and_animated_text() {
+    let mut p = sample();
+    let media = p.media[0].id;
+    p.tracks[1].clips.push(clip(media, 8.0, 0.0, 2.0));
+    p.tracks[1].clips.push(clip(media, 10.0, 5.0, 7.0));
+    for (index, kind) in [
+        TransitionKind::Crossfade,
+        TransitionKind::SlideUp,
+        TransitionKind::Flash,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let duration = 0.5;
+        p.tracks[1].clips[index + 1].transition = Some(Transition { kind, duration });
+    }
+
+    if let Some(text) = p.tracks[0].clips[0].text.as_mut() {
+        text.animation = Animation::Pop;
+    }
+
+    p.validate().unwrap();
+    let plan = timeline(&p, (1080, 1920)).unwrap();
+    assert!(plan.files[0].1.contains("Bonjour"));
+    // Le premier clip se prolonge sous le fondu du deuxième.
+    assert!(plan
+        .inputs
+        .iter()
+        .any(|i| (i.seek, i.duration) == (2.0, 4.5)));
+
+    insta::assert_snapshot!(plan.graph);
+
+    let middle = frame(&p, 4.2, (1080, 1920)).unwrap();
+    assert_eq!(middle.inputs.len(), 2);
+    assert!(middle.graph.contains("colorchannelmixer=aa=0.4000"));
+    let text = frame(&p, 1.5, (1080, 1920)).unwrap();
+    assert!(text.graph.contains("setpts=PTS+1.500000/TB,ass="));
+}
+
+#[test]
+fn contact_sheet() {
+    let plan = sheet(&sample().media[0], &[0.5, 1.5, 2.5]);
+    assert_eq!(plan.files[2], ("t2.txt".into(), "2.5s".into()));
+    insta::assert_snapshot!(plan.graph);
+}
+
+#[test]
+fn empty_timeline_is_an_error() {
+    assert!(timeline(&Project::new("vide"), (1080, 1920)).is_err());
+}

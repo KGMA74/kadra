@@ -118,6 +118,7 @@ export class Timeline {
   private readonly art = inject(ClipArt);
 
   private readonly viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
+  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
 
   /** Pixels par seconde. */
@@ -716,9 +717,17 @@ export class Timeline {
     if (event.ctrlKey) {
       const x = event.clientX - this.canvas().nativeElement.getBoundingClientRect().left;
       this.zoomBy(Math.exp(-event.deltaY * 0.002), Math.max(0, x));
+    } else if (event.shiftKey || event.clientX < this.left()) {
+      // Sur les noms des pistes, ou avec Maj : de haut en bas.
+      this.body().nativeElement.scrollTop += event.deltaX + event.deltaY;
     } else {
       this.setScroll(this.scroll() + event.deltaX + event.deltaY);
     }
+  }
+
+  /** Bord gauche de la zone des clips, dans la fenêtre. */
+  private left(): number {
+    return this.viewport().nativeElement.getBoundingClientRect().left;
   }
 
   protected grabThumb(event: PointerEvent): void {

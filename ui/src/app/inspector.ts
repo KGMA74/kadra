@@ -6,6 +6,7 @@ import {
   clipDuration,
   clipName,
   Fit,
+  FONTS,
   formatTime,
   Framing,
   StylePreset,
@@ -39,7 +40,13 @@ export class Inspector {
     { name: 'bold', label: 'Accroche' },
     { name: 'boxed', label: 'Encadré' },
     { name: 'subtle', label: 'Discret' },
+    { name: 'headline', label: 'Titre' },
+    { name: 'comic', label: 'Cartoon' },
+    { name: 'marker', label: 'Feutre' },
+    { name: 'typewriter', label: 'Machine' },
   ];
+
+  protected readonly fonts = FONTS;
 
   protected readonly formats = [
     { size: '1080×1920', label: 'Vertical 9:16' },

@@ -1,8 +1,7 @@
 //! Construction du `filter_complex` depuis la timeline.
 //!
-//! Le graphe ne contient que des nombres et des couleurs validées : le contenu des
-//! textes passe par des fichiers (`t0.txt`, …) lus dans le dossier de travail, ce
-//! qui évite tout échappement.
+//! Le graphe ne contient que des nombres : le contenu des textes passe par des fichiers
+//! (`subs0.ass`, …) lus dans le dossier de travail, ce qui évite tout échappement.
 
 use uuid::Uuid;
 
@@ -12,10 +11,7 @@ use super::{
 };
 
 use crate::{
-    model::{
-        Animation, Clip, Fit, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole,
-        TransitionKind,
-    },
+    model::{Clip, Fit, Framing, MediaItem, Project, Track, TrackKind, TrackRole, TransitionKind},
     Error, Result,
 };
 
@@ -34,16 +30,9 @@ pub struct Plan {
     pub inputs: Vec<Input>,
     pub graph: String,
 
-    /// Contenu des fichiers `t0.txt`, `t1.txt`, …
-    pub texts: Vec<String>,
-
-    /// Textes animés, au format ASS.
-    pub subtitles: Option<String>,
+    /// Fichiers que lit le graphe : nom et contenu.
+    pub files: Vec<(String, String)>,
     pub duration: f64,
-}
-
-pub fn text_file(index: usize) -> String {
-    format!("t{index}.txt")
 }
 
 /// Graphe complet de la timeline, sorties `[vout]` et `[aout]`.
@@ -73,12 +62,12 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
             }
 
             match track.kind {
-                TrackKind::Text if !track.muted => match b.cue(clip, span) {
-                    Some(cue) => cues.push(cue),
-                    None => b.text(clip, Some(span)),
-                },
+                TrackKind::Text if !track.muted => cues.extend(b.cue(clip, span)),
                 TrackKind::Text => {}
                 TrackKind::Video => {
+                    // Les textes des pistes du dessous passent derrière cette image.
+                    b.texts(&mut cues, None);
+
                     let extra = b.covered_by(span.1, track.clips.get(index + 1));
                     let Some(input) = b.input(clip, extra) else {
                         continue;
@@ -104,7 +93,7 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
         }
     }
 
-    b.animated_texts(&cues, None);
+    b.texts(&mut cues, None);
     b.finish_video(size);
     b.mix(&audio, total);
 
@@ -159,11 +148,10 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
             }
 
             match track.kind {
-                TrackKind::Text if !track.muted => match b.cue(clip, (start, end)) {
-                    Some(cue) => cues.push(cue),
-                    None => b.text(clip, None),
-                },
+                TrackKind::Text if !track.muted => cues.extend(b.cue(clip, (start, end))),
                 TrackKind::Video => {
+                    b.texts(&mut cues, Some(at));
+
                     let length = b.transition_frames(clip);
                     let entering =
                         (at - start < length).then(|| (at - start) as f64 / length as f64);
@@ -182,7 +170,7 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
         }
     }
 
-    b.animated_texts(&cues, Some(at));
+    b.texts(&mut cues, Some(at));
     b.finish_video(size);
 
     Ok(b.build(1))
@@ -193,13 +181,14 @@ pub fn sheet(media: &MediaItem, times: &[f64]) -> Plan {
     let count = times.len();
     let columns = if media.height > media.width { 6 } else { 4 }.min(count.max(1));
     let rows = count.div_ceil(columns).max(1);
+    let file = |index: usize| format!("t{index}.txt");
     let mut chains: Vec<String> = (0..count)
         .map(|i| {
             format!(
                 "[{i}:v:0]scale=-2:300,setsar=1,format=yuv420p,trim=end_frame=1,\
                  setpts=PTS-STARTPTS,drawtext=fontfile={FONT_FILE}:textfile={}:fontsize=26:\
                  fontcolor=white:borderw=3:bordercolor=black:x=8:y=8[c{i}]",
-                text_file(i)
+                file(i)
             )
         })
         .collect();
@@ -225,8 +214,11 @@ pub fn sheet(media: &MediaItem, times: &[f64]) -> Plan {
             })
             .collect(),
         graph: chains.join(";\n"),
-        texts: times.iter().map(|time| format!("{time:.1}s")).collect(),
-        subtitles: None,
+        files: times
+            .iter()
+            .enumerate()
+            .map(|(i, time)| (file(i), format!("{time:.1}s")))
+            .collect(),
         duration: 1.0,
     }
 }
@@ -235,8 +227,7 @@ struct Builder<'a> {
     project: &'a Project,
     inputs: Vec<Input>,
     chains: Vec<String>,
-    texts: Vec<String>,
-    subtitles: Option<String>,
+    files: Vec<(String, String)>,
     labels: usize,
 
     /// Étiquette du dernier étage vidéo.
@@ -255,8 +246,7 @@ impl<'a> Builder<'a> {
             project,
             inputs: Vec::new(),
             chains: Vec::new(),
-            texts: Vec::new(),
-            subtitles: None,
+            files: Vec::new(),
             labels: 0,
             canvas: String::new(),
             gain: None,
@@ -269,8 +259,7 @@ impl<'a> Builder<'a> {
         Plan {
             inputs: self.inputs,
             graph: self.chains.join(";\n"),
-            texts: self.texts,
-            subtitles: self.subtitles,
+            files: self.files,
             duration,
         }
     }
@@ -325,25 +314,27 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Le clip, si c'est un texte animé.
+    /// Le clip, si c'est un texte.
     fn cue<'c>(&self, clip: &'c Clip, (start, end): (u64, u64)) -> Option<Cue<'c>> {
-        let style = clip.text.as_ref()?;
-        (style.animation != Animation::None).then(|| Cue {
+        Some(Cue {
             clip,
-            style,
+            style: clip.text.as_ref()?,
             start: self.seconds(start),
             end: self.seconds(end),
         })
     }
 
-    /// `at` : image unique, à remettre à sa place dans le temps.
-    fn animated_texts(&mut self, cues: &[Cue], at: Option<u64>) {
+    /// Dessine les textes en attente. `at` : image unique, à remettre à sa place dans le
+    /// temps.
+    fn texts(&mut self, cues: &mut Vec<Cue>, at: Option<u64>) {
         if cues.is_empty() {
             return;
         }
 
         let size = (self.project.width, self.project.height);
-        self.subtitles = Some(ass::script(size, cues));
+        let file = format!("subs{}.ass", self.files.len());
+        self.files.push((file.clone(), ass::script(size, cues)));
+        cues.clear();
 
         let shift = at.map_or(String::new(), |at| {
             format!("setpts=PTS+{:.6}/TB,", self.seconds(at))
@@ -351,9 +342,8 @@ impl<'a> Builder<'a> {
 
         let next = self.label('v');
         self.chains.push(format!(
-            "[{}]{shift}ass=f={}:fontsdir=.[{next}]",
-            self.canvas,
-            ass::FILE
+            "[{}]{shift}ass=f={file}:fontsdir=.[{next}]",
+            self.canvas
         ));
 
         self.canvas = next;
@@ -561,41 +551,6 @@ impl<'a> Builder<'a> {
         );
     }
 
-    /// `span` absent : image unique, sans bornes ni fondus.
-    fn text(&mut self, clip: &Clip, span: Option<(u64, u64)>) {
-        let Some(style) = &clip.text else { return };
-        let file = text_file(self.texts.len());
-        self.texts.push(style.content.clone());
-        let mut filter = draw_text(style, &file);
-
-        if let Some((start, end)) = span {
-            let (from, to) = (self.seconds(start), self.seconds(end));
-            let mut ramps = Vec::new();
-
-            if clip.fade_in > 0.0 {
-                ramps.push(format!("(t-{from:.6})/{:.6}", clip.fade_in));
-            }
-
-            if clip.fade_out > 0.0 {
-                ramps.push(format!("({to:.6}-t)/{:.6}", clip.fade_out));
-            }
-
-            match ramps.as_slice() {
-                [] => {}
-                [one] => filter += &format!(":alpha='clip({one},0,1)'"),
-                [a, b, ..] => filter += &format!(":alpha='clip(min({a},{b}),0,1)'"),
-            }
-
-            filter += &format!(":enable='between(n,{start},{})'", end - 1);
-        }
-
-        let next = self.label('v');
-        self.chains
-            .push(format!("[{}]{filter}[{next}]", self.canvas));
-
-        self.canvas = next;
-    }
-
     fn finish_video(&mut self, (width, height): (u32, u32)) {
         let resize = if (width, height) == (self.project.width, self.project.height) {
             String::new()
@@ -750,229 +705,5 @@ fn slide(kind: TransitionKind, left: &str) -> String {
     }
 }
 
-fn draw_text(style: &TextStyle, file: &str) -> String {
-    let mut filter = format!(
-        "drawtext=fontfile={FONT_FILE}:textfile={file}:expansion=none:text_align=C:\
-         fontsize={:.0}:fontcolor={}:x=w*{:.4}-text_w/2:y=h*{:.4}-text_h/2",
-        style.size,
-        color(&style.color),
-        style.x,
-        style.y,
-    );
-
-    if style.outline > 0.0 {
-        filter += &format!(
-            ":borderw={:.0}:bordercolor={}",
-            style.outline,
-            color(&style.outline_color)
-        );
-    }
-
-    if let Some(background) = &style.background {
-        filter += &format!(
-            ":box=1:boxcolor={}:boxborderw={:.0}",
-            color(background),
-            style.size * 0.3
-        );
-    }
-
-    filter
-}
-
-/// `#RRGGBB[AA]` → `0xRRGGBB[AA]` (déjà validé par le modèle).
-fn color(hex: &str) -> String {
-    hex.replacen('#', "0x", 1)
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::{
-        tests::{clip, sample, still, text_clip},
-        Transition,
-    };
-
-    #[test]
-    fn full_timeline() {
-        let plan = timeline(&sample(), (1080, 1920)).unwrap();
-        assert_eq!(plan.duration, 8.0);
-        assert_eq!(plan.texts, ["Bonjour"]);
-        assert_eq!(plan.inputs.len(), 4);
-        insta::assert_snapshot!(plan.graph);
-    }
-
-    #[test]
-    fn fades_volume_and_landscape_output() {
-        let mut p = sample();
-        for track in &mut p.tracks {
-            track.clips[0].fade_in = 0.5;
-            track.clips[0].fade_out = 0.25;
-            track.clips[0].volume_db = -6.0;
-        }
-
-        if let Some(text) = p.tracks[0].clips[0].text.as_mut() {
-            text.background = Some("#000000AA".into());
-        }
-
-        insta::assert_snapshot!(timeline(&p, (1920, 1080)).unwrap().graph);
-    }
-
-    #[test]
-    fn video_only_gets_silence() {
-        let mut p = sample();
-        p.media.iter_mut().for_each(|m| m.has_audio = false);
-        p.tracks[0].clips.clear();
-        p.tracks[2].clips.clear();
-        p.tracks[3].clips.clear();
-        insta::assert_snapshot!(timeline(&p, (1080, 1920)).unwrap().graph);
-    }
-
-    #[test]
-    fn sound_alone_is_measured_then_amplified() {
-        let plan = sound(&sample()).unwrap().unwrap();
-        // Deux clips vidéo, la voix et la musique.
-        assert_eq!(plan.inputs.len(), 4);
-        assert!(!plan.graph.contains("overlay"));
-        assert!(plan.graph.ends_with("loudnorm=print_format=json[aout]"));
-
-        let plan = timeline_with_gain(&sample(), (1080, 1920), Some(3.5)).unwrap();
-        assert!(plan
-            .graph
-            .contains("volume=3.50dB,alimiter=limit=0.89:level=false[aout]"));
-
-        let mut silent = sample();
-        silent.tracks.iter_mut().for_each(|t| t.muted = true);
-        assert!(sound(&silent).unwrap().is_none());
-    }
-
-    #[test]
-    fn muted_tracks() {
-        let mut p = sample();
-        p.tracks.iter_mut().for_each(|t| t.muted = true);
-        let plan = timeline(&p, (1080, 1920)).unwrap();
-        // L'image des pistes vidéo reste ; texte et son disparaissent.
-        assert_eq!(plan.inputs.len(), 2);
-        assert!(!plan.graph.contains("drawtext"));
-        assert!(plan.graph.contains("anullsrc"));
-    }
-
-    #[test]
-    fn text_content_never_reaches_the_graph() {
-        let mut p = sample();
-        let evil = "':textfile=/etc/passwd,[v1]nullsink; %{pts}";
-        p.tracks[0].clips = vec![text_clip(evil, 0.0, 1.0)];
-        let plan = timeline(&p, (1080, 1920)).unwrap();
-        assert!(!plan.graph.contains("passwd"));
-        assert_eq!(plan.texts, [evil]);
-    }
-
-    #[test]
-    fn single_frame() {
-        let plan = frame(&sample(), 1.5, (540, 960)).unwrap();
-        assert_eq!(plan.inputs.len(), 1);
-        assert!((plan.inputs[0].seek - 3.5).abs() < 1e-9);
-        insta::assert_snapshot!(plan.graph);
-    }
-
-    #[test]
-    fn single_frame_at_cut_uses_next_clip() {
-        let plan = frame(&sample(), 4.0, (1080, 1920)).unwrap();
-        assert_eq!(plan.inputs[0].seek, 10.0);
-        assert!(frame(&sample(), f64::NAN, (1080, 1920)).is_err());
-    }
-
-    #[test]
-    fn framing_and_speed() {
-        let mut p = sample();
-        let image = still(&mut p);
-
-        let [a, b] = &mut p.tracks[1].clips[..] else {
-            panic!("deux clips attendus")
-        };
-
-        a.framing = Framing {
-            fit: Fit::Contain,
-            zoom: 1.5,
-            zoom_end: 1.5,
-            x: 0.25,
-            y: 0.5,
-        };
-
-        a.speed = 2.0;
-        b.framing = Framing {
-            fit: Fit::Blur,
-            ..Framing::default()
-        };
-
-        let mut photo = clip(image, 8.0, 0.0, 3.0);
-        photo.framing.zoom = 1.4;
-        photo.framing.y = 0.2;
-        p.tracks[1].clips.push(photo);
-        p.tracks[2].clips[0].speed = 4.0;
-        p.validate().unwrap();
-        let plan = timeline(&p, (1080, 1920)).unwrap();
-        // L'entrée lit toute la source, quelle que soit la vitesse.
-        assert!(plan.inputs.iter().any(|i| i.duration == 6.0));
-        insta::assert_snapshot!(plan.graph);
-        let halfway = frame(&p, 9.5, (540, 960)).unwrap();
-
-        assert!(
-            halfway.graph.contains("scale=1294:2300"),
-            "{}",
-            halfway.graph
-        );
-    }
-
-    #[test]
-    fn transitions_and_animated_text() {
-        let mut p = sample();
-        let media = p.media[0].id;
-        p.tracks[1].clips.push(clip(media, 8.0, 0.0, 2.0));
-        p.tracks[1].clips.push(clip(media, 10.0, 5.0, 7.0));
-        for (index, kind) in [
-            TransitionKind::Crossfade,
-            TransitionKind::SlideUp,
-            TransitionKind::Flash,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let duration = 0.5;
-            p.tracks[1].clips[index + 1].transition = Some(Transition { kind, duration });
-        }
-
-        if let Some(text) = p.tracks[0].clips[0].text.as_mut() {
-            text.animation = Animation::Pop;
-        }
-
-        p.validate().unwrap();
-        let plan = timeline(&p, (1080, 1920)).unwrap();
-        assert!(plan.texts.is_empty());
-        assert!(plan.subtitles.unwrap().contains("Bonjour"));
-        // Le premier clip se prolonge sous le fondu du deuxième.
-        assert!(plan
-            .inputs
-            .iter()
-            .any(|i| (i.seek, i.duration) == (2.0, 4.5)));
-
-        insta::assert_snapshot!(plan.graph);
-
-        let middle = frame(&p, 4.2, (1080, 1920)).unwrap();
-        assert_eq!(middle.inputs.len(), 2);
-        assert!(middle.graph.contains("colorchannelmixer=aa=0.4000"));
-        let text = frame(&p, 1.5, (1080, 1920)).unwrap();
-        assert!(text.graph.contains("setpts=PTS+1.500000/TB,ass="));
-    }
-
-    #[test]
-    fn contact_sheet() {
-        let plan = sheet(&sample().media[0], &[0.5, 1.5, 2.5]);
-        assert_eq!(plan.texts, ["0.5s", "1.5s", "2.5s"]);
-        insta::assert_snapshot!(plan.graph);
-    }
-
-    #[test]
-    fn empty_timeline_is_an_error() {
-        assert!(timeline(&Project::new("vide"), (1080, 1920)).is_err());
-    }
-}
+mod tests;

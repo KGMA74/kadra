@@ -1,0 +1,102 @@
+/* Polices livrées avec Kadra. Les mesures sont celles qu'utilise l'export (hauteur
+   « Windows » de chaque police) : les lignes tombent au même endroit. */
+
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('/fonts/BebasNeue-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 95%;
+  descent-override: 35%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Titan One';
+  src: url('/fonts/TitanOne-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 97%;
+  descent-override: 17.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Archivo Black';
+  src: url('/fonts/ArchivoBlack-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 103.5%;
+  descent-override: 31.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Lilita One';
+  src: url('/fonts/LilitaOne-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 92.3%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Russo One';
+  src: url('/fonts/RussoOne-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 92.6%;
+  descent-override: 27.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Luckiest Guy';
+  src: url('/fonts/LuckiestGuy-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 97.95%;
+  descent-override: 24.61%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Abril Fatface';
+  src: url('/fonts/AbrilFatface-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 105.8%;
+  descent-override: 29.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Permanent Marker';
+  src: url('/fonts/PermanentMarker-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 110.94%;
+  descent-override: 31.74%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Special Elite';
+  src: url('/fonts/SpecialElite-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 70.31%;
+  descent-override: 29.69%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Caveat Brush';
+  src: url('/fonts/CaveatBrush-Regular.ttf');
+  font-weight: 100 900;
+  ascent-override: 96%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+/* Arial, mesurée comme à l'export. */
+@font-face {
+  font-family: 'Kadra Arial';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 100 900;
+  ascent-override: 90.53%;
+  descent-override: 21.19%;
+  line-gap-override: 0%;
+}

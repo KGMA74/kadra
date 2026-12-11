@@ -17,6 +17,8 @@
             (change)="style(s.clip, { content: value($event) })"
           ></textarea>
 
+          <p class="muted hint">Entourez un mot d'astérisques pour le colorer : *mot*.</p>
+
           <div class="presets">
             @for (p of presets; track p.name) {
               <button class="btn" (click)="style(s.clip, { preset: p.name })">{{ p.label }}</button>
@@ -26,6 +28,21 @@
 
         <section>
           <h3>Style</h3>
+
+          <div class="row">
+            <span>Police</span>
+            <select
+              aria-label="Police"
+              [style.font-family]="text.font"
+              (change)="style(s.clip, { font: value($event) })"
+            >
+              @for (font of fonts; track font) {
+                <option [value]="font" [style.font-family]="font" [selected]="font === text.font">
+                  {{ font }}
+                </option>
+              }
+            </select>
+          </div>
 
           <div class="row">
             <span>Taille</span>
@@ -94,14 +111,25 @@
               <option value="reveal">Mots ajoutés</option>
             </select>
 
-            @if (text.animation === 'highlight') {
-              <input
-                type="color"
-                aria-label="Couleur du mot"
-                [value]="text.highlight_color.slice(0, 7)"
-                (change)="style(s.clip, { highlight_color: value($event) })"
-              />
-            }
+            <input
+              type="color"
+              aria-label="Couleur des mots mis en avant"
+              title="Couleur des mots mis en avant"
+              [value]="text.highlight_color.slice(0, 7)"
+              (change)="style(s.clip, { highlight_color: value($event) })"
+            />
+          </div>
+
+          <div class="row">
+            <span>Ombre</span>
+            <k-number
+              label="Ombre"
+              [min]="0"
+              [max]="40"
+              [disabled]="text.background !== null"
+              [value]="text.shadow"
+              (changed)="style(s.clip, { shadow: $event })"
+            />
           </div>
 
           <div class="row">

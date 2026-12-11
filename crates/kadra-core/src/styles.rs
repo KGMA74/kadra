@@ -1,11 +1,22 @@
 //! Modèles de style de texte prêts à l'emploi.
 
-use crate::{intent::TextPatch, model::Animation, Error, Result};
+use crate::{fonts, intent::TextPatch, model::Animation, Error, Result};
 
 /// Modèle des sous-titres automatiques.
 pub const CAPTIONS: &str = "karaoke";
 
-pub const NAMES: [&str; 6] = ["classic", "karaoke", "one_word", "bold", "boxed", "subtle"];
+pub const NAMES: [&str; 10] = [
+    "classic",
+    "karaoke",
+    "one_word",
+    "bold",
+    "boxed",
+    "subtle",
+    "headline",
+    "comic",
+    "marker",
+    "typewriter",
+];
 
 /// Réglages d'un modèle : tout sauf le contenu et la position.
 pub fn preset(name: &str) -> Result<TextPatch> {
@@ -17,10 +28,38 @@ pub fn preset(name: &str) -> Result<TextPatch> {
         outline_color: Some("#000000".into()),
         animation: Some(animation),
         highlight_color: Some("#FFD400".into()),
+        font: Some(fonts::DEFAULT.into()),
+        shadow: Some(0.0),
         ..TextPatch::default()
     };
 
+    let written_in = |font: &str, shadow: f64, patch: TextPatch| TextPatch {
+        font: Some(font.into()),
+        shadow: Some(shadow),
+        ..patch
+    };
+
     Ok(match name {
+        "headline" => written_in(
+            "Bebas Neue",
+            8.0,
+            style(150.0, "#FFFFFF", "", 6.0, Animation::Pop),
+        ),
+        "comic" => written_in(
+            "Luckiest Guy",
+            7.0,
+            style(110.0, "#FFD400", "", 9.0, Animation::Pop),
+        ),
+        "marker" => written_in(
+            "Permanent Marker",
+            5.0,
+            style(92.0, "#FFFFFF", "", 4.0, Animation::Slide),
+        ),
+        "typewriter" => written_in(
+            "Special Elite",
+            0.0,
+            style(64.0, "#222222", "#F4EFE4", 0.0, Animation::Reveal),
+        ),
         "classic" => style(84.0, "#FFFFFF", "", 6.0, Animation::None),
         "karaoke" => style(88.0, "#FFFFFF", "", 8.0, Animation::Highlight),
         "one_word" => style(130.0, "#FFFFFF", "", 10.0, Animation::Word),

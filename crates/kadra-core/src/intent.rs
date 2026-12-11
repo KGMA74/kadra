@@ -219,6 +219,8 @@ const TEXT_FIELDS: &[&str] = &[
     "preset",
     "animation",
     "highlight_color",
+    "font",
+    "shadow",
 ];
 
 const MAX_BATCH: usize = 200;
@@ -242,6 +244,8 @@ pub struct TextPatch {
     pub y: Option<f64>,
     pub animation: Option<Animation>,
     pub highlight_color: Option<String>,
+    pub font: Option<String>,
+    pub shadow: Option<f64>,
 }
 
 impl TextPatch {
@@ -259,6 +263,14 @@ impl TextPatch {
 
         if let Some(v) = self.highlight_color {
             style.highlight_color = v;
+        }
+
+        if let Some(v) = self.font {
+            style.font = v;
+        }
+
+        if let Some(v) = self.shadow {
+            style.shadow = v;
         }
 
         if let Some(v) = self.content {

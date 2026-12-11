@@ -121,3 +121,7 @@ dt {
   display: flex;
   margin-top: 8px;
 }
+
+.hint {
+  font-size: 11px;
+}

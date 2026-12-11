@@ -82,6 +82,19 @@ describe('groupes de clips', () => {
   });
 });
 
+describe('mots en couleur', () => {
+  const words = (content: string) =>
+    textParts(content)
+      .filter((p) => p.word)
+      .map((p) => (p.marked ? `<${p.text}>` : p.text));
+
+  it('suit les astérisques', () => {
+    expect(words('un *gros secret*, oui')).toEqual(['un', '<gros>', '<secret,>', 'oui']);
+    expect(words('2 * 3 * 4')).toEqual(['2', '*', '3', '*', '4']);
+    expect(words('**')).toEqual(['**']);
+  });
+});
+
 describe('magnétisme', () => {
   it('aimante dans la tolérance seulement', () => {
     expect(snap(1.05, [0, 1, 2], 0.1)).toBe(1);

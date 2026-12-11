@@ -5,7 +5,32 @@ export type TrackRole = 'main' | 'voice' | 'music' | 'captions';
 
 export type Animation = 'none' | 'pop' | 'slide' | 'highlight' | 'word' | 'reveal';
 
-export type StylePreset = 'classic' | 'karaoke' | 'one_word' | 'bold' | 'boxed' | 'subtle';
+export type StylePreset =
+  | 'classic'
+  | 'karaoke'
+  | 'one_word'
+  | 'bold'
+  | 'boxed'
+  | 'subtle'
+  | 'headline'
+  | 'comic'
+  | 'marker'
+  | 'typewriter';
+
+/** Polices proposées : celles de `fonts.rs`. */
+export const FONTS = [
+  'Arial',
+  'Archivo Black',
+  'Bebas Neue',
+  'Russo One',
+  'Titan One',
+  'Lilita One',
+  'Luckiest Guy',
+  'Abril Fatface',
+  'Permanent Marker',
+  'Caveat Brush',
+  'Special Elite',
+];
 
 export type TransitionKind =
   'crossfade' | 'slide_left' | 'slide_right' | 'slide_up' | 'slide_down' | 'flash';
@@ -25,7 +50,12 @@ export interface TextStyle {
   x: number;
   y: number;
   animation: Animation;
+  /** Couleur du mot prononcé et des mots entre astérisques. */
   highlight_color: string;
+  font: string;
+
+  /** Décalage de l'ombre, en pixels. */
+  shadow: number;
 
   /** Début de chaque mot ; ignoré s'il n'y en a pas autant que de mots. */
   word_times: number[];
@@ -256,8 +286,11 @@ export function accepts(track: Track, media: MediaItem): boolean {
   return track.kind === 'audio' && media.has_audio;
 }
 
+/** Passage entre astérisques, à colorer. */
+export const MARKED = /\*([^\s*](?:[^*]*[^\s*])?)\*/g;
+
 export function clipName(clip: Clip, media: MediaItem | undefined): string {
-  if (clip.text) return clip.text.content.replace(/\n/g, ' ');
+  if (clip.text) return clip.text.content.replace(/\n/g, ' ').replace(MARKED, '$1');
 
   return media ? fileName(media.path) : 'Clip';
 }

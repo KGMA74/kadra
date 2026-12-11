@@ -1,4 +1,4 @@
-import { Clip, clipDuration, clipEnd, TextStyle, Track } from './models';
+import { Clip, clipDuration, clipEnd, MARKED, TextStyle, Track } from './models';
 
 export const MIN_CLIP = 0.05;
 const EPSILON = 1e-6;
@@ -217,12 +217,45 @@ export function entrance(
   return state;
 }
 
+export interface TextPart {
+  text: string;
+  word: boolean;
+
+  /** Mot écrit entre astérisques. */
+  marked: boolean;
+}
+
 /** Mots et blancs d'un texte, dans l'ordre. */
-export function textParts(content: string): { text: string; word: boolean }[] {
-  return content
-    .split(/([ \n]+)/)
-    .filter((text) => text !== '')
-    .map((text) => ({ text, word: /[^ \n]/.test(text) }));
+export function textParts(content: string): TextPart[] {
+  const parts: TextPart[] = [];
+
+  const add = (chars: string, marked: boolean) => {
+    for (const text of chars.split(/([ \n]+)/)) {
+      if (text === '') continue;
+
+      const word = /[^ \n]/.test(text);
+      const last = parts.at(-1);
+
+      // Un mot peut commencer avant l'astérisque et finir après.
+      if (last && last.word === word) {
+        last.text += text;
+        last.marked ||= word && marked;
+      } else {
+        parts.push({ text, word, marked: word && marked });
+      }
+    }
+  };
+
+  let from = 0;
+  for (const match of content.matchAll(MARKED)) {
+    add(content.slice(from, match.index), false);
+    add(match[1], true);
+    from = match.index + match[0].length;
+  }
+
+  add(content.slice(from), false);
+
+  return parts;
 }
 
 /** Début de chaque mot depuis le début du clip, comme à l'export. */
