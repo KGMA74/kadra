@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, signal, untracked, viewChild } fro
 import { Icon } from './core/icon';
 import { fileName } from './core/models';
 import { Playback } from './core/playback';
+import { hideSplash } from './core/splash';
 import { EditorStore } from './core/store';
 import { EmojiPicker } from './emoji-picker';
 import { ExportDialog } from './export-dialog';
@@ -66,7 +67,8 @@ export class App {
   });
 
   constructor() {
-    void this.store.init();
+    // Projet chargé, ou impossible à charger : l'interface prend le relais.
+    void this.store.init().finally(hideSplash);
 
     // Sélectionner un clip, c'est vouloir le régler.
     effect(() => {
