@@ -74,6 +74,9 @@ export class EditorStore {
   readonly selectedIds = signal<readonly string[]>([]);
   readonly menu = signal<Menu | null>(null);
   readonly question = signal<Question | null>(null);
+
+  /** Endroit où choisir un emoji. */
+  readonly emojiPicker = signal<{ x: number; y: number } | null>(null);
   readonly jobs = signal<Job[]>([]);
   readonly journal = signal<JournalEntry[]>([]);
   readonly confirmations = signal<ConfirmRequest[]>([]);
@@ -295,6 +298,13 @@ export class EditorStore {
     return this.attempt(() => this.backend.edit(intent));
   }
 
+  /** Attend que l'écran reflète cette révision du projet. */
+  async reach(revision: number): Promise<void> {
+    for (let i = 0; i < 100 && (this.state()?.revision ?? 0) < revision; i++) {
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  }
+
   editBatch(actions: EditIntent[], label: string) {
     return this.attempt(() => this.backend.editBatch(actions, label));
   }
@@ -416,6 +426,10 @@ export class EditorStore {
 
   async importFiles(paths: string[]): Promise<void> {
     for (const path of paths) await this.attempt(() => this.backend.importMedia(path));
+  }
+
+  addMedia(name: string, bytes: Uint8Array) {
+    return this.attempt(() => this.backend.addMedia(name, bytes));
   }
 
   async openProject(): Promise<void> {

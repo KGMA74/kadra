@@ -92,6 +92,10 @@
   </dialog>
 }
 
+@if (store.emojiPicker()) {
+  <k-emoji-picker />
+}
+
 @if (store.menu(); as menu) {
   <k-menu-popup [menu]="menu" />
 }

@@ -42,6 +42,39 @@ impl Engine {
         result
     }
 
+    /// Ajoute un fichier créé par l'interface : emoji, enregistrement…
+    pub async fn add_media(self: &Arc<Self>, name: &str, bytes: &[u8]) -> Result<MediaItem> {
+        let (session, dir) = {
+            let editor = lock(&self.editor);
+            (editor.session, editor.dir.clone())
+        };
+
+        let name = Path::new(name);
+        check_extension(name)?;
+
+        let part = |p: Option<&std::ffi::OsStr>| {
+            p.map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+
+        let media_dir = dir.join(MEDIA_DIR);
+        tokio::fs::create_dir_all(&media_dir).await?;
+        let stem = paths::sanitize_file_stem(&part(name.file_stem()));
+        let target = paths::unique_path(&media_dir, &stem, &part(name.extension()));
+        tokio::fs::write(&target, bytes).await?;
+
+        let relative = Path::new(MEDIA_DIR).join(file_name(&target));
+        let result = self
+            .register_media(session, &dir, &relative, Origin::Ui)
+            .await;
+
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(&target).await;
+        }
+
+        result
+    }
+
     async fn copy_into_project(&self, source: &Path, dir: &Path) -> Result<PathBuf> {
         let media_dir = dir.join(MEDIA_DIR);
         tokio::fs::create_dir_all(&media_dir).await?;

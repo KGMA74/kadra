@@ -58,6 +58,7 @@ fn main() {
             commands::redo,
             commands::undo_mcp,
             commands::import_media,
+            commands::add_media,
             commands::pick_media,
             commands::pick_project,
             commands::save_project,

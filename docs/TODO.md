@@ -80,7 +80,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Polices au choix
 - [x] Position, taille, rotation et opacité d'un clip, animées par images clés
 - [x] Effets (couleurs, flou), ombres, nouvelles transitions
-- [ ] Emojis et mots en couleur
+- [x] Emojis et mots en couleur
 - [x] Volume réglé à l'export
 
 ## 16. Ce qui rend Kadra unique

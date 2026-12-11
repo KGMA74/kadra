@@ -548,6 +548,32 @@ async fn import_edit_export() {
     assert!(matches!(again, Err(Error::AlreadyOpen)));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn files_made_by_the_interface() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(ffmpeg, dir.path());
+    let png = dir.path().join("a.png");
+    generate(
+        &png,
+        &"-f lavfi -i testsrc=s=64x64:d=1 -frames:v 1"
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+    );
+
+    let bytes = std::fs::read(&png).unwrap();
+    let first = engine.add_media("../emoji.png", &bytes).await.unwrap();
+    let second = engine.add_media("emoji.png", &bytes).await.unwrap();
+    assert!(first.still && first.path != second.path);
+    for item in [first, second] {
+        assert!(item.path.starts_with("media"), "{:?}", item.path);
+    }
+
+    assert!(engine.add_media("emoji.exe", &bytes).await.is_err());
+    assert!(engine.add_media("faux.png", b"rien").await.is_err());
+    assert!(!dir.path().join("media/faux.png").exists());
+}
+
 /// ffmpeg accepte chaque effet, chaque transition et chaque mouvement.
 #[tokio::test(flavor = "multi_thread")]
 async fn movement_effects_and_transitions() {

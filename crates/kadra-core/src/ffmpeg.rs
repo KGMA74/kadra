@@ -510,6 +510,10 @@ fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
         .map(|v| (v.width.unwrap_or(0), v.height.unwrap_or(0)))
         .unwrap_or_default();
 
+    if still && (width == 0 || height == 0) {
+        return Err(Error::invalid("cette image est illisible"));
+    }
+
     // ffmpeg applique la rotation au décodage (vidéos de téléphone).
     let rotated = video.is_some_and(|v| {
         v.side_data_list

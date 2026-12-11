@@ -36,6 +36,14 @@
   >
     <k-icon name="text" />
   </button>
+  <button
+    class="btn ghost icon"
+    title="Ajouter un emoji à la tête de lecture"
+    aria-label="Ajouter un emoji"
+    (click)="store.emojiPicker.set({ x: $event.clientX, y: $event.clientY })"
+  >
+    <k-icon name="emoji" />
+  </button>
 
   <button
     class="btn ghost icon"

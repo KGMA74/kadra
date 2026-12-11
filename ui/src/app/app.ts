@@ -4,6 +4,7 @@ import { Icon } from './core/icon';
 import { fileName } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
+import { EmojiPicker } from './emoji-picker';
 import { ExportDialog } from './export-dialog';
 import { Inspector } from './inspector';
 import { McpDialog } from './mcp-dialog';
@@ -18,6 +19,7 @@ import { TopBar } from './top-bar';
 @Component({
   selector: 'app-root',
   imports: [
+    EmojiPicker,
     ExportDialog,
     Icon,
     Inspector,

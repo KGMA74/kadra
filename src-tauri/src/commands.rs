@@ -82,6 +82,19 @@ pub async fn import_media(app: State<'_, App>, path: PathBuf) -> Reply<MediaItem
     Ok(app.engine.import_media(&path, Origin::Ui).await?)
 }
 
+/// Ajoute un fichier créé par l'interface. Son nom est dans l'en-tête `name`.
+#[tauri::command]
+pub async fn add_media(app: State<'_, App>, request: tauri::ipc::Request<'_>) -> Reply<MediaItem> {
+    let name = request.headers().get("name").and_then(|n| n.to_str().ok());
+
+    match (request.body(), name) {
+        (tauri::ipc::InvokeBody::Raw(bytes), Some(name)) => {
+            Ok(app.engine.add_media(name, bytes).await?)
+        }
+        _ => Err("fichier illisible".into()),
+    }
+}
+
 /// Choix de fichiers à importer.
 #[tauri::command]
 pub async fn pick_media(handle: AppHandle) -> Reply<Vec<PathBuf>> {
