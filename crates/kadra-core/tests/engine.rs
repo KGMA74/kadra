@@ -105,6 +105,32 @@ fn open(ffmpeg: Ffmpeg, dir: &Path) -> Arc<Engine> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn waveform_and_filmstrip() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(ffmpeg, dir.path());
+    let root = engine.dir();
+    std::fs::create_dir_all(root.join("media")).unwrap();
+    voice(&root.join("media/voix.wav"));
+    video(&root.join("media/film.mp4"));
+
+    let import = |path| engine.import_media(Path::new(path), Origin::Mcp);
+    let sound = import("media/voix.wav").await.unwrap();
+    let film = import("media/film.mp4").await.unwrap();
+    wait_for_proxies(&engine).await;
+
+    let peaks = engine.waveform(sound.id).await.unwrap();
+    assert_eq!(peaks.len(), 150);
+    assert!(peaks[25] > 80 && peaks[75] < 5 && peaks[125] > 80);
+    assert_eq!(engine.waveform(sound.id).await.unwrap(), peaks);
+
+    let strip = engine.filmstrip(film.id).await.unwrap();
+    assert!(root.join(&strip.path).is_file());
+    assert_eq!((strip.count, strip.width, strip.height), (8, 128, 72));
+    assert!(engine.filmstrip(sound.id).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn captions_and_silences() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let dir = tempfile::tempdir().unwrap();

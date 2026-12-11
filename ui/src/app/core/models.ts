@@ -107,6 +107,17 @@ export interface Startup {
   error: string | null;
 }
 
+/** Images d'une vidéo, rangées en grille dans un seul fichier. */
+export interface Filmstrip {
+  path: string;
+  /** Écart entre deux images. */
+  step: number;
+  count: number;
+  columns: number;
+  width: number;
+  height: number;
+}
+
 export interface Job {
   id: string;
   kind: 'import' | 'proxy' | 'preview' | 'export' | 'transcribe' | 'clean';
@@ -218,6 +229,15 @@ export function clipName(clip: Clip, media: MediaItem | undefined): string {
   if (clip.text) return clip.text.content.replace(/\n/g, ' ');
 
   return media ? fileName(media.path) : 'Clip';
+}
+
+/** `75.5` à 30 images par seconde → `01:15:15`. */
+export function timecode(seconds: number, fps: number): string {
+  const frames = Math.max(0, Math.floor(seconds * fps + 1e-6));
+  const whole = Math.floor(frames / fps);
+  const parts = [Math.floor(whole / 60), whole % 60, Math.floor(frames - whole * fps)];
+
+  return parts.map((part) => String(part).padStart(2, '0')).join(':');
 }
 
 /** `75.34` → `1:15.3`. */

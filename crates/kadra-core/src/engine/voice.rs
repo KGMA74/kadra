@@ -19,7 +19,7 @@ impl Engine {
         analysis::loudness(&self.ffmpeg, &path).await
     }
 
-    fn audio_source(&self, media_id: Uuid) -> Result<(PathBuf, f64)> {
+    pub(super) fn audio_source(&self, media_id: Uuid) -> Result<(PathBuf, f64)> {
         let editor = lock(&self.editor);
         let media = editor.project.media(media_id)?;
 

@@ -3,22 +3,24 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--well);
 }
 
 .stage {
   display: flex;
   flex: 1;
+  align-items: center;
   justify-content: center;
   min-height: 0;
-  padding: 14px 14px 6px;
+  margin: 12px 12px 0;
+  container-type: size;
 }
 
 .frame {
   position: relative;
-  height: 100%;
-  max-width: 100%;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
   overflow: hidden;
-  border-radius: 4px;
   background: #000;
   container-type: size;
 }
@@ -77,7 +79,7 @@
 }
 
 .text.selected {
-  outline: 1px dashed #fff;
+  outline: 1px solid var(--accent);
   outline-offset: 4px;
 }
 
@@ -128,7 +130,9 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 4px 14px 10px;
+  height: 54px;
+  white-space: nowrap;
+  padding: 0 12px;
 }
 
 .controls > :last-child {

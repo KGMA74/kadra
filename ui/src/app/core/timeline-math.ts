@@ -211,6 +211,22 @@ export function popScale(local: number): number {
   return 1;
 }
 
+/** Raccourcit un texte à la largeur disponible. */
+export function ellipsis(text: string, room: number, measure: (text: string) => number): string {
+  if (measure(text) <= room) return text;
+
+  let low = 0;
+  let high = text.length;
+
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (measure(`${text.slice(0, middle)}…`) <= room) low = middle;
+    else high = middle - 1;
+  }
+
+  return low > 0 ? `${text.slice(0, low).trimEnd()}…` : '';
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
 }

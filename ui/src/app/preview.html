@@ -1,10 +1,5 @@
 <div class="stage">
-  <div
-    #frame
-    class="frame"
-    [style.aspect-ratio]="ratio()"
-    (pointerdown)="store.selectedId.set(null)"
-  >
+  <div #frame class="frame" (pointerdown)="store.selectedId.set(null)">
     @for (source of videos(); track source.clip.id) {
       <div
         #shot
@@ -90,6 +85,14 @@
   <div class="buttons">
     <button
       class="btn ghost icon"
+      title="Image précédente (←)"
+      aria-label="Image précédente"
+      (click)="playback.step(-1)"
+    >
+      <k-icon name="back" />
+    </button>
+    <button
+      class="btn ghost icon"
       title="Revenir au début"
       aria-label="Revenir au début"
       (click)="playback.seek(0)"
@@ -106,15 +109,24 @@
     >
       <k-icon [name]="playback.playing() ? 'pause' : 'play'" />
     </button>
+    <button
+      class="btn ghost icon"
+      title="Image suivante (→)"
+      aria-label="Image suivante"
+      (click)="playback.step(1)"
+    >
+      <k-icon name="next" />
+    </button>
   </div>
 
   <button
-    class="btn ghost"
+    class="btn ghost icon"
+    aria-label="Zones sûres"
     [class.on]="safeZones()"
     [attr.aria-pressed]="safeZones()"
-    title="Zones couvertes par l'interface de YouTube Shorts"
+    title="Zones sûres : ce que couvre l'interface de YouTube Shorts"
     (click)="safeZones.set(!safeZones())"
   >
-    <k-icon name="frame" />Zones sûres
+    <k-icon name="frame" />
   </button>
 </div>

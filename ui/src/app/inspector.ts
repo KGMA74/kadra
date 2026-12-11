@@ -1,23 +1,24 @@
 import { Component, computed, inject } from '@angular/core';
 
-import { Icon } from './core/icon';
 import {
   Animation,
   Clip,
   clipDuration,
   clipName,
   Fit,
+  formatTime,
   Framing,
   StylePreset,
   TextPatch,
   TextStyle,
   TransitionKind,
 } from './core/models';
+import { NumberField } from './core/number-field';
 import { EditorStore } from './core/store';
 
 @Component({
   selector: 'k-inspector',
-  imports: [Icon],
+  imports: [NumberField],
   templateUrl: './inspector.html',
   styleUrl: './inspector.css',
 })
@@ -30,18 +31,15 @@ export class Inspector {
   });
 
   protected readonly duration = clipDuration;
+  protected readonly time = formatTime;
   protected readonly presets: { name: StylePreset; label: string }[] = [
     { name: 'classic', label: 'Classique' },
     { name: 'karaoke', label: 'Karaoké' },
-    { name: 'one_word', label: 'Un mot à la fois' },
+    { name: 'one_word', label: 'Mot à mot' },
     { name: 'bold', label: 'Accroche' },
     { name: 'boxed', label: 'Encadré' },
     { name: 'subtle', label: 'Discret' },
   ];
-
-  protected round(value: number): number {
-    return Math.round(value * 100) / 100;
-  }
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
@@ -120,9 +118,5 @@ export class Inspector {
 
   protected speed(clip: Clip, speed: number): void {
     if (!Number.isNaN(speed)) void this.store.edit({ type: 'set_speed', clip_id: clip.id, speed });
-  }
-
-  protected remove(clip: Clip): void {
-    void this.store.edit({ type: 'remove_clip', clip_id: clip.id });
   }
 }

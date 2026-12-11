@@ -1,321 +1,338 @@
 @if (store.selection(); as s) {
   <header>
     <h2 [title]="name()">{{ name() }}</h2>
-    <button
-      class="btn ghost icon"
-      title="Supprimer (Suppr)"
-      aria-label="Supprimer le clip"
-      [disabled]="s.track.locked"
-      (click)="remove(s.clip)"
-    >
-      <k-icon name="trash" />
-    </button>
+    <span class="muted">{{ s.track.name }}{{ s.track.locked ? ', piste verrouillée' : '' }}</span>
   </header>
 
-  @if (s.track.locked) {
-    <p class="muted">La piste « {{ s.track.name }} » est verrouillée.</p>
-  }
-
   <fieldset [disabled]="s.track.locked">
-    @if (s.clip.text; as text) {
-      <label class="wide">
-        Texte
-        <textarea
-          rows="3"
-          [value]="text.content"
-          (change)="style(s.clip, { content: value($event) })"
-        ></textarea>
-      </label>
+    <div class="sections">
+      @if (s.clip.text; as text) {
+        <section>
+          <h3>Texte</h3>
 
-      <label>
-        Modèle
-        <select (change)="preset(s.clip, $event)">
-          <option value="">Choisir…</option>
-          @for (p of presets; track p.name) {
-            <option [value]="p.name">{{ p.label }}</option>
-          }
-        </select>
-      </label>
+          <textarea
+            rows="2"
+            aria-label="Texte"
+            [value]="text.content"
+            (change)="style(s.clip, { content: value($event) })"
+          ></textarea>
 
-      <label>
-        Animation
-        <select [value]="text.animation" (change)="style(s.clip, { animation: animation($event) })">
-          <option value="none">Aucune</option>
-          <option value="pop">Rebond</option>
-          <option value="slide">Glissement</option>
-          <option value="highlight">Mot coloré</option>
-          <option value="word">Mot par mot</option>
-          <option value="reveal">Mots ajoutés</option>
-        </select>
-      </label>
+          <div class="presets">
+            @for (p of presets; track p.name) {
+              <button class="btn" (click)="style(s.clip, { preset: p.name })">{{ p.label }}</button>
+            }
+          </div>
+        </section>
 
-      @if (text.animation === 'highlight') {
-        <label class="wide">
-          Couleur du mot
-          <input
-            type="color"
-            [value]="text.highlight_color.slice(0, 7)"
-            (change)="style(s.clip, { highlight_color: value($event) })"
-          />
-        </label>
+        <section>
+          <h3>Style</h3>
+
+          <div class="row">
+            <span>Taille</span>
+            <k-number
+              label="Taille du texte"
+              [min]="8"
+              [max]="400"
+              [value]="text.size"
+              (changed)="style(s.clip, { size: $event })"
+            />
+            <input
+              type="color"
+              aria-label="Couleur du texte"
+              [value]="text.color.slice(0, 7)"
+              (change)="style(s.clip, { color: value($event) })"
+            />
+          </div>
+
+          <div class="row">
+            <span>Contour</span>
+            <k-number
+              label="Épaisseur du contour"
+              [min]="0"
+              [max]="40"
+              [value]="text.outline"
+              (changed)="style(s.clip, { outline: $event })"
+            />
+            <input
+              type="color"
+              aria-label="Couleur du contour"
+              [value]="text.outline_color.slice(0, 7)"
+              (change)="style(s.clip, { outline_color: value($event) })"
+            />
+          </div>
+
+          <div class="row">
+            <span>Fond</span>
+            <input
+              type="checkbox"
+              aria-label="Fond derrière le texte"
+              [checked]="text.background !== null"
+              (change)="style(s.clip, { background: text.background ? '' : '#000000AA' })"
+            />
+            <span class="space"></span>
+            <input
+              type="color"
+              aria-label="Couleur du fond"
+              [disabled]="text.background === null"
+              [value]="(text.background ?? '#000000').slice(0, 7)"
+              (change)="style(s.clip, { background: value($event) + alpha(text) })"
+            />
+          </div>
+
+          <div class="row">
+            <span>Animation</span>
+            <select
+              aria-label="Animation"
+              [value]="text.animation"
+              (change)="style(s.clip, { animation: animation($event) })"
+            >
+              <option value="none">Aucune</option>
+              <option value="pop">Rebond</option>
+              <option value="slide">Glissement</option>
+              <option value="highlight">Mot coloré</option>
+              <option value="word">Mot par mot</option>
+              <option value="reveal">Mots ajoutés</option>
+            </select>
+
+            @if (text.animation === 'highlight') {
+              <input
+                type="color"
+                aria-label="Couleur du mot"
+                [value]="text.highlight_color.slice(0, 7)"
+                (change)="style(s.clip, { highlight_color: value($event) })"
+              />
+            }
+          </div>
+
+          <div class="row">
+            <span>Position</span>
+            <k-number
+              label="Position horizontale"
+              unit="%"
+              [min]="0"
+              [max]="100"
+              [value]="text.x * 100"
+              (changed)="style(s.clip, { x: $event / 100 })"
+            />
+            <k-number
+              label="Position verticale"
+              unit="%"
+              [min]="0"
+              [max]="100"
+              [value]="text.y * 100"
+              (changed)="style(s.clip, { y: $event / 100 })"
+            />
+          </div>
+        </section>
       }
 
-      <label>
-        Taille
-        <input
-          type="number"
-          min="8"
-          max="400"
-          [value]="text.size"
-          (change)="style(s.clip, { size: number($event) })"
-        />
-      </label>
+      @if (s.track.kind === 'video') {
+        <section>
+          <h3>Cadrage</h3>
 
-      <label>
-        Couleur
-        <input
-          type="color"
-          [value]="text.color.slice(0, 7)"
-          (change)="style(s.clip, { color: value($event) })"
-        />
-      </label>
+          <div class="row">
+            <span>Format</span>
+            <select
+              aria-label="Cadrage"
+              [value]="s.clip.framing.fit"
+              (change)="frame(s.clip, { fit: fit($event) })"
+            >
+              <option value="cover">Remplir (rogne les bords)</option>
+              <option value="contain">Image entière, fond noir</option>
+              <option value="blur">Image entière, fond flouté</option>
+            </select>
+          </div>
 
-      <label>
-        Contour
-        <input
-          type="number"
-          min="0"
-          max="40"
-          [value]="text.outline"
-          (change)="style(s.clip, { outline: number($event) })"
-        />
-      </label>
+          <div class="row">
+            <span>Zoom</span>
+            <k-number
+              label="Zoom au début"
+              unit="×"
+              [min]="1"
+              [max]="5"
+              [step]="0.01"
+              [value]="s.clip.framing.zoom"
+              (changed)="zoom(s.clip, $event)"
+            />
+            <span class="muted">à</span>
+            <k-number
+              label="Zoom à la fin"
+              unit="×"
+              [min]="1"
+              [max]="5"
+              [step]="0.01"
+              [value]="s.clip.framing.zoom_end"
+              (changed)="frame(s.clip, { zoom_end: $event })"
+            />
+          </div>
 
-      <label>
-        Couleur du contour
-        <input
-          type="color"
-          [value]="text.outline_color.slice(0, 7)"
-          (change)="style(s.clip, { outline_color: value($event) })"
-        />
-      </label>
+          <div class="row">
+            <span>Centre</span>
+            <k-number
+              label="Centre horizontal"
+              unit="%"
+              [min]="0"
+              [max]="100"
+              [value]="s.clip.framing.x * 100"
+              (changed)="frame(s.clip, { x: $event / 100 })"
+            />
+            <k-number
+              label="Centre vertical"
+              unit="%"
+              [min]="0"
+              [max]="100"
+              [value]="s.clip.framing.y * 100"
+              (changed)="frame(s.clip, { y: $event / 100 })"
+            />
+          </div>
 
-      <label class="check">
-        <input
-          type="checkbox"
-          [checked]="text.background !== null"
-          (change)="style(s.clip, { background: text.background ? '' : '#000000AA' })"
-        />
-        Fond
-      </label>
+          <div class="row">
+            <span>Transition</span>
+            <select
+              aria-label="Transition"
+              [value]="s.clip.transition?.kind ?? ''"
+              (change)="transition(s.clip, { kind: kind($event) })"
+            >
+              <option value="">Aucune</option>
+              <option value="crossfade">Fondu enchaîné</option>
+              <option value="slide_left">Vers la gauche</option>
+              <option value="slide_right">Vers la droite</option>
+              <option value="slide_up">Vers le haut</option>
+              <option value="slide_down">Vers le bas</option>
+              <option value="flash">Flash</option>
+            </select>
 
-      <label>
-        Couleur du fond
-        <input
-          type="color"
-          [disabled]="text.background === null"
-          [value]="(text.background ?? '#000000').slice(0, 7)"
-          (change)="style(s.clip, { background: value($event) + alpha(text) })"
-        />
-      </label>
+            @if (s.clip.transition; as t) {
+              <k-number
+                label="Durée de la transition"
+                unit="s"
+                [min]="0.05"
+                [max]="2"
+                [step]="0.05"
+                [value]="t.duration"
+                (changed)="transition(s.clip, { duration: $event })"
+              />
+            }
+          </div>
+        </section>
+      }
 
-      <label>
-        Position X
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          [value]="text.x"
-          (change)="style(s.clip, { x: number($event) })"
-        />
-      </label>
+      <section>
+        <h3>Temps</h3>
 
-      <label>
-        Position Y
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          [value]="text.y"
-          (change)="style(s.clip, { y: number($event) })"
-        />
-      </label>
-    }
+        <div class="row">
+          <span>Début</span>
+          <k-number
+            label="Début"
+            unit="s"
+            [min]="0"
+            [step]="0.05"
+            [value]="s.clip.start"
+            (changed)="move(s.clip, $event)"
+          />
+        </div>
 
-    <label>
-      Début (s)
-      <input
-        type="number"
-        min="0"
-        step="0.1"
-        [value]="round(s.clip.start)"
-        (change)="move(s.clip, number($event))"
-      />
-    </label>
+        <div class="row">
+          <span>Durée</span>
+          <k-number
+            label="Durée"
+            unit="s"
+            [min]="0.05"
+            [step]="0.05"
+            [value]="duration(s.clip)"
+            (changed)="resize(s.clip, $event)"
+          />
+        </div>
 
-    <label>
-      Durée (s)
-      <input
-        type="number"
-        min="0.05"
-        step="0.1"
-        [value]="round(duration(s.clip))"
-        (change)="resize(s.clip, number($event))"
-      />
-    </label>
+        @if (s.media && !s.media.still) {
+          <div class="row">
+            <span>Vitesse</span>
+            <k-number
+              label="Vitesse"
+              unit="×"
+              [min]="0.25"
+              [max]="4"
+              [step]="0.05"
+              [value]="s.clip.speed"
+              (changed)="speed(s.clip, $event)"
+            />
+          </div>
+        }
+      </section>
 
-    @if (s.track.kind === 'video') {
-      <label class="wide">
-        Cadrage
-        <select [value]="s.clip.framing.fit" (change)="frame(s.clip, { fit: fit($event) })">
-          <option value="cover">Remplir (rogne les bords)</option>
-          <option value="contain">Image entière, fond noir</option>
-          <option value="blur">Image entière, fond flouté</option>
-        </select>
-      </label>
+      <section>
+        <h3>{{ s.media?.has_audio ? 'Son et fondus' : 'Fondus' }}</h3>
 
-      <label>
-        <span class="row">
-          Zoom <span class="muted num">×{{ round(s.clip.framing.zoom) }}</span>
-        </span>
+        @if (s.media?.has_audio) {
+          <div class="row">
+            <span>Volume</span>
+            <input
+              type="range"
+              aria-label="Volume"
+              min="-60"
+              max="12"
+              step="0.5"
+              [value]="s.clip.volume_db"
+              (change)="audio(s.clip, { volume_db: number($event) })"
+            />
+            <k-number
+              class="short"
+              label="Volume"
+              unit="dB"
+              [min]="-60"
+              [max]="12"
+              [step]="0.5"
+              [value]="s.clip.volume_db"
+              (changed)="audio(s.clip, { volume_db: $event })"
+            />
+          </div>
+        }
 
-        <input
-          type="range"
-          min="1"
-          max="5"
-          step="0.05"
-          [value]="s.clip.framing.zoom"
-          (change)="zoom(s.clip, number($event))"
-        />
-      </label>
+        <div class="row">
+          <span>Entrée</span>
+          <k-number
+            label="Fondu entrant"
+            unit="s"
+            [min]="0"
+            [step]="0.05"
+            [value]="s.clip.fade_in"
+            (changed)="audio(s.clip, { fade_in: $event })"
+          />
+        </div>
 
-      <label>
-        <span class="row">
-          Zoom à la fin <span class="muted num">×{{ round(s.clip.framing.zoom_end) }}</span>
-        </span>
-
-        <input
-          type="range"
-          min="1"
-          max="5"
-          step="0.05"
-          [value]="s.clip.framing.zoom_end"
-          (change)="frame(s.clip, { zoom_end: number($event) })"
-        />
-      </label>
-
-      <label>
-        Viser en X
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          [value]="s.clip.framing.x"
-          (change)="frame(s.clip, { x: number($event) })"
-        />
-      </label>
-
-      <label>
-        Viser en Y
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          [value]="s.clip.framing.y"
-          (change)="frame(s.clip, { y: number($event) })"
-        />
-      </label>
-    }
-
-    @if (s.track.kind === 'video') {
-      <label>
-        Transition
-        <select
-          [value]="s.clip.transition?.kind ?? ''"
-          (change)="transition(s.clip, { kind: kind($event) })"
-        >
-          <option value="">Aucune</option>
-          <option value="crossfade">Fondu enchaîné</option>
-          <option value="slide_left">Vers la gauche</option>
-          <option value="slide_right">Vers la droite</option>
-          <option value="slide_up">Vers le haut</option>
-          <option value="slide_down">Vers le bas</option>
-          <option value="flash">Flash</option>
-        </select>
-      </label>
-
-      <label>
-        Durée de transition (s)
-        <input
-          type="number"
-          min="0.05"
-          max="2"
-          step="0.1"
-          [disabled]="!s.clip.transition"
-          [value]="round(s.clip.transition?.duration ?? 0.4)"
-          (change)="transition(s.clip, { duration: number($event) })"
-        />
-      </label>
-    }
-
-    @if (s.media && !s.media.still) {
-      <label>
-        Vitesse
-        <input
-          type="number"
-          min="0.25"
-          max="4"
-          step="0.25"
-          [value]="round(s.clip.speed)"
-          (change)="speed(s.clip, number($event))"
-        />
-      </label>
-    }
-
-    @if (s.media?.has_audio) {
-      <label class="wide">
-        <span class="row">
-          Volume <span class="muted num">{{ round(s.clip.volume_db) }} dB</span>
-        </span>
-
-        <input
-          type="range"
-          min="-60"
-          max="12"
-          step="0.5"
-          [value]="s.clip.volume_db"
-          (change)="audio(s.clip, { volume_db: number($event) })"
-        />
-      </label>
-    }
-
-    <label>
-      Fondu entrant (s)
-      <input
-        type="number"
-        min="0"
-        step="0.1"
-        [value]="round(s.clip.fade_in)"
-        (change)="audio(s.clip, { fade_in: number($event) })"
-      />
-    </label>
-
-    <label>
-      Fondu sortant (s)
-      <input
-        type="number"
-        min="0"
-        step="0.1"
-        [value]="round(s.clip.fade_out)"
-        (change)="audio(s.clip, { fade_out: number($event) })"
-      />
-    </label>
+        <div class="row">
+          <span>Sortie</span>
+          <k-number
+            label="Fondu sortant"
+            unit="s"
+            [min]="0"
+            [step]="0.05"
+            [value]="s.clip.fade_out"
+            (changed)="audio(s.clip, { fade_out: $event })"
+          />
+        </div>
+      </section>
+    </div>
   </fieldset>
-} @else {
-  <header><h2>Inspecteur</h2></header>
-  <p class="muted">Sélectionnez un clip pour le régler.</p>
+} @else if (store.state(); as state) {
+  <header>
+    <h2>{{ state.project.name }}</h2>
+    <span class="muted">Sélectionnez un clip pour le régler.</span>
+  </header>
+
+  <dl>
+    <dt>Format</dt>
+    <dd class="num">
+      {{ state.project.width }}×{{ state.project.height }} · {{ state.project.fps }} i/s
+    </dd>
+
+    <dt>Durée</dt>
+    <dd class="num">{{ time(state.duration) }}</dd>
+
+    <dt>Dossier</dt>
+    <dd class="path">
+      {{ state.dir }}
+      <button class="btn" (click)="store.openFolder()">Ouvrir le dossier</button>
+    </dd>
+  </dl>
 }

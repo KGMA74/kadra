@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 
 import { Icon } from './core/icon';
 import { fileName } from './core/models';
@@ -42,8 +42,21 @@ export class App {
   private readonly timeline = viewChild(Timeline);
   protected readonly fileName = fileName;
 
+  /** Panneau affiché à côté des médias. */
+  protected readonly panel = signal<'clip' | 'mcp'>('clip');
+
+  protected readonly ratio = computed(() => {
+    const p = this.store.project();
+    return p ? p.width / p.height : 9 / 16;
+  });
+
   constructor() {
     void this.store.init();
+
+    // Sélectionner un clip, c'est vouloir le régler.
+    effect(() => {
+      if (this.store.selectedId()) untracked(() => this.panel.set('clip'));
+    });
   }
 
   protected shortcut(event: KeyboardEvent): void {

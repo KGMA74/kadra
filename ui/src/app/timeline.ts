@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { ClipArt } from './core/clip-art';
 import { Icon, IconName } from './core/icon';
 import {
   accepts,
@@ -24,10 +25,10 @@ import {
 } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
-
 import {
   clamp,
   clipToSplit,
+  ellipsis,
   nearestFree,
   rulerStep,
   snap,
@@ -36,12 +37,46 @@ import {
   trimBounds,
 } from './core/timeline-math';
 
-const RULER = 26;
-const ROW = 52;
+const RULER = 24;
+const LABEL = 15;
 const HANDLE = 8;
 const SNAP_PX = 8;
 const MIN_ZOOM = 4;
 const MAX_ZOOM = 400;
+
+/** Crêtes par seconde d'une forme d'onde. */
+const PEAK_RATE = 50;
+
+const FONT = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+
+/** Aspect des clips : une couleur par nature de contenu. */
+interface Look {
+  height: number;
+  fill: string;
+  wave: string;
+}
+
+const LOOKS = {
+  video: { height: 84, fill: '#2f4869', wave: '' },
+  voice: { height: 62, fill: '#1f4d42', wave: '#62bd9d' },
+  music: { height: 50, fill: '#364524', wave: '#93b05a' },
+  text: { height: 32, fill: '#4f4170', wave: '' },
+  captions: { height: 32, fill: '#613f5d', wave: '' },
+} satisfies Record<string, Look>;
+
+function lookOf(track: Track): Look {
+  if (track.kind === 'video') return LOOKS.video;
+  if (track.kind === 'audio') return track.role === 'music' ? LOOKS.music : LOOKS.voice;
+
+  return track.role === 'captions' ? LOOKS.captions : LOOKS.text;
+}
+
+interface Row {
+  track: Track;
+  look: Look;
+  top: number;
+  height: number;
+}
 
 interface Target {
   trackId: string;
@@ -60,6 +95,14 @@ interface Hit {
   edge: 'start' | 'end' | null;
 }
 
+/** Rectangle d'un clip à l'écran. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 @Component({
   selector: 'k-timeline',
   imports: [Icon],
@@ -69,20 +112,61 @@ interface Hit {
 export class Timeline {
   protected readonly store = inject(EditorStore);
   private readonly playback = inject(Playback);
+  private readonly art = inject(ClipArt);
 
   private readonly viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
 
   /** Pixels par seconde. */
   private readonly zoom = signal(40);
+
   /** Décalage horizontal en pixels. */
   private readonly scroll = signal(0);
+
   private readonly width = signal(0);
+
+  /** Les pistes s'agrandissent avec la fenêtre. */
+  private readonly scale = signal(1);
+
   protected readonly magnet = signal(true);
   protected readonly drag = signal<Drag | null>(null);
   protected readonly cursor = signal('default');
 
-  private readonly height = computed(() => RULER + this.store.tracks().length * ROW);
+  protected readonly rows = computed<Row[]>(() => {
+    let top = RULER;
+
+    return this.store.tracks().map((track) => {
+      const look = lookOf(track);
+      const row = { track, look, top, height: Math.round(look.height * this.scale()) };
+      top += row.height;
+
+      return row;
+    });
+  });
+
+  private readonly height = computed(() => {
+    const last = this.rows().at(-1);
+    return last ? last.top + last.height : RULER;
+  });
+
+  protected readonly playheadX = computed(() => Math.round(this.xOf(this.playback.playhead())));
+
+  /** Le curseur de zoom est logarithmique. */
+  protected readonly zoomRange = { min: Math.log(MIN_ZOOM), max: Math.log(MAX_ZOOM) };
+  protected readonly zoomLevel = computed(() => Math.log(this.zoom()));
+
+  /** Barre de défilement, en pourcentage de la largeur visible. */
+  protected readonly thumb = computed(() => {
+    const extent = this.extent();
+    const visible = extent > this.width() || this.scroll() > 0;
+
+    return {
+      left: (this.scroll() / extent) * 100,
+      width: visible ? (this.width() / extent) * 100 : 0,
+    };
+  });
+
+  protected thumbGrab: { x: number; scroll: number } | null = null;
 
   protected readonly splittable = computed(() =>
     clipToSplit(this.store.tracks(), this.store.selectedId(), this.playback.playhead()),
@@ -117,10 +201,10 @@ export class Timeline {
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
     const observer = new ResizeObserver(() =>
       this.width.set(this.viewport().nativeElement.clientWidth),
     );
-
     observer.observe(host);
 
     // Angular déclare ses écouteurs `wheel` passifs : preventDefault y serait sans effet.
@@ -130,15 +214,21 @@ export class Timeline {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') this.drag.set(null);
     };
-
     document.addEventListener('keydown', escape);
+
+    const resize = () => this.scale.set(clamp(innerHeight / 780, 1, 1.5));
+    window.addEventListener('resize', resize);
+    resize();
+
     inject(DestroyRef).onDestroy(() => {
       observer.disconnect();
+      window.removeEventListener('resize', resize);
       host.removeEventListener('wheel', wheel);
       document.removeEventListener('keydown', escape);
     });
 
     effect(() => this.draw());
+
     effect(() => {
       const drag = this.store.mediaDrag();
       untracked(() => this.followMediaDrag(drag));
@@ -151,6 +241,7 @@ export class Timeline {
       const x = this.playback.playhead() * this.zoom();
       const scroll = untracked(this.scroll);
       const width = this.width();
+
       if (x < scroll || x > scroll + width * 0.9) this.setScroll(x - width * 0.1);
     });
   }
@@ -198,19 +289,16 @@ export class Timeline {
     this.setScroll(time * this.zoom() - x);
   }
 
+  protected zoomTo(level: number): void {
+    this.zoomBy(Math.exp(level) / this.zoom());
+  }
+
   protected fit(): void {
     const duration = this.store.duration();
     if (duration === 0) return;
 
     this.zoom.set(clamp((this.width() - 48) / duration, MIN_ZOOM, MAX_ZOOM));
     this.setScroll(0);
-  }
-
-  protected color(track: Track): string {
-    if (track.kind === 'text') return '#d9a441';
-    if (track.kind === 'video') return '#5b8def';
-
-    return track.role === 'music' ? '#b075d6' : '#4fb286';
   }
 
   protected muteLabel(track: Track): string {
@@ -235,8 +323,15 @@ export class Timeline {
     return time * this.zoom() - this.scroll();
   }
 
-  private rowAt(y: number): number {
-    return Math.floor((y - RULER) / ROW);
+  private rowAt(y: number): Row | undefined {
+    return this.rows().find((row) => y >= row.top && y < row.top + row.height);
+  }
+
+  /** Largeur du montage, marge de fin comprise. */
+  private extent(): number {
+    const end = Math.max(this.store.duration() * this.zoom(), this.scroll() + this.width() * 0.4);
+
+    return Math.max(1, end + this.width() * 0.6);
   }
 
   private setScroll(x: number): void {
@@ -245,8 +340,8 @@ export class Timeline {
   }
 
   private hit(x: number, y: number): Hit | null {
-    const track = this.store.tracks()[this.rowAt(y)];
-    if (!track || y < RULER) return null;
+    const track = this.rowAt(y)?.track;
+    if (!track) return null;
 
     const time = this.timeAt(x);
     const clip = track.clips.find((c) => time >= c.start && time < clipEnd(c));
@@ -276,7 +371,7 @@ export class Timeline {
     fits: (track: Track) => boolean,
     fallback: Track | null,
   ): Target | null {
-    const under = this.store.tracks()[this.rowAt(y)];
+    const under = this.rowAt(y)?.track;
     const track = under && fits(under) ? under : fallback;
     if (!track) return null;
 
@@ -301,7 +396,6 @@ export class Timeline {
       if (y >= RULER) this.store.selectedId.set(null);
       this.drag.set({ kind: 'scrub' });
       this.scrub(x);
-
       return;
     }
 
@@ -324,6 +418,7 @@ export class Timeline {
       case 'scrub':
         this.scrub(x);
         break;
+
       case 'move': {
         if (!drag.target && Math.abs(x - drag.x) < 4) break;
 
@@ -334,6 +429,7 @@ export class Timeline {
           clip.text
             ? t.kind === 'text' && !t.locked
             : !!media && t.kind === origin?.kind && accepts(t, media);
+
         const start = this.timeAt(x) - drag.grab;
         const target = this.target(y, start, clipDuration(clip), clip.id, fits, origin ?? null);
         this.drag.set({ ...drag, target });
@@ -353,6 +449,7 @@ export class Timeline {
 
       case 'drop':
         break;
+
       default: {
         const hit = this.hit(x, y);
         this.cursor.set(hit?.edge ? 'ew-resize' : hit ? 'grab' : 'default');
@@ -372,11 +469,13 @@ export class Timeline {
           .tracks()
           .find((t) => t.id === track_id)
           ?.clips.includes(drag.clip);
+
       if (!unchanged) {
         void this.store.edit({ type: 'move_clip', clip_id: drag.clip.id, track_id, start });
       }
     } else if (drag?.kind === 'trim') {
       const { clip, edge, start, end } = drag;
+
       if (edge === 'start' && start !== clip.start) {
         const in_point = sourceAt(clip, start);
         void this.store.edit({ type: 'trim_clip', clip_id: clip.id, start, in_point });
@@ -394,12 +493,26 @@ export class Timeline {
 
   private wheel(event: WheelEvent): void {
     event.preventDefault();
+
     if (event.ctrlKey) {
       const x = event.clientX - this.canvas().nativeElement.getBoundingClientRect().left;
       this.zoomBy(Math.exp(-event.deltaY * 0.002), Math.max(0, x));
     } else {
       this.setScroll(this.scroll() + event.deltaX + event.deltaY);
     }
+  }
+
+  protected grabThumb(event: PointerEvent): void {
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    this.thumbGrab = { x: event.clientX, scroll: this.scroll() };
+  }
+
+  protected dragThumb(event: PointerEvent): void {
+    const from = this.thumbGrab;
+    if (!from) return;
+
+    const scale = this.extent() / this.width();
+    this.setScroll(from.scroll + (event.clientX - from.x) * scale);
   }
 
   /** Média glissé depuis la bibliothèque. */
@@ -412,6 +525,7 @@ export class Timeline {
     const box = this.canvas().nativeElement.getBoundingClientRect();
     const inside =
       drag.x >= box.left && drag.x < box.right && drag.y >= box.top && drag.y < box.bottom;
+
     const { media } = drag;
     const fits = (t: Track) => accepts(t, media);
     const target = inside
@@ -424,6 +538,7 @@ export class Timeline {
           this.store.tracks().find(fits) ?? null,
         )
       : null;
+
     if (drag.phase === 'move') {
       this.drag.set({ kind: 'drop', media, target });
       return;
@@ -462,54 +577,72 @@ export class Timeline {
     const ctx = canvas.getContext('2d');
     if (!ctx || width === 0) return;
 
+    // En pixels réels : arrondie, la largeur laisserait une colonne jamais effacée.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pixelWidth, pixelHeight);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.font = '12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
     ctx.textBaseline = 'middle';
 
     this.drawRuler(ctx, width);
-    const drag = this.drag();
+    ctx.font = `11px ${FONT}`;
 
-    this.store.tracks().forEach((track, row) => {
-      const y = RULER + row * ROW;
-      ctx.fillStyle = '#2e3136';
-      ctx.fillRect(0, y, width, 1);
+    const drag = this.drag();
+    const empty = this.store.tracks().every((t) => t.clips.length === 0);
+
+    for (const row of this.rows()) {
+      const { track, top } = row;
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, top, width, 1);
+
+      if (empty && track.kind === 'video' && !drag) {
+        ctx.fillStyle = '#929292';
+        ctx.fillText('Glissez un média ici', 12, top + row.height / 2);
+      }
 
       for (const clip of track.clips) {
         let { start } = clip;
         let end = clipEnd(clip);
+
         if (drag?.kind === 'move' && drag.clip.id === clip.id && drag.target) continue;
         if (drag?.kind === 'trim' && drag.clip.id === clip.id) ({ start, end } = drag);
-        this.drawClip(ctx, track, clip, y, start, end);
+
+        this.drawClip(ctx, row, clip, start, end, clip.start);
       }
 
       if (drag?.kind === 'move' && drag.target?.trackId === track.id) {
         const { start } = drag.target;
-        this.drawClip(ctx, track, drag.clip, y, start, start + clipDuration(drag.clip));
+        this.drawClip(ctx, row, drag.clip, start, start + clipDuration(drag.clip), start);
       }
 
       if (drag?.kind === 'drop' && drag.target?.trackId === track.id) {
         const { start } = drag.target;
-        ctx.fillStyle = this.color(track) + '66';
-        this.box(ctx, this.xOf(start), y, drag.media.duration * this.zoom());
+        this.outline(ctx, this.box(row, start, start + drag.media.duration));
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = row.look.fill;
         ctx.fill();
+        ctx.globalAlpha = 1;
       }
-    });
-
-    this.drawPlayhead(ctx, height);
+    }
   }
 
   private drawRuler(ctx: CanvasRenderingContext2D, width: number): void {
+    ctx.fillStyle = '#1b1b1b';
+    ctx.fillRect(0, 0, width, RULER);
+    ctx.font = `10px ${FONT}`;
+
     const step = rulerStep(this.zoom());
-    ctx.fillStyle = '#9a9ca3';
     const first = Math.floor(this.timeAt(0) / step);
     const last = Math.ceil(this.timeAt(width) / step);
 
     for (let i = first; i <= last; i++) {
       const x = Math.round(this.xOf(i * step));
-      ctx.fillRect(x, RULER - 8, 1, 8);
       const label = formatTime(i * step);
-      ctx.fillText(step < 1 ? label : label.slice(0, -2), x + 4, RULER - 13);
+
+      ctx.fillStyle = '#929292';
+      ctx.fillText(step < 1 ? label : label.slice(0, -2), x + 4, 9);
+
+      ctx.fillStyle = '#555';
+      ctx.fillRect(x, 5, 1, RULER - 5);
 
       for (let sub = 1; sub < 5; sub++) {
         ctx.fillRect(Math.round(this.xOf((i + sub / 5) * step)), RULER - 4, 1, 4);
@@ -517,85 +650,177 @@ export class Timeline {
     }
   }
 
-  private box(ctx: CanvasRenderingContext2D, x: number, y: number, width: number): void {
-    ctx.beginPath();
-    ctx.roundRect(x + 0.5, y + 5, Math.max(width - 1, 2), ROW - 9, 4);
+  /** Emplacement d'un clip : un pixel le sépare du suivant. */
+  private box(row: Row, start: number, end: number): Box {
+    return {
+      x: this.xOf(start),
+      y: row.top + 2,
+      width: Math.max((end - start) * this.zoom() - 1, 2),
+      height: row.height - 3,
+    };
   }
 
+  private outline(ctx: CanvasRenderingContext2D, { x, y, width, height }: Box): void {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 2);
+  }
+
+  /** `origin` : instant de la timeline où commence la source du clip. */
   private drawClip(
     ctx: CanvasRenderingContext2D,
-    track: Track,
+    row: Row,
     clip: Clip,
-    y: number,
     start: number,
     end: number,
+    origin: number,
   ): void {
-    const x = this.xOf(start);
-    const w = (end - start) * this.zoom();
-    if (x > this.width() || x + w < 0) return;
+    const box = this.box(row, start, end);
+    if (box.x > this.width() || box.x + box.width < 0) return;
 
-    const color = this.color(track);
+    const { track, look } = row;
+    const media = this.store.mediaById().get(clip.media_id ?? '');
     const selected = clip.id === this.store.selectedId();
 
     ctx.save();
-    ctx.globalAlpha = track.muted || track.locked ? 0.45 : 1;
-    this.box(ctx, x, y, w);
-    ctx.fillStyle = color + (selected ? 'aa' : '66');
-    ctx.fill();
+    ctx.globalAlpha = track.muted || track.locked ? 0.4 : 1;
+
     ctx.save();
+    this.outline(ctx, box);
+    ctx.fillStyle = look.fill;
+    ctx.fill();
     ctx.clip();
 
-    ctx.fillStyle = 'rgb(0 0 0 / 0.35)';
-    const top = y + 5;
-    const bottom = y + ROW - 4;
+    if (media) {
+      const art = { ...box, y: box.y + LABEL, height: box.height - LABEL };
+      const placed = { ...clip, start: origin };
 
-    const fade = (from: number, to: number) => {
+      if (track.kind === 'video') this.drawStrip(ctx, art, placed, media);
+      else this.drawWave(ctx, art, placed, media, look);
+    }
+
+    this.drawFades(ctx, box, clip);
+    this.drawLabel(ctx, box, clip, media);
+    ctx.restore();
+
+    if (selected) {
+      const { x, y, width, height } = box;
+      ctx.strokeStyle = '#f2c21a';
+      ctx.lineWidth = 2;
+      this.outline(ctx, { x: x + 1, y: y + 1, width: width - 2, height: height - 2 });
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  private drawLabel(
+    ctx: CanvasRenderingContext2D,
+    { x, y, width, height }: Box,
+    clip: Clip,
+    media: MediaItem | undefined,
+  ): void {
+    const speed = Math.round(clip.speed * 100);
+    const name = clipName(clip, media) + (speed === 100 ? '' : `  ${speed} %`);
+
+    // Le nom reste visible quand le début du clip sort de l'écran.
+    const left = Math.max(x, 0) + 6;
+    const room = x + width - 5 - left;
+    const label = ellipsis(name, room, (text) => ctx.measureText(text).width);
+
+    ctx.fillStyle = '#e4e4e4';
+    ctx.fillText(label, left, media ? y + LABEL / 2 + 0.5 : y + height / 2 + 0.5);
+  }
+
+  private drawFades(ctx: CanvasRenderingContext2D, { x, y, width, height }: Box, clip: Clip): void {
+    const bottom = y + height;
+
+    const wedge = (from: number, to: number) => {
       ctx.beginPath();
-      ctx.moveTo(from, top);
-      ctx.lineTo(to, top);
+      ctx.moveTo(from, y);
+      ctx.lineTo(to, y);
       ctx.lineTo(from, bottom);
       ctx.fill();
     };
 
-    if (clip.fade_in > 0) fade(x, x + clip.fade_in * this.zoom());
-    if (clip.fade_out > 0) fade(x + w, x + w - clip.fade_out * this.zoom());
+    ctx.fillStyle = 'rgb(0 0 0 / 0.5)';
+    if (clip.fade_in > 0) wedge(x, x + clip.fade_in * this.zoom());
+    if (clip.fade_out > 0) wedge(x + width, x + width - clip.fade_out * this.zoom());
 
     if (clip.transition) {
-      ctx.fillStyle = 'rgb(255 255 255 / 0.28)';
+      const to = x + clip.transition.duration * this.zoom();
+
+      ctx.fillStyle = 'rgb(255 255 255 / 0.16)';
+      ctx.fillRect(x, y, to - x, height);
+
+      ctx.strokeStyle = 'rgb(255 255 255 / 0.65)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(x, top);
-      ctx.lineTo(x + clip.transition.duration * this.zoom(), bottom);
-      ctx.lineTo(x, bottom);
-      ctx.fill();
+      ctx.moveTo(x, bottom);
+      ctx.lineTo(to, y);
+      ctx.stroke();
     }
-
-    const media = this.store.mediaById().get(clip.media_id ?? '');
-    ctx.fillStyle = '#ecebe6';
-    // Le nom reste visible quand le début du clip sort de l'écran.
-    const speed = clip.speed === 1 ? '' : ` ×${clip.speed}`;
-    ctx.fillText(clipName(clip, media) + speed, Math.max(x, 0) + 10, y + ROW / 2);
-
-    if (selected && !track.locked) {
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(x + 3, y + 18, 2, ROW - 35);
-      ctx.fillRect(x + w - 5, y + 18, 2, ROW - 35);
-    }
-
-    ctx.restore();
-
-    ctx.strokeStyle = selected ? '#fff' : color;
-    ctx.lineWidth = selected ? 1.5 : 1;
-    this.box(ctx, x, y, w);
-    ctx.stroke();
-    ctx.restore();
   }
 
-  private drawPlayhead(ctx: CanvasRenderingContext2D, height: number): void {
-    const x = Math.round(this.xOf(this.playback.playhead()));
-    ctx.fillStyle = '#ff5a4f';
-    ctx.fillRect(x, 8, 1, height - 8);
-    ctx.beginPath();
-    ctx.roundRect(x - 4.5, 2, 10, 12, 3);
-    ctx.fill();
+  private drawWave(
+    ctx: CanvasRenderingContext2D,
+    { x, y, width, height }: Box,
+    clip: Clip,
+    media: MediaItem,
+    look: Look,
+  ): void {
+    const peaks = this.art.wave(media);
+    if (!peaks) return;
+
+    const gain = 10 ** (clip.volume_db / 20) / 255;
+    const peakAt = (px: number) => Math.floor(sourceAt(clip, this.timeAt(px)) * PEAK_RATE);
+    const from = Math.max(Math.floor(x), 0);
+    const to = Math.min(x + width, this.width());
+
+    ctx.fillStyle = look.wave;
+
+    for (let px = from; px < to; px++) {
+      const first = peakAt(px);
+      const last = Math.max(first + 1, peakAt(px + 1));
+      let loudest = 0;
+      for (let i = first; i < last; i++) loudest = Math.max(loudest, peaks[i] ?? 0);
+
+      // Les passages faibles restent visibles : l'oreille n'entend pas de façon linéaire.
+      const level = Math.min(1, (loudest * gain) ** 0.6);
+      const bar = Math.max(1, level * (height - 3));
+      ctx.fillRect(px, y + (height - bar) / 2, 1, bar);
+    }
+  }
+
+  private drawStrip(
+    ctx: CanvasRenderingContext2D,
+    { x, y, width, height }: Box,
+    clip: Clip,
+    media: MediaItem,
+  ): void {
+    const strip = this.art.strip(media);
+    if (!strip) return;
+
+    const tile = (height * strip.width) / strip.height;
+    const first = Math.max(0, Math.floor(-x / tile));
+
+    for (let i = first; x + i * tile < Math.min(x + width, this.width()); i++) {
+      const left = x + i * tile;
+      const time = sourceAt(clip, this.timeAt(left));
+      const index = clamp(Math.floor(time / strip.step), 0, strip.count - 1);
+      const column = index % strip.columns;
+      const line = Math.floor(index / strip.columns);
+
+      ctx.drawImage(
+        strip.image,
+        column * strip.width,
+        line * strip.height,
+        strip.width,
+        strip.height,
+        left,
+        y,
+        tile,
+        height,
+      );
+    }
   }
 }

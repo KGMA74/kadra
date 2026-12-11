@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use kadra_core::{
     command::Origin,
-    engine::{JournalEntry, ProjectState, UndoMcp},
+    engine::{Filmstrip, JournalEntry, ProjectState, UndoMcp},
     intent::{EditIntent, EditOutcome},
     jobs::Job,
     model::MediaItem,
@@ -12,7 +12,7 @@ use kadra_core::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{ipc::Response, AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
@@ -157,6 +157,29 @@ pub async fn reveal(handle: AppHandle, app: State<'_, App>, id: Uuid) -> Reply<(
     }
 
     Ok(())
+}
+
+/// Montre le dossier du projet dans l'explorateur.
+#[tauri::command]
+pub async fn open_folder(handle: AppHandle, app: State<'_, App>) -> Reply<()> {
+    let dir = app.engine.dir();
+    handle
+        .opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)?;
+
+    Ok(())
+}
+
+/// Crêtes du son d'un média, pour dessiner sa forme d'onde.
+#[tauri::command]
+pub async fn waveform(app: State<'_, App>, id: Uuid) -> Reply<Response> {
+    Ok(Response::new(app.engine.waveform(id).await?))
+}
+
+/// Images d'une vidéo, pour dessiner sa pellicule.
+#[tauri::command]
+pub async fn filmstrip(app: State<'_, App>, id: Uuid) -> Reply<Filmstrip> {
+    Ok(app.engine.filmstrip(id).await?)
 }
 
 #[tauri::command]

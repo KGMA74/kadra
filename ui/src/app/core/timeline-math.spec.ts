@@ -1,6 +1,7 @@
-import { Clip, clipEnd, formatTime, sourceAt, Track, zoomAt } from './models';
+import { Clip, clipEnd, formatTime, sourceAt, timecode, Track, zoomAt } from './models';
 import {
   clipToSplit,
+  ellipsis,
   entrance,
   fadeAt,
   nearestFree,
@@ -35,6 +36,23 @@ function clip(id: string, start: number, duration: number, inPoint = 0): Clip {
 function track(kind: Track['kind'], clips: Clip[], locked = false): Track {
   return { id: kind, kind, role: 'main', name: kind, muted: false, locked, clips };
 }
+
+describe('affichage', () => {
+  it('compte les images dans le timecode', () => {
+    expect(timecode(0, 30)).toBe('00:00:00');
+    expect(timecode(75.5, 30)).toBe('01:15:15');
+    // 0,1 s n'est pas exact en binaire : c'est pourtant bien la troisième image.
+    expect(timecode(0.1, 30)).toBe('00:00:03');
+    expect(timecode(-1, 30)).toBe('00:00:00');
+  });
+
+  it('raccourcit un nom trop long', () => {
+    const measure = (text: string) => text.length;
+    expect(ellipsis('voix.wav', 8, measure)).toBe('voix.wav');
+    expect(ellipsis('voix.wav', 5, measure)).toBe('voix…');
+    expect(ellipsis('voix.wav', 0, measure)).toBe('');
+  });
+});
 
 describe('magnétisme', () => {
   it('aimante dans la tolérance seulement', () => {

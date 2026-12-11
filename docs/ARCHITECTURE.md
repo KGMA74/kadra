@@ -70,6 +70,14 @@
   ignoré (`revision`).
 - Pendant un glisser, la timeline ne montre qu'un aperçu : l'édition part au
   relâchement, en une seule commande annulable.
+- **Disposition** : la vidéo est verticale, l'aperçu prend donc toute la hauteur à droite ;
+  les réglages se rangent en colonnes au-dessus de la timeline.
+- **Couleurs** : gris neutres, pour ne pas fausser celles de la vidéo, et un seul accent
+  (`--accent`) pour ce qui est sélectionné ou actif. Les clips ont une couleur par nature.
+- **Dessin des clips** : `Engine::waveform` et `Engine::filmstrip` calculent formes d'onde et
+  images une fois, dans `.kadra/` ; `core/clip-art.ts` les demande au premier dessin.
+- `core/number-field.ts` : un nombre se fait glisser de côté ou se saisit. Une seule
+  modification part au relâchement.
 - `core/timeline-math.ts` (aimant, rognage, place libre) est pur et testé ; Rust
   revalide toujours.
 - Le glisser depuis la bibliothèque utilise les événements pointeur : Tauri capte

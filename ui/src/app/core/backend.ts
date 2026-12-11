@@ -7,6 +7,7 @@ import {
   ConfirmRequest,
   EditIntent,
   EditOutcome,
+  Filmstrip,
   Job,
   JournalEntry,
   McpInfo,
@@ -63,6 +64,9 @@ export class Backend {
   listJobs = () => invoke<Job[]>('list_jobs');
   cancelJob = (id: string) => invoke<void>('cancel_job', { id });
   reveal = (id: string) => invoke<void>('reveal', { id });
+  openFolder = () => invoke<void>('open_folder');
+  waveform = (id: string) => invoke<ArrayBuffer>('waveform', { id });
+  filmstrip = (id: string) => invoke<Filmstrip>('filmstrip', { id });
   mcpJournal = () => invoke<JournalEntry[]>('mcp_journal');
   mcpInfo = () => invoke<McpInfo>('mcp_info');
   setMcpPort = (port: number) => invoke<McpInfo>('set_mcp_port', { port });

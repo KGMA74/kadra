@@ -1,41 +1,96 @@
 :host {
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr) auto;
+  grid-template-rows: 38px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
   height: 100vh;
 }
 
+/* La vidéo est verticale : son aperçu occupe toute la hauteur, à droite. */
 main {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px;
   min-height: 0;
 }
 
-aside {
+.bench {
   display: grid;
-  grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: clamp(200px, 22vw, 300px) minmax(0, 1fr);
+  gap: 1px;
+  min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--line);
+}
+
+k-timeline {
+  grid-column: 1 / -1;
+}
+
+k-preview {
+  width: clamp(280px, (100vh - 106px) * var(--ratio) + 24px, 44vw);
+}
+
+.side {
+  display: grid;
+  grid-template-rows: 34px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
   background: var(--panel);
+}
+
+.tabs {
+  display: flex;
+  gap: 16px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  color: var(--text);
+}
+
+.tabs .active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.count {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 400;
 }
 
 .drop {
   position: fixed;
-  inset: 12px;
+  inset: 8px;
   z-index: 100;
   display: grid;
   place-items: center;
-  border: 2px dashed var(--text);
-  border-radius: 12px;
-  background: rgb(19 20 22 / 0.85);
-  font-size: 18px;
+  border: 1px solid var(--accent);
+  background: rgb(10 10 10 / 0.85);
+  font-size: 16px;
   pointer-events: none;
 }
 
 .chip {
   position: fixed;
   z-index: 90;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: var(--radius);
   background: var(--hover);
   pointer-events: none;
@@ -48,25 +103,28 @@ aside {
 
 .toasts {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  bottom: 14px;
+  left: 50%;
   z-index: 110;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(420px, calc(100vw - 32px));
+  align-items: center;
+  gap: 6px;
+  width: min(460px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .toast {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 8px;
-  padding: 8px 8px 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--raised);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  padding: 4px 4px 4px 12px;
+  border: 1px solid #3f3f3f;
+  border-radius: var(--radius);
+  background: #262626;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.5);
+  pointer-events: auto;
 }
 
 .toast span {
@@ -75,6 +133,6 @@ aside {
   user-select: text;
 }
 
-.toast.error {
-  border-color: var(--danger);
+.toast.error span {
+  color: var(--danger);
 }

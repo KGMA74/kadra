@@ -14,9 +14,9 @@ import {
   Clip,
   clipDuration,
   clipEnd,
-  formatTime,
   sourceAt,
   TextStyle,
+  timecode,
   Track,
   zoomAt,
 } from './core/models';
@@ -60,7 +60,6 @@ export class Preview {
   protected readonly store = inject(EditorStore);
   protected readonly playback = inject(Playback);
 
-  protected readonly time = formatTime;
   protected readonly safeZones = signal(false);
   /** Position provisoire d'un texte en cours de déplacement. */
   protected readonly moved = signal<{ id: string; x: number; y: number } | null>(null);
@@ -71,10 +70,10 @@ export class Preview {
   private readonly textElements = viewChildren<ElementRef<HTMLElement>>('text');
   private grabbed: { clip: Clip; x: number; y: number } | null = null;
 
-  protected readonly ratio = computed(() => {
-    const p = this.store.project();
-    return p ? `${p.width} / ${p.height}` : '9 / 16';
-  });
+  /** Minutes, secondes et images. */
+  protected time(seconds: number): string {
+    return timecode(seconds, this.store.project()?.fps ?? 30);
+  }
 
   /** Clips à précharger autour de la tête de lecture. */
   private readonly sources = computed<Source[]>(

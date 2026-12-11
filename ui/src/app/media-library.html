@@ -1,6 +1,8 @@
 <header>
   <h2>Médias</h2>
-  <button class="btn" (click)="store.pickMedia()"><k-icon name="plus" />Importer</button>
+  <button class="btn ghost" (click)="store.pickMedia()">
+    <k-icon name="plus" [size]="14" />Importer
+  </button>
 </header>
 
 @for (job of copies(); track job.id) {
@@ -18,33 +20,33 @@
       (lostpointercapture)="cancel()"
       (dblclick)="add(media)"
     >
-      <div class="thumb" [class.audio]="!video(media)">
+      <div class="thumb">
         @if (store.fileUrl(media.thumbnail_path); as url) {
           <img [src]="url" alt="" draggable="false" />
         } @else if (!video(media)) {
-          <k-icon name="sound" />
+          <k-icon name="sound" [size]="14" />
         }
       </div>
 
-      <div class="info">
-        <span class="name">{{ name(media) }}</span>
-        <span class="muted num">
+      <span class="name">{{ name(media) }}</span>
+
+      <span class="detail num">
+        @if (proxyProgress(media); as progress) {
+          proxy {{ progress }}
+        } @else {
           {{ media.still ? 'Image' : time(media.duration) }}
-          @if (proxyProgress(media); as progress) {
-            · proxy {{ progress }}
-          }
-        </span>
-      </div>
+        }
+      </span>
 
       <button
-        class="btn ghost icon"
+        class="btn icon"
         title="Ajouter à la tête de lecture"
         [attr.aria-label]="'Ajouter ' + name(media) + ' à la timeline'"
         (pointerdown)="$event.stopPropagation()"
         (dblclick)="$event.stopPropagation()"
         (click)="add(media)"
       >
-        <k-icon name="plus" />
+        <k-icon name="plus" [size]="14" />
       </button>
     </li>
   } @empty {

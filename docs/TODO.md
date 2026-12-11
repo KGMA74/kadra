@@ -61,5 +61,11 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Textes animés, modèles de style, transitions
 - [x] Contrôle d'un vrai export : images conformes à l'aperçu
 
+## 13. Interface
+- [x] Aperçu vertical en pleine hauteur, réglages en colonnes
+- [x] Formes d'onde et images dans les clips, timecode, barre de défilement
+- [x] Nombres réglables en glissant, dossier du projet visible
+- [ ] Panneaux redimensionnables
+
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

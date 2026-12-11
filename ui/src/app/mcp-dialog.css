@@ -44,7 +44,7 @@ pre {
   padding: 10px;
   overflow: auto;
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--well);
   font:
     12px/1.5 'Cascadia Mono',
     Consolas,

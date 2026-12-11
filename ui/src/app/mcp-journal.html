@@ -1,28 +1,33 @@
-<header>
-  <h2>Journal MCP</h2>
-  <button
-    class="btn"
-    title="Annule les modifications de Claude faites depuis votre dernière modification"
-    [disabled]="edits() === 0"
-    (click)="store.undoMcp()"
-  >
-    Annuler tout{{ edits() > 0 ? ' (' + edits() + ')' : '' }}
-  </button>
-</header>
+@if (entries().length > 0) {
+  <header>
+    <span class="muted">Ce que Claude a fait dans ce montage</span>
+
+    <button
+      class="btn"
+      title="Annule les modifications de Claude faites depuis votre dernière modification"
+      [disabled]="edits() === 0"
+      (click)="store.undoMcp()"
+    >
+      Annuler tout{{ edits() > 0 ? ' (' + edits() + ')' : '' }}
+    </button>
+  </header>
+}
 
 <ol>
   @for (entry of entries(); track entry.id) {
-    <li [class.failed]="!entry.ok" [class.edit]="entry.edit">
-      <span class="tool">{{ entry.tool }}</span>
+    <li [class.failed]="!entry.ok">
       <time class="muted num">{{ clock(entry.time) }}</time>
+
+      <span class="summary">{{ entry.summary || entry.tool }}</span>
+
       @if (entry.summary) {
-        <span class="summary">{{ entry.summary }}</span>
+        <span class="tool">{{ entry.tool }}</span>
       }
     </li>
   } @empty {
-    <li class="muted">
-      Les actions de Claude apparaîtront ici.
-      <button class="link" (click)="store.dialog.set('mcp')">Connecter Claude</button>
+    <li class="empty muted">
+      Les actions de Claude apparaîtront ici, avec de quoi les annuler.
+      <button class="btn" (click)="store.dialog.set('mcp')">Connecter Claude</button>
     </li>
   }
 </ol>

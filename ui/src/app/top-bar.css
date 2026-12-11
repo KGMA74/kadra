@@ -1,38 +1,42 @@
 :host {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  padding: 0 8px 0 4px;
   background: var(--panel);
 }
 
 strong {
   max-width: 260px;
   overflow: hidden;
+  font-weight: 600;
   text-overflow: ellipsis;
 }
 
-.saved {
-  min-width: 110px;
+.space {
+  flex: 1;
 }
 
-.group {
-  display: flex;
-  margin: 0 auto;
+.pill {
+  margin: 0 8px;
+  color: var(--muted);
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--muted);
+  background: #666;
 }
 
 .active .dot {
-  background: var(--track-voice);
+  background: var(--ok);
+}
+
+.pill.error {
+  color: var(--danger);
 }
 
 .error .dot {
-  background: var(--accent);
+  background: var(--danger);
 }

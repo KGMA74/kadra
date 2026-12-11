@@ -1,25 +1,43 @@
 <div class="tools">
-  <button class="btn ghost" [disabled]="textLocked()" (click)="addText()">
-    <k-icon name="text" />Texte
-  </button>
-
-  <button class="btn ghost" title="Couper (S)" [disabled]="!splittable()" (click)="split()">
-    <k-icon name="split" />Couper
-  </button>
-
-  <button class="btn ghost" title="Supprimer (Suppr)" [disabled]="!removable()" (click)="remove()">
-    <k-icon name="trash" />Supprimer
-  </button>
-
   <button
-    class="btn ghost"
-    title="Aimanter les clips entre eux et à la tête de lecture"
+    class="btn ghost icon"
+    title="Couper à la tête de lecture (S)"
+    aria-label="Couper"
+    [disabled]="!splittable()"
+    (click)="split()"
+  >
+    <k-icon name="split" />
+  </button>
+  <button
+    class="btn ghost icon"
+    title="Supprimer (Suppr)"
+    aria-label="Supprimer"
+    [disabled]="!removable()"
+    (click)="remove()"
+  >
+    <k-icon name="trash" />
+  </button>
+  <button
+    class="btn ghost icon"
+    title="Magnétisme : aimanter les clips entre eux et à la tête de lecture"
+    aria-label="Magnétisme"
     [class.on]="magnet()"
     [attr.aria-pressed]="magnet()"
     (click)="magnet.set(!magnet())"
   >
-    <k-icon name="magnet" />Magnétisme
+    <k-icon name="magnet" />
   </button>
+  <button
+    class="btn ghost icon"
+    title="Ajouter un texte à la tête de lecture"
+    aria-label="Ajouter un texte"
+    [disabled]="textLocked()"
+    (click)="addText()"
+  >
+    <k-icon name="text" />
+  </button>
+
+  <span class="rule"></span>
 
   <button
     class="btn ghost"
@@ -27,46 +45,53 @@
     [disabled]="store.duration() === 0 || store.busy() !== null"
     (click)="store.captionTimeline()"
   >
-    <k-icon name="captions" />{{ captionsLabel() }}
+    {{ captionsLabel() }}
   </button>
-
   <button
     class="btn ghost"
     title="Retirer le bruit de fond et rendre la voix plus nette"
     [disabled]="store.duration() === 0 || store.busy() !== null"
     (click)="store.cleanTimeline()"
   >
-    <k-icon name="voice" />{{ cleanLabel() }}
+    {{ cleanLabel() }}
   </button>
-
   <button
     class="btn ghost"
     title="Retirer les silences de la voix et resserrer le montage"
     [disabled]="store.duration() === 0 || store.busy() !== null"
     (click)="store.cutSilences()"
   >
-    <k-icon name="silence" />{{ store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences' }}
+    {{ store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences' }}
   </button>
 
   <span class="space"></span>
+
   <button
     class="btn ghost icon"
     title="Dézoomer (Ctrl + molette)"
     aria-label="Dézoomer"
     (click)="zoomBy(1 / 1.4)"
   >
-    <k-icon name="minus" />
+    <k-icon name="minus" [size]="14" />
   </button>
-
+  <input
+    #zoomer
+    type="range"
+    aria-label="Zoom de la timeline"
+    step="0.01"
+    [min]="zoomRange.min"
+    [max]="zoomRange.max"
+    [value]="zoomLevel()"
+    (input)="zoomTo(zoomer.valueAsNumber)"
+  />
   <button
     class="btn ghost icon"
     title="Zoomer (Ctrl + molette)"
     aria-label="Zoomer"
     (click)="zoomBy(1.4)"
   >
-    <k-icon name="plus" />
+    <k-icon name="plus" [size]="14" />
   </button>
-
   <button
     class="btn ghost icon"
     title="Tout afficher"
@@ -80,29 +105,36 @@
 
 <div class="body">
   <div class="heads">
-    @for (track of store.tracks(); track track.id) {
-      <div class="head" [style.--color]="color(track)">
-        <span class="name">{{ track.name }}</span>
+    @for (row of rows(); track row.track.id) {
+      <div class="head" [style.height.px]="row.height">
+        <span class="name" [class.off]="row.track.muted">{{ row.track.name }}</span>
+
         <button
-          class="btn ghost icon"
-          [title]="muteLabel(track)"
-          [attr.aria-label]="muteLabel(track) + ' : ' + track.name"
-          [attr.aria-pressed]="track.muted"
-          [class.off]="track.muted"
-          (click)="store.edit({ type: 'set_track', track_id: track.id, muted: !track.muted })"
+          class="btn ghost"
+          [title]="muteLabel(row.track)"
+          [attr.aria-label]="muteLabel(row.track) + ' : ' + row.track.name"
+          [attr.aria-pressed]="row.track.muted"
+          [class.on]="row.track.muted"
+          (click)="
+            store.edit({ type: 'set_track', track_id: row.track.id, muted: !row.track.muted })
+          "
         >
-          <k-icon [name]="muteIcon(track)" />
+          <k-icon [name]="muteIcon(row.track)" [size]="14" />
         </button>
 
         <button
-          class="btn ghost icon"
-          [title]="track.locked ? 'Déverrouiller' : 'Verrouiller'"
-          [attr.aria-label]="(track.locked ? 'Déverrouiller ' : 'Verrouiller ') + track.name"
-          [attr.aria-pressed]="track.locked"
-          [class.off]="track.locked"
-          (click)="store.edit({ type: 'set_track', track_id: track.id, locked: !track.locked })"
+          class="btn ghost"
+          [title]="row.track.locked ? 'Déverrouiller' : 'Verrouiller'"
+          [attr.aria-label]="
+            (row.track.locked ? 'Déverrouiller ' : 'Verrouiller ') + row.track.name
+          "
+          [attr.aria-pressed]="row.track.locked"
+          [class.on]="row.track.locked"
+          (click)="
+            store.edit({ type: 'set_track', track_id: row.track.id, locked: !row.track.locked })
+          "
         >
-          <k-icon [name]="track.locked ? 'lock' : 'unlock'" />
+          <k-icon [name]="row.track.locked ? 'lock' : 'unlock'" [size]="14" />
         </button>
       </div>
     }
@@ -119,5 +151,18 @@
       (pointercancel)="drag.set(null)"
       (lostpointercapture)="drag.set(null)"
     ></canvas>
+
+    <div class="playhead" [style.translate]="playheadX() + 'px'"></div>
+
+    <div class="scrollbar">
+      <div
+        class="thumb"
+        [style.left.%]="thumb().left"
+        [style.width.%]="thumb().width"
+        (pointerdown)="grabThumb($event)"
+        (pointermove)="dragThumb($event)"
+        (lostpointercapture)="thumbGrab = null"
+      ></div>
+    </div>
   </div>
 </div>

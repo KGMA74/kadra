@@ -230,6 +230,10 @@ export class EditorStore {
     return this.attempt(() => this.backend.reveal(id));
   }
 
+  openFolder() {
+    return this.attempt(() => this.backend.openFolder());
+  }
+
   async refreshMcp(): Promise<void> {
     this.mcp.set(await this.backend.mcpInfo());
   }

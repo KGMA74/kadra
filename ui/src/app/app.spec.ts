@@ -151,7 +151,7 @@ describe('App', () => {
 
   it('affiche le projet reçu du backend', () => {
     expect(element.querySelector('k-top-bar')?.textContent).toContain('Mon short');
-    expect(element.querySelector('k-top-bar')?.textContent).toContain('1080×1920 · 30 i/s');
+    expect(element.querySelector('k-inspector')?.textContent).toContain('1080×1920 · 30 i/s');
     expect(element.querySelector('.text')?.textContent).toBe('Bonjour');
   });
 
@@ -194,6 +194,60 @@ describe('App', () => {
     area.value = 'Salut';
     area.dispatchEvent(new Event('change'));
     expect(backend.edits).toEqual([{ type: 'update_text', clip_id: 'c1', content: 'Salut' }]);
+  });
+
+  const sizeField = () =>
+    element.querySelector('input[aria-label="Taille du texte"]') as HTMLInputElement;
+
+  it('règle un nombre en le faisant glisser, en une seule modification', async () => {
+    store.selectedId.set('c1');
+    await settle();
+
+    const field = sizeField();
+    field.setPointerCapture = () => undefined;
+    const pointer = (type: string, clientX: number) =>
+      field.dispatchEvent(new PointerEvent(type, { clientX, button: 0, bubbles: true }));
+
+    pointer('pointerdown', 100);
+    pointer('pointermove', 115);
+    pointer('pointermove', 130);
+    expect(backend.edits).toEqual([]);
+
+    pointer('pointerup', 130);
+    expect(backend.edits).toEqual([{ type: 'update_text', clip_id: 'c1', size: 94 }]);
+  });
+
+  it('borne un nombre saisi et refuse ce qui n’en est pas un', async () => {
+    store.selectedId.set('c1');
+    await settle();
+
+    const type = (text: string) => {
+      const field = sizeField();
+      field.value = text;
+      field.dispatchEvent(new Event('change'));
+    };
+
+    type('gros');
+    expect(sizeField().value).toBe('84');
+    expect(backend.edits).toEqual([]);
+
+    type('61,5');
+    type('9999');
+    expect(backend.edits).toEqual([
+      { type: 'update_text', clip_id: 'c1', size: 61.5 },
+      { type: 'update_text', clip_id: 'c1', size: 400 },
+    ]);
+  });
+
+  it('montre les réglages dès qu’un clip est sélectionné', async () => {
+    const tab = Array.from(element.querySelectorAll<HTMLElement>('[role=tab]'))[1];
+    tab.click();
+    await settle();
+    expect(element.querySelector('k-mcp-journal')).not.toBeNull();
+
+    store.selectedId.set('c1');
+    await settle();
+    expect(element.querySelector('k-inspector')).not.toBeNull();
   });
 
   it('transmet la réponse à une demande de confirmation', async () => {

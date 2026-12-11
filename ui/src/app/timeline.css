@@ -2,16 +2,27 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-top: 1px solid var(--line);
   background: var(--panel);
 }
 
 .tools {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
+  gap: 1px;
+  height: 34px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.tools input {
+  width: 84px;
+}
+
+.rule {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--line);
 }
 
 .space {
@@ -20,42 +31,94 @@
 
 .body {
   display: grid;
-  grid-template-columns: 168px 1fr;
+  grid-template-columns: 136px 1fr;
   min-width: 0;
 }
 
 .heads {
-  padding-top: 26px;
-  border-right: 1px solid var(--line);
+  padding-top: 24px;
+  border-right: 1px solid var(--edge);
 }
 
 .head {
   display: flex;
   align-items: center;
-  height: 52px;
   padding: 0 4px 0 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge);
 }
 
 .name {
   flex: 1;
-  color: var(--color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.head .btn {
+.name.off {
   color: var(--muted);
 }
 
-.head .btn.off {
-  color: var(--accent);
+.head .btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+.head .btn:not(.on) {
+  color: #6c6c6c;
+}
+
+.head .btn:hover:not(.on) {
+  color: var(--text);
 }
 
 .viewport {
+  position: relative;
   min-width: 0;
   overflow: hidden;
+  background: var(--well);
 }
 
 canvas {
   display: block;
   touch-action: none;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 10px;
+  left: 0;
+  width: 1px;
+  background: #ff4d3d;
+  pointer-events: none;
+}
+
+.playhead::before {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 5.5px solid transparent;
+  border-top: 9px solid #ff4d3d;
+  border-bottom: 0;
+  content: '';
+}
+
+.scrollbar {
+  height: 10px;
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+}
+
+.thumb {
+  position: absolute;
+  bottom: 2px;
+  height: 5px;
+  border-radius: 3px;
+  background: #444;
+  touch-action: none;
+}
+
+.thumb:hover {
+  background: #5a5a5a;
 }

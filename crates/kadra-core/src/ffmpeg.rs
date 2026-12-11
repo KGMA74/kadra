@@ -214,7 +214,7 @@ impl Ffmpeg {
         self.still_frame(source, target, seek, "scale=240:-2").await
     }
 
-    async fn still_frame(
+    pub async fn still_frame(
         &self,
         source: &Path,
         target: &Path,
@@ -236,6 +236,21 @@ impl Ffmpeg {
         let args = input(&[], source)
             .into_iter()
             .chain(options.split_whitespace().map(OsStr::new))
+            .chain([target.as_os_str()]);
+
+        self.run(args).await.map(|_| ())
+    }
+
+    /// Son brut d'une forme d'onde : mono, 16 bits, calé sur le début de l'image.
+    pub async fn wave_audio(&self, source: &Path, target: &Path, rate: u32) -> Result<()> {
+        let filter = format!("aresample={rate}:async=1:first_pts=0");
+        let options = [
+            "-map", "0:a:0", "-vn", "-ac", "1", "-af", &filter, "-f", "s16le",
+        ];
+
+        let args = input(&[], source)
+            .into_iter()
+            .chain(options.iter().map(OsStr::new))
             .chain([target.as_os_str()]);
 
         self.run(args).await.map(|_| ())

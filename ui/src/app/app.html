@@ -1,14 +1,45 @@
 <k-top-bar />
-<main>
-  <k-media-library />
-  <k-preview />
-  <aside>
-    <k-inspector />
-    <k-mcp-journal />
-  </aside>
-</main>
 
-<k-timeline />
+<main [style.--ratio]="ratio()">
+  <div class="bench">
+    <k-media-library />
+
+    <section class="side">
+      <div class="tabs" role="tablist">
+        <button
+          role="tab"
+          [class.active]="panel() === 'clip'"
+          [attr.aria-selected]="panel() === 'clip'"
+          (click)="panel.set('clip')"
+        >
+          Réglages
+        </button>
+
+        <button
+          role="tab"
+          [class.active]="panel() === 'mcp'"
+          [attr.aria-selected]="panel() === 'mcp'"
+          (click)="panel.set('mcp')"
+        >
+          Journal MCP
+          @if (store.state()?.mcp_edits; as edits) {
+            <span class="count num">{{ edits }}</span>
+          }
+        </button>
+      </div>
+
+      @if (panel() === 'clip') {
+        <k-inspector />
+      } @else {
+        <k-mcp-journal />
+      }
+    </section>
+
+    <k-timeline />
+  </div>
+
+  <k-preview />
+</main>
 
 @if (store.fileOver()) {
   <div class="drop">Déposez pour importer dans le projet</div>
@@ -24,7 +55,6 @@
   @case ('export') {
     <k-export-dialog />
   }
-
   @case ('mcp') {
     <k-mcp-dialog />
   }
@@ -35,6 +65,7 @@
     <h2 id="confirm-title">{{ request.title }}</h2>
     <p class="detail">{{ request.detail }}</p>
     <p class="muted">Demandé par Claude.</p>
+
     <div class="actions">
       <button class="btn" (click)="store.answer(request.id, false)">Refuser</button>
       <button
@@ -44,7 +75,6 @@
       >
         Toujours accepter
       </button>
-
       <button class="btn primary" (click)="store.answer(request.id, true)">Accepter</button>
     </div>
   </dialog>
@@ -55,7 +85,7 @@
     <div class="toast" [class.error]="toast.error">
       <span>{{ toast.message }}</span>
       <button class="btn ghost icon" aria-label="Fermer" (click)="store.dismiss(toast.id)">
-        <k-icon name="close" />
+        <k-icon name="close" [size]="14" />
       </button>
     </div>
   }

@@ -1,16 +1,19 @@
 import { Component, computed, input } from '@angular/core';
 
-/** Tracés 20×20, trait de 1,5. */
+/** Tracés 20×20, trait de 1,4. */
 const PATHS = {
   play: 'M6 4l10 6-10 6z',
-  pause: 'M7 4v12M13 4v12',
-  start: 'M5 4v12M16 4l-8 6 8 6z',
+  pause: 'M6 4h3v12H6zM11 4h3v12h-3z',
+  start: 'M4 4h2v12H4zM16 4v12l-9-6z',
+  back: 'M12 5l-5 5 5 5',
+  next: 'M8 5l5 5-5 5',
+  down: 'M6 8l4 4 4-4',
   undo: 'M8 5L4 9l4 4M4 9h7a4 4 0 0 1 0 8H9',
   redo: 'M12 5l4 4-4 4M16 9H9a4 4 0 0 0 0 8h2',
-  split: 'M10 2v16M3 7h4v6H3M17 7h-4v6h4',
+  split: 'M10 2v16M7 6H2v8h5M13 6h5v8h-5',
   trash: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11',
   text: 'M5 6V4h10v2M10 4v12M8 16h4',
-  magnet: 'M5 3v7a5 5 0 0 0 10 0V3M5 6h3V3M15 6h-3V3M8 6v4a2 2 0 0 0 4 0V6',
+  magnet: 'M5 3v7a5 5 0 0 0 10 0V3h-3v7a2 2 0 0 1-4 0V3zM5 6h3M12 6h3',
   minus: 'M5 10h10',
   plus: 'M5 10h10M10 5v10',
   fit: 'M3 6v8M17 6v8M5 10h10M7 8l-2 2 2 2M13 8l2 2-2 2',
@@ -23,23 +26,22 @@ const PATHS = {
   folder: 'M3 5h5l2 2h7v9H3z',
   close: 'M5 5l10 10M15 5L5 15',
   frame: 'M6 3h8v14H6zM6 6h8M6 13h8',
-  check: 'M4 10l4 4 8-8',
-  captions: 'M2 5h16v10H2zM5 11h4M11 11h4M5 8h2M9 8h6',
-  voice: 'M10 3a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0V5a2 2 0 0 1 2-2zM5 9a5 5 0 0 0 10 0M10 14v3',
-  silence: 'M2 10h3M15 10h3M7 6v8M13 6v8M10 9v2',
 } as const;
+
+/** Icônes pleines plutôt qu'au trait. */
+const FILLED: readonly string[] = ['play', 'pause', 'start'];
 
 export type IconName = keyof typeof PATHS;
 
 @Component({
   selector: 'k-icon',
   template: `
-    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+    <svg viewBox="0 0 20 20" [attr.width]="size()" [attr.height]="size()" aria-hidden="true">
       <path
         [attr.d]="path()"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
+        [attr.fill]="filled() ? 'currentColor' : 'none'"
+        [attr.stroke]="filled() ? 'none' : 'currentColor'"
+        stroke-width="1.4"
         stroke-linecap="round"
         stroke-linejoin="round"
       />
@@ -48,10 +50,14 @@ export type IconName = keyof typeof PATHS;
   styles: `
     :host {
       display: inline-flex;
+      flex: none;
     }
   `,
 })
 export class Icon {
   readonly name = input.required<IconName>();
+  readonly size = input(16);
+
   protected readonly path = computed(() => PATHS[this.name()]);
+  protected readonly filled = computed(() => FILLED.includes(this.name()));
 }

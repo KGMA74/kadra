@@ -12,11 +12,6 @@ import { EditorStore } from './core/store';
 export class TopBar {
   protected readonly store = inject(EditorStore);
 
-  protected readonly format = computed(() => {
-    const p = this.store.project();
-    return p ? `${p.width}×${p.height} · ${p.fps} i/s` : '';
-  });
-
   protected readonly mcp = computed(() => {
     if (this.store.mcp()?.error) return { state: 'error', label: 'MCP arrêté' };
     if (this.store.mcpActive()) return { state: 'active', label: 'MCP connecté' };

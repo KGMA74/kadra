@@ -4,6 +4,7 @@
 mod assistant;
 mod media;
 mod output;
+mod visuals;
 mod voice;
 
 use std::{
@@ -42,6 +43,7 @@ use crate::{
 };
 
 pub use media::EXTENSIONS;
+pub use visuals::Filmstrip;
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(55);
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);
