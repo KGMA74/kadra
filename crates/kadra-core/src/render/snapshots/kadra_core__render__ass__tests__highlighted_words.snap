@@ -1,0 +1,20 @@
+---
+source: crates/kadra-core/src/render/ass.rs
+expression: "render(\"Un deux\\ntrois\", Animation::Highlight)"
+---
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: S0,Arial,93.8,&H00FFFFFF,&H00FFFFFF,&H00000000,&H7F332211,-1,0,0,0,100,100,0,0,4,6.0,25.2,5,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:01.42,S0,,0,0,0,,{\pos(540.0,1152.0)\fad(100,0)}{\1c&H00D4FF&}Un{\1c&HFFFFFF&} deux\Ntrois
+Dialogue: 0,0:00:01.42,0:00:02.14,S0,,0,0,0,,{\pos(540.0,1152.0)\fad(0,0)}Un {\1c&H00D4FF&}deux{\1c&HFFFFFF&}\Ntrois
+Dialogue: 0,0:00:02.14,0:00:03.00,S0,,0,0,0,,{\pos(540.0,1152.0)\fad(0,0)}Un deux\N{\1c&H00D4FF&}trois{\1c&HFFFFFF&}

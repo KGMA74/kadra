@@ -3,6 +3,23 @@
 export type TrackKind = 'video' | 'audio' | 'text';
 export type TrackRole = 'main' | 'voice' | 'music' | 'captions';
 
+export type Animation = 'none' | 'pop' | 'slide' | 'highlight' | 'word' | 'reveal';
+
+export type StylePreset = 'classic' | 'karaoke' | 'one_word' | 'bold' | 'boxed' | 'subtle';
+
+export type TransitionKind =
+  | 'crossfade'
+  | 'slide_left'
+  | 'slide_right'
+  | 'slide_up'
+  | 'slide_down'
+  | 'flash';
+
+export interface Transition {
+  kind: TransitionKind;
+  duration: number;
+}
+
 export interface TextStyle {
   content: string;
   size: number;
@@ -12,6 +29,10 @@ export interface TextStyle {
   outline_color: string;
   x: number;
   y: number;
+  animation: Animation;
+  highlight_color: string;
+  /** Début de chaque mot ; ignoré s'il n'y en a pas autant que de mots. */
+  word_times: number[];
 }
 
 export type Fit = 'cover' | 'contain' | 'blur';
@@ -35,6 +56,7 @@ export interface Clip {
   fade_out: number;
   speed: number;
   framing: Framing;
+  transition: Transition | null;
   text: TextStyle | null;
 }
 
@@ -122,7 +144,10 @@ export interface McpInfo {
 
 export type Preset = 'shorts_9x16' | 'youtube_16x9';
 
-export type TextPatch = Partial<Omit<TextStyle, 'background'>> & { background?: string };
+export type TextPatch = Partial<Omit<TextStyle, 'background' | 'word_times'>> & {
+  background?: string;
+  preset?: StylePreset;
+};
 
 export type EditIntent =
   | {
@@ -141,6 +166,7 @@ export type EditIntent =
   | ({ type: 'update_text'; clip_id: string } & TextPatch)
   | { type: 'set_audio'; clip_id: string; volume_db?: number; fade_in?: number; fade_out?: number }
   | ({ type: 'set_framing'; clip_id: string } & Partial<Framing>)
+  | { type: 'set_transition'; clip_id: string; kind?: TransitionKind; duration?: number }
   | { type: 'set_speed'; clip_id: string; speed: number; ripple?: boolean }
   | { type: 'set_track'; track_id: string; muted?: boolean; locked?: boolean }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };

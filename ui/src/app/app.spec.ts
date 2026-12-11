@@ -17,7 +17,11 @@ function state(revision: number, start = 0): ProjectState {
     fade_out: 0,
     speed: 1,
     framing: { fit: 'cover' as const, zoom: 1, zoom_end: 1, x: 0.5, y: 0.5 },
+    transition: null,
     text: {
+      animation: 'none' as const,
+      highlight_color: '#FFD400',
+      word_times: [],
       content: 'Bonjour',
       size: 84,
       color: '#FFFFFF',

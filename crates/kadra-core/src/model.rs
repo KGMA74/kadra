@@ -78,7 +78,47 @@ pub struct Clip {
     pub speed: f64,
     #[serde(default)]
     pub framing: Framing,
+    /// Entrée en scène, par-dessus la fin du clip précédent.
+    #[serde(default)]
+    pub transition: Option<Transition>,
     pub text: Option<TextStyle>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    Crossfade,
+    /// Le clip entre en allant vers la gauche.
+    SlideLeft,
+    SlideRight,
+    SlideUp,
+    SlideDown,
+    /// Éclair blanc.
+    Flash,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Transition {
+    pub kind: TransitionKind,
+    pub duration: f64,
+}
+
+/// Animation d'un texte.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Animation {
+    #[default]
+    None,
+    /// Grossit en rebondissant.
+    Pop,
+    /// Monte en apparaissant.
+    Slide,
+    /// Le mot prononcé change de couleur.
+    Highlight,
+    /// Un mot à la fois.
+    Word,
+    /// Les mots s'ajoutent un à un.
+    Reveal,
 }
 
 fn normal_speed() -> f64 {
@@ -159,6 +199,36 @@ pub struct TextStyle {
     /// Centre du texte, en fraction (0..1) du canevas.
     pub x: f64,
     pub y: f64,
+    #[serde(default)]
+    pub animation: Animation,
+    /// Couleur du mot prononcé.
+    #[serde(default = "highlight")]
+    pub highlight_color: String,
+    /// Début de chaque mot depuis le début du clip ; ignoré s'il n'y en a pas autant que
+    /// de mots.
+    #[serde(default)]
+    pub word_times: Vec<f64>,
+}
+
+fn highlight() -> String {
+    "#FFD400".into()
+}
+
+/// Mot d'un texte et ce qui le sépare du précédent.
+pub struct TextWord<'a> {
+    pub text: &'a str,
+    space: Option<char>,
+}
+
+impl TextWord<'_> {
+    /// Séparateur au format ASS.
+    pub fn separator(&self) -> String {
+        match self.space {
+            Some('\n') => "\\N".into(),
+            Some(_) => " ".into(),
+            None => String::new(),
+        }
+    }
 }
 
 impl Default for TextStyle {
@@ -172,6 +242,9 @@ impl Default for TextStyle {
             outline_color: "#000000".into(),
             x: 0.5,
             y: 0.6,
+            animation: Animation::None,
+            highlight_color: highlight(),
+            word_times: Vec::new(),
         }
     }
 }
@@ -238,6 +311,7 @@ impl Clip {
             fade_out: 0.0,
             speed: 1.0,
             framing: Framing::default(),
+            transition: None,
             text: None,
         }
     }
@@ -281,19 +355,29 @@ impl Clip {
         part.in_point = self.source_at(time);
         part.framing.zoom = self.zoom_at(time);
         part.fade_in = 0.0;
-        if part.text.is_some() {
-            // Un texte n'a pas de source : il repart de zéro.
-            part.out_point -= part.in_point;
-            part.in_point = 0.0;
-        }
+        part.transition = None;
+        part.rebase_text();
         part.fit_fades();
         part
     }
 
-    /// Réduit les fondus pour qu'ils tiennent dans la durée du clip.
+    /// Un texte n'a pas de source : il repart toujours de zéro.
+    pub fn rebase_text(&mut self) {
+        let Some(text) = &mut self.text else { return };
+        for time in &mut text.word_times {
+            *time = (*time - self.in_point).max(0.0);
+        }
+        self.out_point -= self.in_point;
+        self.in_point = 0.0;
+    }
+
+    /// Réduit fondus et transition pour qu'ils tiennent dans la durée du clip.
     pub fn fit_fades(&mut self) {
         let total = self.fade_in + self.fade_out;
         let duration = self.duration().max(0.0);
+        if let Some(transition) = &mut self.transition {
+            transition.duration = transition.duration.min(duration);
+        }
         if total > duration && total > 0.0 {
             let ratio = duration / total;
             self.fade_in *= ratio;
@@ -449,6 +533,20 @@ impl Project {
             return Err(Error::invalid("un texte n'a pas de vitesse"));
         }
         clip.framing.validate()?;
+        if let Some(transition) = &clip.transition {
+            if track.kind != TrackKind::Video {
+                return Err(Error::invalid(
+                    "une transition va sur une vidéo ou une image",
+                ));
+            }
+            if !(MIN_CLIP_DURATION..=2.0).contains(&transition.duration)
+                || transition.duration > clip.duration() + EPSILON
+            {
+                return Err(Error::invalid(
+                    "une transition dure de 0,05 à 2 s, sans dépasser le clip",
+                ));
+            }
+        }
         if clip.start < -EPSILON || clip.in_point < -EPSILON {
             return Err(Error::invalid("un clip ne peut pas commencer avant 0 s"));
         }
@@ -504,6 +602,44 @@ impl Project {
 }
 
 impl TextStyle {
+    pub fn words(&self) -> Vec<TextWord<'_>> {
+        let mut words = Vec::new();
+        for (row, line) in self.content.split('\n').enumerate() {
+            for (column, text) in line.split(' ').enumerate() {
+                if text.is_empty() {
+                    continue;
+                }
+                let space = match (words.is_empty(), row, column) {
+                    (true, _, _) => None,
+                    (_, _, 0) => Some('\n'),
+                    _ => Some(' '),
+                };
+                words.push(TextWord { text, space });
+            }
+        }
+        words
+    }
+
+    /// Début de chaque mot, depuis le début du clip. Sans mesure, les mots se partagent la
+    /// durée selon leur longueur.
+    pub fn word_starts(&self, duration: f64) -> Vec<f64> {
+        let words = self.words();
+        if self.word_times.len() == words.len() {
+            return self.word_times.clone();
+        }
+        let weight = |word: &TextWord| word.text.chars().count() as f64 + 1.0;
+        let total: f64 = words.iter().map(weight).sum();
+        let mut before = 0.0;
+        words
+            .iter()
+            .map(|word| {
+                let start = duration * before / total;
+                before += weight(word);
+                start
+            })
+            .collect()
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.content.trim().is_empty() {
             return Err(Error::invalid("le texte est vide"));
@@ -522,9 +658,13 @@ impl TextStyle {
         if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) {
             return Err(Error::invalid("la position du texte va de 0 à 1"));
         }
+        if self.word_times.iter().any(|t| !t.is_finite() || *t < 0.0) {
+            return Err(Error::invalid("le minutage des mots est invalide"));
+        }
         for color in [
             Some(&self.color),
             Some(&self.outline_color),
+            Some(&self.highlight_color),
             self.background.as_ref(),
         ]
         .into_iter()
@@ -652,6 +792,44 @@ pub(crate) mod tests {
     fn sample_is_valid() {
         sample().validate().unwrap();
         assert_eq!(sample().duration(), 8.0);
+    }
+
+    #[test]
+    fn words_keep_their_lines_and_times() {
+        let mut style = TextStyle {
+            content: "Un  deux\ntrois".into(),
+            ..TextStyle::default()
+        };
+        let words = style.words();
+        let joined: String = words.iter().map(|w| w.separator() + w.text).collect();
+        assert_eq!(joined, "Un deux\\Ntrois");
+        assert_eq!(style.word_starts(14.0), [0.0, 3.0, 8.0]);
+        style.word_times = vec![0.0, 1.0, 2.0];
+        assert_eq!(style.word_starts(14.0), [0.0, 1.0, 2.0]);
+        let mut c = Clip::text(5.0, 3.0, style);
+        c = c.after(6.5);
+        let text = c.text.unwrap();
+        assert_eq!(text.word_times, [0.0, 0.0, 0.5]);
+    }
+
+    #[test]
+    fn rejects_bad_transitions() {
+        let transition = |duration| {
+            Some(Transition {
+                kind: TransitionKind::Crossfade,
+                duration,
+            })
+        };
+        let mut p = sample();
+        p.tracks[1].clips[1].transition = transition(0.5);
+        p.validate().unwrap();
+        for duration in [0.0, 3.0, f64::NAN] {
+            p.tracks[1].clips[1].transition = transition(duration);
+            assert!(p.validate().is_err());
+        }
+        let mut p = sample();
+        p.tracks[2].clips[0].transition = transition(0.5);
+        assert!(p.validate().is_err());
     }
 
     #[test]

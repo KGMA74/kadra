@@ -1,4 +1,4 @@
-import { Clip, clipDuration, clipEnd, Track } from './models';
+import { Clip, clipDuration, clipEnd, TextStyle, Track } from './models';
 
 export const MIN_CLIP = 0.05;
 const EPSILON = 1e-6;
@@ -118,6 +118,72 @@ export function fadeAt(clip: Clip, time: number): number {
   const rise = clip.fade_in > 0 ? local / clip.fade_in : 1;
   const fall = clip.fade_out > 0 ? left / clip.fade_out : 1;
   return clamp(Math.min(rise, fall), 0, 1);
+}
+
+/** Temps pendant lequel un clip reste visible sous la transition du suivant. */
+export function tailOf(clip: Clip, next: Clip | undefined): number {
+  const transition = next?.transition;
+  if (!next || !transition || transition.kind === 'flash') return 0;
+  return Math.abs(next.start - clipEnd(clip)) < 0.02 ? transition.duration : 0;
+}
+
+/** Entrée en scène d'un clip : décalages en fraction de l'image, éclair blanc de 0 à 1. */
+export function entrance(
+  clip: Clip,
+  time: number,
+): { opacity: number; x: number; y: number; flash: number } {
+  const state = { opacity: 1, x: 0, y: 0, flash: 0 };
+  if (!clip.transition) return state;
+  const { kind, duration } = clip.transition;
+  const progress = clamp((time - clip.start) / duration, 0, 1);
+  const left = (1 - progress) ** 3;
+  if (kind === 'crossfade') state.opacity = progress;
+  if (kind === 'flash') state.flash = 1 - progress;
+  if (kind === 'slide_left') state.x = left;
+  if (kind === 'slide_right') state.x = -left;
+  if (kind === 'slide_up') state.y = left;
+  if (kind === 'slide_down') state.y = -left;
+  return state;
+}
+
+/** Mots et blancs d'un texte, dans l'ordre. */
+export function textParts(content: string): { text: string; word: boolean }[] {
+  return content
+    .split(/([ \n]+)/)
+    .filter((text) => text !== '')
+    .map((text) => ({ text, word: /[^ \n]/.test(text) }));
+}
+
+/** Début de chaque mot depuis le début du clip, comme à l'export. */
+export function wordStarts(style: TextStyle, duration: number): number[] {
+  const words = textParts(style.content)
+    .filter((p) => p.word)
+    .map((p) => p.text);
+  if (style.word_times.length === words.length) return style.word_times;
+  const weight = (word: string) => [...word].length + 1;
+  const total = words.reduce((sum, word) => sum + weight(word), 0);
+  let before = 0;
+  return words.map((word) => {
+    const start = (duration * before) / total;
+    before += weight(word);
+    return start;
+  });
+}
+
+/** Indice du mot prononcé à cet instant du clip. */
+export function wordAt(starts: number[], local: number): number {
+  let index = 0;
+  starts.forEach((start, i) => {
+    if (start <= local) index = i;
+  });
+  return index;
+}
+
+/** Taille d'un texte qui rebondit, `local` secondes après son apparition. */
+export function popScale(local: number): number {
+  if (local < 0.12) return 0.7 + (0.36 * Math.max(0, local)) / 0.12;
+  if (local < 0.2) return 1.06 - (0.06 * (local - 0.12)) / 0.08;
+  return 1;
 }
 
 export function clamp(value: number, min: number, max: number): number {

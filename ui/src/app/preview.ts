@@ -12,6 +12,7 @@ import {
 import { Icon } from './core/icon';
 import {
   Clip,
+  clipDuration,
   clipEnd,
   formatTime,
   sourceAt,
@@ -21,7 +22,16 @@ import {
 } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
-import { clamp, fadeAt } from './core/timeline-math';
+import {
+  clamp,
+  entrance,
+  fadeAt,
+  popScale,
+  tailOf,
+  textParts,
+  wordAt,
+  wordStarts,
+} from './core/timeline-math';
 
 interface Source {
   clip: Clip;
@@ -29,6 +39,8 @@ interface Source {
   url: string;
   still: boolean;
   layer: number;
+  /** Temps pendant lequel le clip reste visible sous la transition du suivant. */
+  tail: number;
 }
 
 /** Écart toléré entre un média et la tête de lecture pendant la lecture. */
@@ -95,7 +107,10 @@ const DUCKING = 0.35;
             (pointerup)="dropText()"
             (pointercancel)="cancelText()"
             (lostpointercapture)="cancelText()"
-            >{{ clip.text?.content }}</div
+            >@for (part of parts(clip); track $index) {<span
+              [attr.data-part]="part.word ? 'word' : 'space'"
+              [textContent]="part.text"
+            ></span>}</div
           >
         }
         @if (waiting(); as message) {
@@ -184,6 +199,13 @@ const DUCKING = 0.35;
       transform-origin: var(--at);
       visibility: hidden;
       pointer-events: none;
+    }
+    .shot::after {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      content: '';
+      opacity: var(--flash, 0);
     }
     .shot > * {
       position: absolute;
@@ -292,12 +314,17 @@ export class Preview {
       const tracks = this.store.tracks();
       return tracks.flatMap((track, index) =>
         track.clips
-          .filter((c) => c.media_id && c.start < now + 2.5 && clipEnd(c) > now - 0.5)
-          .flatMap((clip) => {
+          .map((clip, i) => ({ clip, tail: tailOf(clip, track.clips[i + 1]) }))
+          .filter(
+            ({ clip: c, tail }) =>
+              c.media_id && c.start < now + 2.5 && clipEnd(c) + tail > now - 0.5,
+          )
+          .flatMap(({ clip, tail }) => {
             const media = this.store.mediaById().get(clip.media_id ?? '');
             const url = this.store.fileUrl(media?.proxy_path);
             const still = media?.still ?? false;
-            return url ? [{ clip, track, url, still, layer: tracks.length - index }] : [];
+            const layer = tracks.length - index;
+            return url ? [{ clip, track, url, still, layer, tail }] : [];
           }),
       );
     },
@@ -353,7 +380,7 @@ export class Preview {
     const now = this.playback.playhead();
     const playing = this.playback.playing();
     const sources = new Map(this.sources().map((s) => [s.clip.id, s]));
-    const isActive = (s: Source) => now >= s.clip.start && now < clipEnd(s.clip);
+    const isActive = (s: Source) => now >= s.clip.start && now < clipEnd(s.clip) + s.tail;
     const voice = this.sources().some(
       (s) => s.track.role === 'voice' && !s.track.muted && isActive(s),
     );
@@ -362,8 +389,10 @@ export class Preview {
       const source = sources.get(el.dataset['clip'] ?? '');
       if (!source) continue;
       el.style.visibility = isActive(source) ? 'visible' : 'hidden';
-      el.style.opacity = String(fadeAt(source.clip, now));
-      el.style.transform = `scale(${zoomAt(source.clip, now)})`;
+      const { opacity, x, y, flash } = entrance(source.clip, now);
+      el.style.opacity = String(opacity * fadeAt(source.clip, now));
+      el.style.transform = `translate(${x * 100}%, ${y * 100}%) scale(${zoomAt(source.clip, now)})`;
+      el.style.setProperty('--flash', String(flash));
     }
 
     for (const { nativeElement: el } of this.players()) {
@@ -371,7 +400,7 @@ export class Preview {
       if (!source) continue;
       const { clip, track } = source;
       const active = isActive(source);
-      const target = sourceAt(clip, clamp(now, clip.start, clipEnd(clip)));
+      const target = sourceAt(clip, clamp(now, clip.start, clipEnd(clip) + source.tail));
       const drift = Math.abs(el.currentTime - target);
       const tolerance = active && playing ? DRIFT * Math.max(1, clip.speed) : 0.02;
       if (!el.seeking && drift > tolerance) el.currentTime = target;
@@ -385,14 +414,49 @@ export class Preview {
 
       const fade = fadeAt(clip, now);
       const ducking = track.role === 'music' && voice ? DUCKING : 1;
-      el.muted = track.muted || el.dataset['silent'] === 'true';
+      el.muted = track.muted || el.dataset['silent'] === 'true' || now >= clipEnd(clip);
       el.volume = clamp(10 ** (clip.volume_db / 20) * fade * ducking, 0, 1);
     }
 
     for (const { nativeElement: el } of this.textElements()) {
       const clip = this.texts().find((c) => c.id === el.dataset['clip']);
-      if (clip) el.style.opacity = String(fadeAt(clip, now));
+      if (clip) this.animateText(el, clip, now);
     }
+  }
+
+  /** Mêmes animations que les sous-titres ASS de l'export. */
+  private animateText(el: HTMLElement, clip: Clip, now: number): void {
+    const style = clip.text as TextStyle;
+    const local = now - clip.start;
+    const starts = wordStarts(style, clipDuration(clip));
+    const current = wordAt(starts, local);
+
+    let scale = 1;
+    let drop = 0;
+    let fade_in = clip.fade_in;
+    if (style.animation === 'pop') scale = popScale(local);
+    if (style.animation === 'word') scale = popScale(local - (current ? starts[current] : 0));
+    if (style.animation === 'slide') {
+      drop = 3 * (1 - clamp(local / 0.22, 0, 1));
+      fade_in = Math.max(fade_in, 0.15);
+    }
+    el.style.opacity = String(fadeAt({ ...clip, fade_in }, now));
+    el.style.transform = `translate(-50%, calc(-50% + ${drop}cqh)) scale(${scale})`;
+
+    let word = -1;
+    for (const part of Array.from(el.children) as HTMLElement[]) {
+      const isWord = part.dataset['part'] === 'word';
+      if (isWord) word++;
+      const spoken = isWord && word === current;
+      const { animation } = style;
+      part.style.display = animation === 'word' && !spoken ? 'none' : '';
+      part.style.visibility = animation === 'reveal' && word > current ? 'hidden' : '';
+      part.style.color = animation === 'highlight' && spoken ? style.highlight_color : '';
+    }
+  }
+
+  protected parts(clip: Clip): { text: string; word: boolean }[] {
+    return textParts(clip.text?.content ?? '');
   }
 
   protected aim(clip: Clip): string {

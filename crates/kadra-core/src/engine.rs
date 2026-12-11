@@ -20,11 +20,12 @@ use crate::{
     ffmpeg::{has_extension, Ffmpeg, MediaInfo},
     intent::{self, BatchOutcome, EditIntent, EditOutcome, TextPatch, TimeRange},
     jobs::{Job, JobKind, JobStatus, Jobs},
-    model::{file_name, MediaItem, Project, TextStyle},
+    model::{file_name, MediaItem, Project, TextStyle, TrackRole},
     paths,
     render::{self, Quality},
     speech::{self, CaptionLimits, Finding},
     storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR, TRANSCRIPTS_DIR},
+    styles,
     transcribe::{check_language, Transcript, Whisper, Word},
     Error, Result,
 };
@@ -618,7 +619,19 @@ impl Engine {
         style: TextPatch,
         origin: Origin,
     ) -> Result<usize> {
-        let style = style.apply(TextStyle::default());
+        // De nouveaux sous-titres gardent l'allure des précédents.
+        let project = self.state().project;
+        let current = project
+            .tracks
+            .iter()
+            .filter(|t| t.role == TrackRole::Captions)
+            .flat_map(|t| &t.clips)
+            .find_map(|c| c.text.clone());
+        let base = match current {
+            Some(style) => style,
+            None => styles::preset(styles::CAPTIONS)?.apply(TextStyle::default())?,
+        };
+        let style = style.apply(base)?;
         let clips = speech::captions(&self.timeline_words(), limits, &style);
         if clips.is_empty() {
             return Err(Error::invalid("aucune parole transcrite sur la timeline"));

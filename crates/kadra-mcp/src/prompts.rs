@@ -46,6 +46,8 @@ Turn my raw footage into a finished vertical short.
 4. Build the rough cut with edit_batch: strongest shot first, no dead time, voice aligned \
 with the picture, music lower than the voice.
 5. Remove silences with cut_ranges.
-6. Add short on-screen text, between y = 0.2 and y = 0.6.
-7. Check the result with get_frames at each cut and fix what is wrong.
+6. Reframe landscape or badly centred shots with set_framing.
+7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
+someone speaks, transcribe the voice and call add_captions, last of all.
+8. Check the result with get_frames at each cut and fix what is wrong.
 Finish with a short summary, and offer to export. Answer in my language.";

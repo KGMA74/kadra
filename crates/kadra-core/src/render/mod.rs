@@ -1,5 +1,6 @@
 //! Rendu de la timeline par ffmpeg.
 
+mod ass;
 pub mod graph;
 
 use std::{
@@ -87,7 +88,10 @@ impl WorkDir {
         for (index, text) in plan.texts.iter().enumerate() {
             std::fs::write(work.0.join(graph::text_file(index)), text)?;
         }
-        if !plan.texts.is_empty() {
+        if let Some(script) = &plan.subtitles {
+            std::fs::write(work.0.join(ass::FILE), script)?;
+        }
+        if !plan.texts.is_empty() || plan.subtitles.is_some() {
             std::fs::copy(find_font()?, work.0.join(FONT_FILE))?;
         }
         Ok(work)

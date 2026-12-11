@@ -144,6 +144,7 @@ async fn lists_everything_from_the_spec() {
         "add_captions",
         "set_framing",
         "set_speed",
+        "set_transition",
         "get_project",
         "list_media",
         "probe_media",
@@ -286,10 +287,14 @@ async fn finds_files_and_edits_in_one_step() {
     .unwrap();
     let spoken = h.ok("get_transcript", json!({})).await;
     assert_eq!(spoken["words"][1]["text"], "toi", "{spoken}");
-    let made = h
-        .ok("add_captions", json!({"max_words": 1, "color": "#FFCC00"}))
-        .await;
+    let captions = json!({"max_words": 1, "color": "#FFCC00", "preset": "one_word",
+                          "animation": "pop"});
+    let made = h.ok("add_captions", captions).await;
     assert_eq!(made["captions"], 2, "{made}");
+    let style = h.engine.state().project.tracks[1].clips[0].text.clone();
+    let style = style.unwrap();
+    assert_eq!((style.size, style.color.as_str()), (130.0, "#FFCC00"));
+    assert_eq!(style.animation, kadra_core::model::Animation::Pop);
     assert_eq!(h.ok("find_hesitations", json!({})).await, json!([]));
 
     // Le son n'a pas d'images à montrer.

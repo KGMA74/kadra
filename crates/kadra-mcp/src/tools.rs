@@ -358,6 +358,12 @@ impl KadraServer {
             max_chars: args.max_chars.unwrap_or(limits.max_chars),
         };
         let style = TextPatch {
+            preset: args.preset.and_then(|p| name_of(&p)),
+            animation: args.animation.and_then(|a| {
+                let name = serde_json::to_value(a).ok()?;
+                serde_json::from_value(name).ok()
+            }),
+            highlight_color: args.highlight_color,
             size: args.size,
             color: args.color,
             background: args.background,
@@ -486,6 +492,19 @@ impl KadraServer {
     }
 
     #[tool(
+        description = "Set how a video or image clip comes in over the previous one, which \
+                       stays visible underneath during the transition. Use sparingly: most \
+                       cuts need none."
+    )]
+    async fn set_transition(
+        &self,
+        Parameters(args): Parameters<SetTransitionArgs>,
+    ) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("set_transition", summary, args).await
+    }
+
+    #[tool(
         description = "Set the speed of a clip. Its duration on the timeline becomes \
                        (out_point - in_point) / speed."
     )]
@@ -593,6 +612,14 @@ impl KadraServer {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
+    }
+}
+
+/// Nom d'une valeur d'énumération, tel qu'en JSON.
+fn name_of(value: &impl Serialize) -> Option<String> {
+    match serde_json::to_value(value) {
+        Ok(Value::String(name)) => Some(name),
+        _ => None,
     }
 }
 

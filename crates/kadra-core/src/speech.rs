@@ -142,6 +142,10 @@ pub fn captions(words: &[Word], limits: CaptionLimits, style: &TextStyle) -> Vec
             duration,
             TextStyle {
                 content: content.join(" "),
+                word_times: group
+                    .iter()
+                    .map(|w| (w.start - first.start).max(0.0))
+                    .collect(),
                 ..style.clone()
             },
         ));
@@ -281,6 +285,8 @@ mod tests {
                 ("anticonstitutionnellement".into(), 3.2, 4.2),
             ]
         );
+        let text = clips[0].text.as_ref().unwrap();
+        assert_eq!(text.word_times, [0.0, 0.3, 0.6]);
         let one = CaptionLimits {
             max_words: 1,
             max_chars: 20,

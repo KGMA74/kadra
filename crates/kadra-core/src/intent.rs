@@ -7,10 +7,13 @@ use uuid::Uuid;
 use crate::{
     command::{
         AddClip, AddText, Batch, CutRanges, EditCommand, MoveClip, RemoveClip, SetAudio,
-        SetFraming, SetSpeed, SetTrack, SplitClip, TrimClip, UpdateText,
+        SetFraming, SetSpeed, SetTrack, SetTransition, SplitClip, TrimClip, UpdateText,
     },
-    model::{Clip, Fit, Framing, Project, TextStyle, Track, TrackKind, TrackRole},
-    Error, Result,
+    model::{
+        Animation, Clip, Fit, Framing, Project, TextStyle, Track, TrackKind, TrackRole, Transition,
+        TransitionKind,
+    },
+    styles, Error, Result,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -72,6 +75,12 @@ pub enum EditIntent {
         x: Option<f64>,
         y: Option<f64>,
     },
+    /// Sans `kind`, retire la transition.
+    SetTransition {
+        clip_id: Uuid,
+        kind: Option<TransitionKind>,
+        duration: Option<f64>,
+    },
     SetSpeed {
         clip_id: Uuid,
         speed: f64,
@@ -122,6 +131,7 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
         "set_framing",
         &[&["clip_id", "fit", "zoom", "zoom_end", "x", "y"]],
     ),
+    ("set_transition", &[&["clip_id", "kind", "duration"]]),
     ("set_speed", &[&["clip_id", "speed", "ripple"]]),
     ("set_track", &[&["track_id", "muted", "locked"]]),
     ("cut_ranges", &[&["ranges"]]),
@@ -135,13 +145,20 @@ const TEXT_FIELDS: &[&str] = &[
     "outline_color",
     "x",
     "y",
+    "preset",
+    "animation",
+    "highlight_color",
 ];
 
 const MAX_BATCH: usize = 200;
+/// Durée d'une transition quand on ne la précise pas.
+const TRANSITION: f64 = 0.4;
 
 /// Modification partielle d'un style de texte.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TextPatch {
+    /// Modèle de style, appliqué avant les autres champs.
+    pub preset: Option<String>,
     pub content: Option<String>,
     pub size: Option<f64>,
     pub color: Option<String>,
@@ -151,10 +168,25 @@ pub struct TextPatch {
     pub outline_color: Option<String>,
     pub x: Option<f64>,
     pub y: Option<f64>,
+    pub animation: Option<Animation>,
+    pub highlight_color: Option<String>,
 }
 
 impl TextPatch {
-    pub fn apply(self, mut style: TextStyle) -> TextStyle {
+    pub fn apply(mut self, style: TextStyle) -> Result<TextStyle> {
+        Ok(match self.preset.take() {
+            Some(name) => self.set(styles::preset(&name)?.set(style)),
+            None => self.set(style),
+        })
+    }
+
+    fn set(self, mut style: TextStyle) -> TextStyle {
+        if let Some(v) = self.animation {
+            style.animation = v;
+        }
+        if let Some(v) = self.highlight_color {
+            style.highlight_color = v;
+        }
         if let Some(v) = self.content {
             style.content = v.replace("\r\n", "\n");
         }
@@ -341,7 +373,7 @@ impl EditIntent {
                     Some(id) => project.track(id)?,
                     None => default_track(project, TrackKind::Text)?,
                 };
-                let clip = Clip::text(start, duration, style.apply(TextStyle::default()));
+                let clip = Clip::text(start, duration, style.apply(TextStyle::default())?);
                 let id = clip.id;
                 (Box::new(AddText::new(track.id, clip)), Some(id))
             }
@@ -353,7 +385,7 @@ impl EditIntent {
                     .clone()
                     .ok_or_else(|| Error::invalid("ce clip n'est pas un texte"))?;
                 (
-                    Box::new(UpdateText::new(clip_id, style.apply(current))),
+                    Box::new(UpdateText::new(clip_id, style.apply(current)?)),
                     Some(clip_id),
                 )
             }
@@ -389,6 +421,26 @@ impl EditIntent {
                     y: y.unwrap_or(old.y),
                 };
                 (Box::new(SetFraming::new(clip_id, framing)), Some(clip_id))
+            }
+            Self::SetTransition {
+                clip_id,
+                kind,
+                duration,
+            } => {
+                let (clip, old) = {
+                    let clip = project.clip(clip_id)?.1;
+                    (clip, clip.transition.map(|t| t.duration))
+                };
+                let transition = kind.map(|kind| Transition {
+                    kind,
+                    duration: duration
+                        .or(old)
+                        .unwrap_or_else(|| TRANSITION.min(clip.duration())),
+                });
+                (
+                    Box::new(SetTransition::new(clip_id, transition)),
+                    Some(clip_id),
+                )
             }
             Self::SetSpeed {
                 clip_id,

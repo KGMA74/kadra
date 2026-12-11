@@ -1,12 +1,18 @@
 import { Clip, clipEnd, formatTime, sourceAt, Track, zoomAt } from './models';
 import {
   clipToSplit,
+  entrance,
   fadeAt,
   nearestFree,
+  popScale,
   rulerStep,
   snap,
   snapMove,
+  tailOf,
+  textParts,
   trimBounds,
+  wordAt,
+  wordStarts,
 } from './timeline-math';
 
 function clip(id: string, start: number, duration: number, inPoint = 0): Clip {
@@ -21,6 +27,7 @@ function clip(id: string, start: number, duration: number, inPoint = 0): Clip {
     fade_out: 0,
     speed: 1,
     framing: { fit: 'cover', zoom: 1, zoom_end: 1, x: 0.5, y: 0.5 },
+    transition: null,
     text: null,
   };
 }
@@ -108,6 +115,51 @@ describe('clipToSplit', () => {
   it('ignore les bords et les pistes verrouillées', () => {
     expect(clipToSplit(tracks, null, 0)).toBeNull();
     expect(clipToSplit([track('video', [clip('v', 0, 4)], true)], null, 2)).toBeNull();
+  });
+});
+
+describe('transitions', () => {
+  const a = clip('a', 0, 2);
+  const b: Clip = { ...clip('b', 2, 2), transition: { kind: 'slide_left', duration: 0.5 } };
+
+  it('prolonge le clip recouvert', () => {
+    expect(tailOf(a, b)).toBe(0.5);
+    expect(tailOf(a, { ...b, start: 3 })).toBe(0);
+    expect(tailOf(a, { ...b, transition: { kind: 'flash', duration: 0.5 } })).toBe(0);
+    expect(tailOf(a, undefined)).toBe(0);
+  });
+
+  it('fait entrer le clip', () => {
+    expect(entrance(b, 2)).toEqual({ opacity: 1, x: 1, y: 0, flash: 0 });
+    expect(entrance(b, 2.5).x).toBe(0);
+    expect(entrance(a, 0).opacity).toBe(1);
+    const fade: Clip = { ...b, transition: { kind: 'crossfade', duration: 0.5 } };
+    expect(entrance(fade, 2.25).opacity).toBe(0.5);
+  });
+});
+
+describe('textes animés', () => {
+  const style = { content: 'Un  deux\ntrois', word_times: [] as number[] };
+  const starts = (times: number[]) =>
+    wordStarts({ ...style, word_times: times } as Parameters<typeof wordStarts>[0], 14);
+
+  it('sépare mots et blancs sans rien perdre', () => {
+    const parts = textParts(style.content);
+    expect(parts.map((p) => p.text).join('')).toBe(style.content);
+    expect(parts.filter((p) => p.word)).toHaveLength(3);
+  });
+
+  it('minute les mots comme l’export', () => {
+    expect(starts([])).toEqual([0, 3, 8]);
+    expect(starts([0, 1, 2])).toEqual([0, 1, 2]);
+    expect(wordAt([0, 3, 8], 4)).toBe(1);
+    expect(wordAt([0.5, 3], 0)).toBe(0);
+  });
+
+  it('rebondit puis se stabilise', () => {
+    expect(popScale(0)).toBe(0.7);
+    expect(popScale(0.12)).toBeCloseTo(1.06);
+    expect(popScale(5)).toBe(1);
   });
 });
 

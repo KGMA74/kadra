@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::{
     model::{
-        Clip, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, EPSILON,
-        MIN_CLIP_DURATION, SPEED_RANGE,
+        Clip, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, Transition,
+        EPSILON, MIN_CLIP_DURATION, SPEED_RANGE,
     },
     Error, Result,
 };
@@ -291,7 +291,8 @@ clip_command!(
             clip.out_point = this.out_point;
             if sourceless {
                 // Un texte ou une image n'a pas de source : seule sa durée compte.
-                clip.out_point = this.out_point - this.in_point;
+                clip.rebase_text();
+                clip.out_point -= clip.in_point;
                 clip.in_point = 0.0;
             }
             clip.fit_fades();
@@ -382,6 +383,21 @@ clip_command!(
         let track_id = track.id;
         saved.edit(project, &[track_id], |p| {
             clip_in(p, track_id, this.clip_id)?.framing = this.framing;
+            Ok(())
+        })
+    }
+);
+
+clip_command!(
+    SetTransition {
+        clip_id: Uuid,
+        transition: Option<Transition>
+    },
+    "Régler une transition",
+    |this, saved, project| {
+        let track_id = project.clip(this.clip_id)?.0.id;
+        saved.edit(project, &[track_id], |p| {
+            clip_in(p, track_id, this.clip_id)?.transition = this.transition;
             Ok(())
         })
     }
@@ -746,7 +762,7 @@ mod tests {
     use super::*;
     use crate::model::{
         tests::{clip, media, sample, still, text_clip},
-        Fit,
+        Fit, TransitionKind,
     };
 
     /// apply change l'état, undo le restaure, redo le rétablit.
@@ -951,6 +967,26 @@ mod tests {
             ..framing
         };
         check_refused(p.clone(), SetFraming::new(p.tracks[1].clips[0].id, too_far));
+    }
+
+    #[test]
+    fn set_transition_shrinks_with_its_clip() {
+        let p = sample();
+        let id = p.tracks[1].clips[1].id;
+        let transition = Some(Transition {
+            kind: TransitionKind::SlideLeft,
+            duration: 1.0,
+        });
+        let after = check(p.clone(), SetTransition::new(id, transition));
+        let after = check(after, TrimClip::new(id, 4.0, 10.0, 10.5));
+        let kept = after.tracks[1].clips[1].transition.unwrap();
+        assert_eq!(kept.duration, 0.5);
+        let after = check(after, SetTransition::new(id, None));
+        assert!(after.tracks[1].clips[1].transition.is_none());
+        check_refused(
+            p.clone(),
+            SetTransition::new(p.tracks[0].clips[0].id, transition),
+        );
     }
 
     #[test]

@@ -12,6 +12,7 @@ pub mod paths;
 pub mod render;
 pub mod speech;
 pub mod storage;
+pub mod styles;
 pub mod transcribe;
 
 pub use engine::Engine;

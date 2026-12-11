@@ -220,6 +220,62 @@ async fn framing_speed_and_stills() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn transitions_and_animated_texts() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    video(&dir.path().join("a.mp4"));
+    let engine = open(ffmpeg.clone(), dir.path());
+    let media = engine
+        .import_media(&dir.path().join("a.mp4"), Origin::Ui)
+        .await
+        .unwrap()
+        .id;
+    let kinds = [
+        "crossfade",
+        "slide_left",
+        "slide_right",
+        "slide_up",
+        "slide_down",
+        "flash",
+    ];
+    edit(
+        &engine,
+        json!({"type": "add_clip", "media_id": media, "out_point": 1}),
+    );
+    for kind in kinds {
+        let clip = edit(
+            &engine,
+            json!({"type": "add_clip", "media_id": media, "out_point": 1}),
+        );
+        edit(
+            &engine,
+            json!({"type": "set_transition", "clip_id": clip, "kind": kind}),
+        );
+    }
+    let bare = engine.frame_png(0.5).await.unwrap();
+    for (second, animation) in ["pop", "slide", "highlight", "word", "reveal"]
+        .iter()
+        .enumerate()
+    {
+        edit(
+            &engine,
+            json!({"type": "add_text", "content": "Un deux\ntrois", "start": second,
+                   "duration": 1, "preset": "boxed", "animation": animation}),
+        );
+    }
+    let texted = engine.frame_png(0.5).await.unwrap();
+    assert!(bare != texted, "le texte animé doit se voir");
+    for second in 1..=6 {
+        engine.frame_png(f64::from(second) + 0.1).await.unwrap();
+    }
+    let job = engine.start_render(Quality::Preview, None).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+    let output = dir.path().join(job.output.unwrap());
+    assert!((ffmpeg.probe(&output).await.unwrap().duration - 7.0).abs() < 0.1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn contact_sheet_of_a_video() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let dir = tempfile::tempdir().unwrap();

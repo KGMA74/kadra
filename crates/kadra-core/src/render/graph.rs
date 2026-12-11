@@ -6,9 +6,15 @@
 
 use uuid::Uuid;
 
-use super::even;
+use super::{
+    ass::{self, Cue},
+    even,
+};
 use crate::{
-    model::{Clip, Fit, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole},
+    model::{
+        Animation, Clip, Fit, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole,
+        TransitionKind,
+    },
     Error, Result,
 };
 
@@ -28,6 +34,8 @@ pub struct Plan {
     pub graph: String,
     /// Contenu des fichiers `t0.txt`, `t1.txt`, …
     pub texts: Vec<String>,
+    /// Textes animés, au format ASS.
+    pub subtitles: Option<String>,
     pub duration: f64,
 }
 
@@ -45,31 +53,41 @@ pub fn timeline(project: &Project, size: (u32, u32)) -> Result<Plan> {
 
     b.base(total);
     let mut audio: Vec<(TrackRole, String)> = Vec::new();
+    let mut cues = Vec::new();
     for track in project.tracks.iter().rev() {
-        for clip in &track.clips {
+        for (index, clip) in track.clips.iter().enumerate() {
             let span = b.span(clip);
             if span.0 >= span.1 {
                 continue;
             }
             match track.kind {
-                TrackKind::Text if !track.muted => b.text(clip, Some(span)),
+                TrackKind::Text if !track.muted => match b.cue(clip, span) {
+                    Some(cue) => cues.push(cue),
+                    None => b.text(clip, Some(span)),
+                },
                 TrackKind::Text => {}
                 TrackKind::Video => {
-                    let Some(input) = b.input(clip) else { continue };
-                    b.video(clip, input, span);
+                    let extra = b.covered_by(span.1, track.clips.get(index + 1));
+                    let Some(input) = b.input(clip, extra) else {
+                        continue;
+                    };
+                    b.video(clip, input, span, extra);
                     if b.is_audible(track, clip)? {
                         audio.push((track.role, b.audio(clip, input, span)));
                     }
                 }
                 TrackKind::Audio => {
                     if b.is_audible(track, clip)? {
-                        let Some(input) = b.input(clip) else { continue };
+                        let Some(input) = b.input(clip, 0) else {
+                            continue;
+                        };
                         audio.push((track.role, b.audio(clip, input, span)));
                     }
                 }
             }
         }
     }
+    b.animated_texts(&cues, None);
     b.finish_video(size);
     b.mix(&audio, total);
     Ok(b.build(total))
@@ -83,39 +101,35 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
     let mut b = Builder::new(project);
     let at = (time * f64::from(project.fps) + 1e-6).floor() as u64;
     b.base(1);
+    let mut cues = Vec::new();
     for track in project.tracks.iter().rev() {
-        for clip in &track.clips {
+        for (index, clip) in track.clips.iter().enumerate() {
             let (start, end) = b.span(clip);
             if !(start..end).contains(&at) {
                 continue;
             }
             match track.kind {
-                TrackKind::Text if !track.muted => b.text(clip, None),
+                TrackKind::Text if !track.muted => match b.cue(clip, (start, end)) {
+                    Some(cue) => cues.push(cue),
+                    None => b.text(clip, None),
+                },
                 TrackKind::Video => {
-                    let Some(media_id) = clip.media_id else {
-                        continue;
-                    };
-                    // Garde une marge : rien à décoder après la dernière image.
-                    let last = project.media(media_id)?.duration - 2.0 / f64::from(project.fps);
-                    let seek = clip.in_point + b.seconds(at - start) * clip.speed;
-                    b.inputs.push(Input {
-                        media_id,
-                        seek: seek.min(last).max(0.0),
-                        duration: 1.0,
-                    });
-                    let input = b.inputs.len() - 1;
-                    let progress = (at - start) as f64 / (end - start - 1).max(1) as f64;
-                    let source = format!("[{input}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS");
-                    let zoom = clip.framing.zoom_at(progress);
-                    let picture = b.framed(&source, &clip.framing, zoom, 1);
-                    let layer = b.label('c');
-                    b.chains.push(format!("{picture}[{layer}]"));
-                    b.overlay(&layer, "");
+                    let length = b.transition_frames(clip);
+                    let entering =
+                        (at - start < length).then(|| (at - start) as f64 / length as f64);
+                    let previous = index.checked_sub(1).and_then(|i| track.clips.get(i));
+                    if let (Some(_), Some(previous)) = (entering, previous) {
+                        if b.span(previous).1 == start {
+                            b.still(previous, at, None)?;
+                        }
+                    }
+                    b.still(clip, at, entering)?;
                 }
                 _ => {}
             }
         }
     }
+    b.animated_texts(&cues, Some(at));
     b.finish_video(size);
     Ok(b.build(1))
 }
@@ -155,6 +169,7 @@ pub fn sheet(media: &MediaItem, times: &[f64]) -> Plan {
             .collect(),
         graph: chains.join(";\n"),
         texts: times.iter().map(|time| format!("{time:.1}s")).collect(),
+        subtitles: None,
         duration: 1.0,
     }
 }
@@ -164,6 +179,7 @@ struct Builder<'a> {
     inputs: Vec<Input>,
     chains: Vec<String>,
     texts: Vec<String>,
+    subtitles: Option<String>,
     labels: usize,
     /// Étiquette du dernier étage vidéo.
     canvas: String,
@@ -176,6 +192,7 @@ impl<'a> Builder<'a> {
             inputs: Vec::new(),
             chains: Vec::new(),
             texts: Vec::new(),
+            subtitles: None,
             labels: 0,
             canvas: String::new(),
         }
@@ -187,6 +204,7 @@ impl<'a> Builder<'a> {
             inputs: self.inputs,
             graph: self.chains.join(";\n"),
             texts: self.texts,
+            subtitles: self.subtitles,
             duration,
         }
     }
@@ -209,13 +227,102 @@ impl<'a> Builder<'a> {
         format!("{prefix}{}", self.labels)
     }
 
-    fn input(&mut self, clip: &Clip) -> Option<usize> {
+    /// `extra` : images à lire après la fin du clip, si le média en a encore.
+    fn input(&mut self, clip: &Clip, extra: u64) -> Option<usize> {
         self.inputs.push(Input {
             media_id: clip.media_id?,
             seek: clip.in_point.max(0.0),
-            duration: clip.source_duration(),
+            duration: clip.source_duration() + self.seconds(extra) * clip.speed,
         });
         Some(self.inputs.len() - 1)
+    }
+
+    fn transition_frames(&self, clip: &Clip) -> u64 {
+        let (start, end) = self.span(clip);
+        clip.transition
+            .map_or(0, |t| self.frame(t.duration).clamp(1, end - start))
+    }
+
+    /// Nombre d'images pendant lesquelles un clip finissant à `end` reste visible sous
+    /// la transition du suivant.
+    fn covered_by(&self, end: u64, next: Option<&Clip>) -> u64 {
+        match next {
+            Some(next) if self.span(next).0 == end && self.span(next).1 > end => {
+                match next.transition.map(|t| t.kind) {
+                    None | Some(TransitionKind::Flash) => 0,
+                    Some(_) => self.transition_frames(next),
+                }
+            }
+            _ => 0,
+        }
+    }
+
+    /// Le clip, si c'est un texte animé.
+    fn cue<'c>(&self, clip: &'c Clip, (start, end): (u64, u64)) -> Option<Cue<'c>> {
+        let style = clip.text.as_ref()?;
+        (style.animation != Animation::None).then(|| Cue {
+            clip,
+            style,
+            start: self.seconds(start),
+            end: self.seconds(end),
+        })
+    }
+
+    /// `at` : image unique, à remettre à sa place dans le temps.
+    fn animated_texts(&mut self, cues: &[Cue], at: Option<u64>) {
+        if cues.is_empty() {
+            return;
+        }
+        let size = (self.project.width, self.project.height);
+        self.subtitles = Some(ass::script(size, cues));
+        let shift = at.map_or(String::new(), |at| {
+            format!("setpts=PTS+{:.6}/TB,", self.seconds(at))
+        });
+        let next = self.label('v');
+        self.chains.push(format!(
+            "[{}]{shift}ass=f={}:fontsdir=.[{next}]",
+            self.canvas,
+            ass::FILE
+        ));
+        self.canvas = next;
+    }
+
+    /// Une seule image d'un clip ; `entering` : avancement de sa transition.
+    fn still(&mut self, clip: &Clip, at: u64, entering: Option<f64>) -> Result<()> {
+        let Some(media_id) = clip.media_id else {
+            return Ok(());
+        };
+        let (start, end) = self.span(clip);
+        // Garde une marge : rien à décoder après la dernière image.
+        let last = self.project.media(media_id)?.duration - 2.0 / f64::from(self.project.fps);
+        let seek = clip.in_point + self.seconds(at - start) * clip.speed;
+        self.inputs.push(Input {
+            media_id,
+            seek: seek.min(last).max(0.0),
+            duration: 1.0,
+        });
+        let input = self.inputs.len() - 1;
+        let progress = (at - start) as f64 / (end - start - 1).max(1) as f64;
+        let source = format!("[{input}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS");
+        let zoom = clip.framing.zoom_at(progress);
+        let picture = self.framed(&source, &clip.framing, zoom, 1);
+        let (mut effect, mut position) = (String::new(), String::new());
+        if let (Some(transition), Some(p)) = (clip.transition, entering) {
+            match transition.kind {
+                TransitionKind::Crossfade => {
+                    effect = format!(",format=yuva420p,colorchannelmixer=aa={p:.4}");
+                }
+                TransitionKind::Flash => {
+                    let light = format!("'val*{p:.4}+255*{:.4}'", 1.0 - p);
+                    effect = format!(",lutrgb=r={light}:g={light}:b={light},format=yuv420p");
+                }
+                kind => position = slide(kind, &format!("{:.6}", (1.0 - p).powi(3))),
+            }
+        }
+        let layer = self.label('c');
+        self.chains.push(format!("{picture}{effect}[{layer}]"));
+        self.overlay(&layer, &position);
+        Ok(())
     }
 
     fn is_audible(&self, track: &Track, clip: &Clip) -> Result<bool> {
@@ -283,10 +390,29 @@ impl<'a> Builder<'a> {
         self.canvas = next;
     }
 
-    fn video(&mut self, clip: &Clip, input: usize, (start, end): (u64, u64)) {
+    /// `extra` : images à montrer encore, sous la transition du clip suivant.
+    fn video(&mut self, clip: &Clip, input: usize, (start, end): (u64, u64), extra: u64) {
         let count = end - start;
+        let shown = count + extra;
         let duration = self.seconds(count);
         let mut fades = String::new();
+        let mut position = String::new();
+        if let Some(transition) = clip.transition {
+            let length = self.seconds(self.transition_frames(clip));
+            match transition.kind {
+                TransitionKind::Crossfade => {
+                    fades += &format!(",format=yuva420p,fade=t=in:st=0:d={length:.6}:alpha=1");
+                }
+                TransitionKind::Flash => {
+                    fades += &format!(",fade=t=in:st=0:d={length:.6}:color=white");
+                }
+                kind => {
+                    let from = self.seconds(start);
+                    let left = format!("pow(1-min((t-{from:.6})/{length:.6},1),3)");
+                    position = slide(kind, &left);
+                }
+            }
+        }
         if clip.fade_in > 0.0 {
             fades += &format!(",fade=t=in:st=0:d={:.6}", clip.fade_in);
         }
@@ -323,11 +449,15 @@ impl<'a> Builder<'a> {
         // tpad prolonge la dernière image : une source plus courte d'une image ne
         // laisse pas de flash noir à la coupe.
         self.chains.push(format!(
-            "{picture},tpad=stop=-1:stop_mode=clone,trim=end_frame={count}{motion}{fades},\
+            "{picture},tpad=stop=-1:stop_mode=clone,trim=end_frame={shown}{motion}{fades},\
              setpts=PTS-STARTPTS+{offset:.6}/TB[{layer}]",
             offset = self.seconds(start),
         ));
-        self.overlay(&layer, &format!(":enable='between(n,{start},{})'", end - 1));
+        let last = start + shown - 1;
+        self.overlay(
+            &layer,
+            &format!("{position}:enable='between(n,{start},{last})'"),
+        );
     }
 
     /// `span` absent : image unique, sans bornes ni fondus.
@@ -474,6 +604,17 @@ fn amix(labels: &[String]) -> String {
     }
 }
 
+/// Position d'un clip qui glisse ; `left` va de 1 (hors champ) à 0.
+fn slide(kind: TransitionKind, left: &str) -> String {
+    match kind {
+        TransitionKind::SlideLeft => format!(":x='W*{left}'"),
+        TransitionKind::SlideRight => format!(":x='-W*{left}'"),
+        TransitionKind::SlideUp => format!(":y='H*{left}'"),
+        TransitionKind::SlideDown => format!(":y='-H*{left}'"),
+        TransitionKind::Crossfade | TransitionKind::Flash => String::new(),
+    }
+}
+
 fn draw_text(style: &TextStyle, file: &str) -> String {
     let mut filter = format!(
         "drawtext=fontfile={FONT_FILE}:textfile={file}:expansion=none:text_align=C:\
@@ -508,7 +649,10 @@ fn color(hex: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::tests::{clip, sample, still, text_clip};
+    use crate::model::{
+        tests::{clip, sample, still, text_clip},
+        Transition,
+    };
 
     #[test]
     fn full_timeline() {
@@ -614,6 +758,44 @@ mod tests {
             "{}",
             halfway.graph
         );
+    }
+
+    #[test]
+    fn transitions_and_animated_text() {
+        let mut p = sample();
+        let media = p.media[0].id;
+        p.tracks[1].clips.push(clip(media, 8.0, 0.0, 2.0));
+        p.tracks[1].clips.push(clip(media, 10.0, 5.0, 7.0));
+        for (index, kind) in [
+            TransitionKind::Crossfade,
+            TransitionKind::SlideUp,
+            TransitionKind::Flash,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let duration = 0.5;
+            p.tracks[1].clips[index + 1].transition = Some(Transition { kind, duration });
+        }
+        if let Some(text) = p.tracks[0].clips[0].text.as_mut() {
+            text.animation = Animation::Pop;
+        }
+        p.validate().unwrap();
+        let plan = timeline(&p, (1080, 1920)).unwrap();
+        assert!(plan.texts.is_empty());
+        assert!(plan.subtitles.unwrap().contains("Bonjour"));
+        // Le premier clip se prolonge sous le fondu du deuxième.
+        assert!(plan
+            .inputs
+            .iter()
+            .any(|i| (i.seek, i.duration) == (2.0, 4.5)));
+        insta::assert_snapshot!(plan.graph);
+
+        let middle = frame(&p, 4.2, (1080, 1920)).unwrap();
+        assert_eq!(middle.inputs.len(), 2);
+        assert!(middle.graph.contains("colorchannelmixer=aa=0.4000"));
+        let text = frame(&p, 1.5, (1080, 1920)).unwrap();
+        assert!(text.graph.contains("setpts=PTS+1.500000/TB,ass="));
     }
 
     #[test]

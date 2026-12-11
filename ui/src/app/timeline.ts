@@ -663,6 +663,15 @@ export class Timeline {
     if (clip.fade_in > 0) fade(x, x + clip.fade_in * this.zoom());
     if (clip.fade_out > 0) fade(x + w, x + w - clip.fade_out * this.zoom());
 
+    if (clip.transition) {
+      ctx.fillStyle = 'rgb(255 255 255 / 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x + clip.transition.duration * this.zoom(), bottom);
+      ctx.lineTo(x, bottom);
+      ctx.fill();
+    }
+
     const media = this.store.mediaById().get(clip.media_id ?? '');
     ctx.fillStyle = '#ecebe6';
     // Le nom reste visible quand le début du clip sort de l'écran.

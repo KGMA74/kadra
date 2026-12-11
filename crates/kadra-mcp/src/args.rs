@@ -77,19 +77,24 @@ pub struct TranscriptArgs {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CaptionsArgs {
+    /// Look of the captions (default: that of the captions being replaced, else karaoke).
+    pub preset: Option<StyleArg>,
     /// Words per caption (default 4; 1 for one word at a time).
     pub max_words: Option<usize>,
     /// Characters per caption (default 20).
     pub max_chars: Option<usize>,
-    /// Size in pixels, for a width of 1080 (default 84).
+    /// Size in pixels, for a width of 1080.
     pub size: Option<f64>,
-    /// #RRGGBB colour (default white).
+    /// #RRGGBB colour.
     pub color: Option<String>,
-    /// Background #RRGGBB or #RRGGBBAA (default none).
+    /// Background #RRGGBB or #RRGGBBAA.
     pub background: Option<String>,
-    /// Outline in pixels (default 6).
+    /// Outline in pixels.
     pub outline: Option<f64>,
     pub outline_color: Option<String>,
+    pub animation: Option<AnimationArg>,
+    /// Colour of the spoken word.
+    pub highlight_color: Option<String>,
     /// Vertical position, from 0 (top) to 1 (bottom) (default 0.6, at most 0.65 for Shorts).
     pub y: Option<f64>,
 }
@@ -198,6 +203,71 @@ pub struct AddTextArgs {
     /// Centre of the text, from 0 (top) to 1 (bottom) (default 0.6). The Shorts interface
     /// covers the bottom of the picture: avoid going past 0.65.
     pub y: Option<f64>,
+    /// Ready-made look, applied before the other values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<StyleArg>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation: Option<AnimationArg>,
+    /// Colour of the spoken word, for the highlight animation (default yellow).
+    pub highlight_color: Option<String>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StyleArg {
+    /// White with a black outline, not animated.
+    Classic,
+    /// White, the spoken word in yellow: for captions.
+    Karaoke,
+    /// One big word at a time: for energetic captions.
+    OneWord,
+    /// Big yellow text that pops: for hooks.
+    Bold,
+    /// Black on a white box: for titles.
+    Boxed,
+    /// Small, on a dark box, appearing word by word: for explanations.
+    Subtle,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AnimationArg {
+    None,
+    /// Grows with a bounce.
+    Pop,
+    /// Moves up while appearing.
+    Slide,
+    /// The spoken word changes colour.
+    Highlight,
+    /// One word at a time.
+    Word,
+    /// Words add up one by one.
+    Reveal,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionArg {
+    Crossfade,
+    /// The clip comes in moving to the left.
+    SlideLeft,
+    SlideRight,
+    SlideUp,
+    SlideDown,
+    /// White flash.
+    Flash,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetTransitionArgs {
+    /// The clip that comes in.
+    pub clip_id: Uuid,
+    /// Leave out to remove the transition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TransitionArg>,
+    /// In seconds, 0.05 to 2 (default 0.4).
+    pub duration: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -213,6 +283,13 @@ pub struct UpdateTextArgs {
     pub outline_color: Option<String>,
     pub x: Option<f64>,
     pub y: Option<f64>,
+    /// Ready-made look, applied before the other values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<StyleArg>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation: Option<AnimationArg>,
+    /// Colour of the spoken word, for the highlight animation.
+    pub highlight_color: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

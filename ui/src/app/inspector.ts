@@ -2,13 +2,16 @@ import { Component, computed, inject } from '@angular/core';
 
 import { Icon } from './core/icon';
 import {
+  Animation,
   Clip,
   clipDuration,
   clipName,
   Fit,
   Framing,
+  StylePreset,
   TextPatch,
   TextStyle,
+  TransitionKind,
 } from './core/models';
 import { EditorStore } from './core/store';
 
@@ -44,6 +47,39 @@ import { EditorStore } from './core/store';
               (change)="style(s.clip, { content: value($event) })"
             ></textarea>
           </label>
+          <label>
+            Modèle
+            <select (change)="preset(s.clip, $event)">
+              <option value="">Choisir…</option>
+              @for (p of presets; track p.name) {
+                <option [value]="p.name">{{ p.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Animation
+            <select
+              [value]="text.animation"
+              (change)="style(s.clip, { animation: animation($event) })"
+            >
+              <option value="none">Aucune</option>
+              <option value="pop">Rebond</option>
+              <option value="slide">Glissement</option>
+              <option value="highlight">Mot coloré</option>
+              <option value="word">Mot par mot</option>
+              <option value="reveal">Mots ajoutés</option>
+            </select>
+          </label>
+          @if (text.animation === 'highlight') {
+            <label class="wide">
+              Couleur du mot
+              <input
+                type="color"
+                [value]="text.highlight_color.slice(0, 7)"
+                (change)="style(s.clip, { highlight_color: value($event) })"
+              />
+            </label>
+          }
           <label>
             Taille
             <input
@@ -201,6 +237,36 @@ import { EditorStore } from './core/store';
           </label>
         }
 
+        @if (s.track.kind === 'video') {
+          <label>
+            Transition
+            <select
+              [value]="s.clip.transition?.kind ?? ''"
+              (change)="transition(s.clip, { kind: kind($event) })"
+            >
+              <option value="">Aucune</option>
+              <option value="crossfade">Fondu enchaîné</option>
+              <option value="slide_left">Vers la gauche</option>
+              <option value="slide_right">Vers la droite</option>
+              <option value="slide_up">Vers le haut</option>
+              <option value="slide_down">Vers le bas</option>
+              <option value="flash">Flash</option>
+            </select>
+          </label>
+          <label>
+            Durée de transition (s)
+            <input
+              type="number"
+              min="0.05"
+              max="2"
+              step="0.1"
+              [disabled]="!s.clip.transition"
+              [value]="round(s.clip.transition?.duration ?? 0.4)"
+              (change)="transition(s.clip, { duration: number($event) })"
+            />
+          </label>
+        }
+
         @if (s.media && !s.media.still) {
           <label>
             Vitesse
@@ -325,6 +391,14 @@ export class Inspector {
   });
 
   protected readonly duration = clipDuration;
+  protected readonly presets: { name: StylePreset; label: string }[] = [
+    { name: 'classic', label: 'Classique' },
+    { name: 'karaoke', label: 'Karaoké' },
+    { name: 'one_word', label: 'Un mot à la fois' },
+    { name: 'bold', label: 'Accroche' },
+    { name: 'boxed', label: 'Encadré' },
+    { name: 'subtle', label: 'Discret' },
+  ];
 
   protected round(value: number): number {
     return Math.round(value * 100) / 100;
@@ -364,6 +438,27 @@ export class Inspector {
   ): void {
     if (Object.values(patch).some((v) => Number.isNaN(v))) return;
     void this.store.edit({ type: 'set_audio', clip_id: clip.id, ...patch });
+  }
+
+  protected animation(event: Event): Animation {
+    return this.value(event) as Animation;
+  }
+
+  protected preset(clip: Clip, event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const preset = select.value as StylePreset;
+    select.value = '';
+    if (preset) this.style(clip, { preset });
+  }
+
+  protected kind(event: Event): TransitionKind | undefined {
+    return (this.value(event) || undefined) as TransitionKind | undefined;
+  }
+
+  protected transition(clip: Clip, patch: { kind?: TransitionKind; duration?: number }): void {
+    if (Number.isNaN(patch.duration)) return;
+    const { kind, duration } = { ...clip.transition, ...patch };
+    void this.store.edit({ type: 'set_transition', clip_id: clip.id, kind, duration });
   }
 
   protected fit(event: Event): Fit {
