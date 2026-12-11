@@ -187,7 +187,8 @@ impl Segment {
             Some(token) => {
                 let start = (token.t_dtw as f64 / 100.0 - DTW_DELAY).max(0.0);
                 let letters = self.text.trim().chars().count() as f64;
-                (start, start + 0.15 + 0.08 * letters)
+                // Une durée surestimée ferait déborder le mot d'un clip coupé juste après.
+                (start, start + 0.1 + 0.05 * letters)
             }
             None => {
                 let start = self.offsets.from as f64 / 1000.0;
@@ -289,16 +290,16 @@ mod tests {
             {"offsets":{"from":3000,"to":3280},"text":" Vos","tokens":[
                 {"text":" Vos","t_dtw":402}]},
             {"offsets":{"from":3280,"to":3830},"text":" échanges","tokens":[
-                {"text":" échanges","t_dtw":430}]},
+                {"text":" échanges","t_dtw":420}]},
             {"offsets":{"from":5000,"to":5400},"text":" fin","tokens":[{"text":" fin"}]}]}"#;
         let words = parse_output(json.as_bytes()).unwrap().words;
         let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} au lieu de {b}");
         near(words[0].start, 2.69);
         // Le mot s'arrête avant le silence…
-        near(words[0].end, 2.69 + 0.15 + 0.32);
+        near(words[0].end, 2.69 + 0.1 + 0.2);
         near(words[1].start, 3.85);
         // … ou au mot suivant.
-        near(words[1].end, 4.13);
+        near(words[1].end, 4.03);
         near(words[3].start, 5.0);
     }
 

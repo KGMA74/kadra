@@ -674,7 +674,8 @@ impl Engine {
         }
         let ranges = ranges.iter().map(|r| (r.start, r.end)).collect();
         let duration = self.change(|editor| {
-            if editor.revision != before.revision {
+            // Pas la révision : un proxy terminé entre-temps la change aussi.
+            if editor.project.tracks != before.project.tracks {
                 return Err(Error::invalid("le montage a changé pendant l'analyse"));
             }
             let command = Box::new(CutRanges::new(ranges));
