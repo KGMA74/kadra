@@ -71,7 +71,7 @@ impl Rng {
         Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }
 
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -80,7 +80,7 @@ impl Rng {
 
     /// De 0 à 1.
     pub fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
+        (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
 
     /// De −1 à 1.
@@ -89,7 +89,7 @@ impl Rng {
     }
 
     pub fn pick<T: Copy>(&mut self, items: &[T]) -> T {
-        items[(self.next() % items.len() as u64) as usize]
+        items[(self.next_u64() % items.len() as u64) as usize]
     }
 }
 
@@ -110,6 +110,10 @@ impl Stereo {
 
     pub fn len(&self) -> usize {
         self.left.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.left.is_empty()
     }
 
     /// Ajoute un son mono à `at` secondes ; `pan` de −1 (gauche) à 1.
@@ -265,6 +269,7 @@ impl Comb {
 }
 
 /// Filtre à variable d'état : passe-bas, passe-bande et passe-haut à la fois.
+#[derive(Default)]
 pub struct Filter {
     low: f32,
     band: f32,
@@ -272,10 +277,7 @@ pub struct Filter {
 
 impl Filter {
     pub fn new() -> Self {
-        Self {
-            low: 0.0,
-            band: 0.0,
-        }
+        Self::default()
     }
 
     /// Retourne (passe-bas, passe-bande, passe-haut). `q` : de 0,5 (doux) à 10 (pointu).
@@ -289,13 +291,14 @@ impl Filter {
 }
 
 /// Oscillateur qui suit une fréquence changeante.
+#[derive(Default)]
 pub struct Osc {
     phase: f32,
 }
 
 impl Osc {
     pub fn new() -> Self {
-        Self { phase: 0.0 }
+        Self::default()
     }
 
     /// Avance d'un échantillon ; retourne la phase, de 0 à 1.

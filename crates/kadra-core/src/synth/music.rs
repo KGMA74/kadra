@@ -65,7 +65,7 @@ impl Style {
 
         let song = Song {
             beat: 60.0 / tempo,
-            tonic: 45 + (rng.next() % 12) as i32,
+            tonic: 45 + (rng.next_u64() % 12) as i32,
             grid,
             bars: (duration / (240.0 / tempo)).ceil() as usize,
         };
