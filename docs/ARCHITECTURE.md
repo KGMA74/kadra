@@ -33,15 +33,28 @@
 ## Choix
 
 - **Pas de chevauchement** de clips sur une même piste.
-- **Ajouts au modèle de la spec** : `Track.role` (voix/musique, pour le ducking) et
-  `MediaItem.thumbnail_path`.
+- **Ajouts au modèle de la spec** : `Track.role` (voix, musique, sous-titres), vitesse,
+  cadrage et transition des clips, animation des textes, images fixes, vignettes. Un
+  ancien projet se relit : tous ont une valeur par défaut.
+- **Durée d'un clip** = (`out_point` − `in_point`) / `speed`. Tout passe par
+  `Clip::time_of` et `Clip::source_at`.
+- **Éditions groupées** (`Batch`, `CutRanges`) : une seule entrée d'historique, et seul
+  l'état final doit être valide.
+- **Transitions** : le clip entrant passe par-dessus le précédent, prolongé d'autant ;
+  les clips ne se chevauchent donc toujours pas sur la timeline.
 - **Proxies et vignettes hors historique** : ce ne sont pas des éditions.
 - **« Annuler tout » (MCP)** s'arrête à la dernière modification de l'utilisateur,
   pour ne pas la perdre ; `UndoMcp.remaining` indique ce qui reste.
 - **Rendu** : composition aux dimensions du projet, puis mise à l'échelle avec
   bandes noires ; une source qui n'a pas le bon format est rognée pour remplir.
 - **Textes** : leur contenu passe par des fichiers (`textfile=`), jamais par le
-  graphe ffmpeg, ce qui évite l'injection de filtres.
+  graphe ffmpeg, ce qui évite l'injection de filtres. Les textes animés passent par un
+  fichier ASS (`render/ass.rs`), où les balises de l'utilisateur sont neutralisées.
+- **Transcription** (`transcribe.rs`) : whisper.cpp, cherché dans `whisper/` à côté des
+  sidecars et facultatif. Les paroles vont dans `.kadra/transcripts/`, hors du projet.
+- **Jeton MCP** : gardé dans les réglages d'un lancement à l'autre, pour ne pas avoir à
+  reconnecter Claude ; « Nouveau jeton » le remplace aussitôt.
+- **Claude n'annule que ses propres modifications** (`Engine::undo_own`).
 - **Fichiers** : le MCP ne sort pas du dossier du projet (`paths.rs`) ; ffmpeg ne lit
   que des fichiers locaux (`-protocol_whitelist`).
 
@@ -56,8 +69,8 @@
   revalide toujours.
 - Le glisser depuis la bibliothèque utilise les événements pointeur : Tauri capte
   le glisser-déposer HTML5 pour les fichiers.
-- **L'aperçu est approché** : proxies dans des `<video>` recalés à chaque image,
-  ducking simulé. L'export fait foi.
+- **L'aperçu est approché** : proxies dans des `<video>` recalés à chaque image, cadrage,
+  transitions et animations refaits en CSS, ducking simulé. L'export fait foi.
 - Le protocole `asset` ne donne accès qu'au dossier `.kadra/` du projet ouvert.
 
 ## Lancer

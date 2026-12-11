@@ -35,8 +35,26 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [ ] Connexion depuis Claude Desktop et Claude Code (testé seulement avec un client HTTP)
 
 ## 8. Distribution
+- [x] README, licence MIT, description du dépôt
 - [ ] Installeur Windows (`npx tauri build`)
 
+## 9. Pilotage par l'IA
+- [x] Textes lus par Claude en anglais, prompt `make_short`
+- [x] Éditions groupées, coupe de passages sur toutes les pistes, réglage des pistes
+- [x] Liste des fichiers, planche d'images d'un rush, plusieurs images du montage
+- [x] Tâches : liste, attente, annulation
+- [x] Jeton MCP conservé d'un lancement à l'autre
+
+## 10. Voix
+- [x] Transcription locale, sous-titres automatiques, coupe des silences, repérage des hésitations
+- [ ] Essai avec le vrai whisper (`scripts/fetch-whisper.ps1` jamais lancé) et une vraie voix
+
+## 11. Cadrage
+- [x] Cadrage, zoom fixe ou progressif, vitesse, images fixes
+
+## 12. Habillage
+- [x] Textes animés, modèles de style, transitions
+- [x] Contrôle d'un vrai export : images conformes à l'aperçu
+
 ## À décider
-- [ ] Le token est régénéré à chaque démarrage (spec) : la config de Claude Desktop est à recopier à chaque lancement. Le garder d'un lancement à l'autre ?
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

@@ -2,6 +2,7 @@
   "name": "kadra",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "scripts": {
     "setup": "pwsh -File scripts/fetch-ffmpeg.ps1 && npm --prefix ui install",
     "dev": "tauri dev",

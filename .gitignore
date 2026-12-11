@@ -4,7 +4,7 @@
 # Node
 node_modules/
 
-# Sidecars ffmpeg (scripts/fetch-ffmpeg.ps1)
+# Sidecars ffmpeg et whisper (scripts/fetch-*.ps1)
 /src-tauri/binaries/
 
 # Généré par Tauri
