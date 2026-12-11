@@ -1,7 +1,10 @@
 //! Médias du projet : import, proxies et vignettes.
 
 use super::*;
-use crate::synth::Sound;
+use crate::{
+    scene::{self, Scene},
+    synth::Sound,
+};
 
 /// Fichiers importables.
 pub const EXTENSIONS: [&str; 18] = [
@@ -64,6 +67,55 @@ impl Engine {
             .map_err(|_| Error::invalid("la fabrication du son a échoué"))??;
 
         self.save_media(&sound.name(), "wav", &wav).await
+    }
+
+    /// Dessine une scène animée à la taille et à la cadence du projet, en vidéo.
+    pub async fn create_scene(self: &Arc<Self>, name: &str, scene: Scene) -> Result<MediaItem> {
+        scene.validate()?;
+
+        let (session, dir, format) = {
+            let editor = lock(&self.editor);
+            let p = &editor.project;
+            (
+                editor.session,
+                editor.dir.clone(),
+                (p.width, p.height, p.fps),
+            )
+        };
+
+        let media_dir = dir.join(MEDIA_DIR);
+        tokio::fs::create_dir_all(&media_dir).await?;
+        let stem = format!("scene-{}", paths::sanitize_file_stem(name));
+        let target = paths::unique_path(&media_dir, &stem, "mp4");
+
+        // Le dessin occupe un cœur, ffmpeg encode en même temps.
+        let (sender, frames) = tokio::sync::mpsc::channel(4);
+        let (width, height, fps) = format;
+        let drawing = tokio::task::spawn_blocking(move || {
+            scene::render_frames(&scene, width, height, fps, |frame| {
+                sender.blocking_send(frame.to_vec()).is_ok()
+            })
+        });
+
+        let encoded = self.ffmpeg.encode_frames(&target, format, frames).await;
+        let drawn = drawing
+            .await
+            .map_err(|_| Error::invalid("le dessin de la scène a échoué"))?;
+
+        let result = match drawn.and(encoded) {
+            Ok(()) => {
+                let relative = Path::new(MEDIA_DIR).join(file_name(&target));
+                self.register_media(session, &dir, &relative, Origin::Ui)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(&target).await;
+        }
+
+        result
     }
 
     /// Écrit un fichier dans le dossier des médias et l'ajoute au projet.

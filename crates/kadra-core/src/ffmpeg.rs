@@ -8,6 +8,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use tokio::io::AsyncWriteExt;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::Command,
@@ -290,6 +291,52 @@ impl Ffmpeg {
             .chain([OsStr::new(filter), target.as_os_str()]);
 
         self.run(args).await.map(|_| ())
+    }
+
+    /// Encode en H.264 des images RGBA reçues une à une (scènes dessinées par Kadra).
+    pub async fn encode_frames(
+        &self,
+        target: &Path,
+        (width, height, fps): (u32, u32, u32),
+        mut frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
+    ) -> Result<()> {
+        let size = format!("{width}x{height}");
+        let rate = fps.to_string();
+        let input = [
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &size, "-r", &rate, "-i", "-",
+        ];
+        let output = "-c:v libx264 -preset medium -crf 14 -pix_fmt yuv420p -movflags +faststart";
+
+        let mut child = Self::command(&self.ffmpeg)
+            .stdin(Stdio::piped())
+            .args(["-hide_banner", "-nostats", "-loglevel", "error", "-y"])
+            .args(input)
+            .args(output.split_whitespace())
+            .arg(target)
+            .spawn()?;
+
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::Ffmpeg("ffmpeg n'accepte pas les images".into()))?;
+
+        let mut written = Ok(());
+        while let Some(frame) = frames.recv().await {
+            written = stdin.write_all(&frame).await;
+            if written.is_err() {
+                break;
+            }
+        }
+        drop(stdin);
+
+        let output = child.wait_with_output().await?;
+        if output.status.success() && written.is_ok() {
+            Ok(())
+        } else {
+            Err(Error::Ffmpeg(tail(&String::from_utf8_lossy(
+                &output.stderr,
+            ))))
+        }
     }
 
     /// Son mono 48 kHz, sans perte : un enregistrement du micro gardé dans le projet.

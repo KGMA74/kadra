@@ -602,6 +602,17 @@ async fn files_made_by_the_interface() {
     let music = engine.add_sound(music).await.unwrap();
     assert!((music.duration - 6.0).abs() < 0.02, "{}", music.duration);
 
+    let scene = serde_json::from_value(json!({
+        "duration": 1,
+        "background": "#102030",
+        "elements": [{ "type": "counter", "from": 0, "to": 100, "enter": "pop" }]
+    }))
+    .unwrap();
+    let scene = engine.create_scene("compteur", scene).await.unwrap();
+    assert!(scene.path.ends_with("scene-compteur.mp4"));
+    assert!((scene.duration - 1.0).abs() < 0.05, "{}", scene.duration);
+    assert_eq!((scene.width, scene.height), (1080, 1920));
+
     assert!(engine.add_media("emoji.exe", &bytes).await.is_err());
     assert!(engine.add_media("faux.png", b"rien").await.is_err());
     assert!(!dir.path().join("media/faux.png").exists());

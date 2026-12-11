@@ -667,6 +667,24 @@ impl KadraServer {
     }
 
     #[tool(
+        description = "Draw an animated scene as a video clip at the project's size and frame \
+                       rate, and add it to the media: titles, rolling numbers, bar charts, \
+                       progress rings, timelines, lists, simple diagrams. Elements enter, move \
+                       and leave on their own. Returns the media item: place it with add_clip \
+                       (a full-screen scene goes on the video track), then check it with \
+                       get_frame. Keep text large: the video is seen on a phone."
+    )]
+    async fn create_scene(&self, Parameters(args): Parameters<CreateSceneArgs>) -> CallToolResult {
+        let summary = format!("{} ({} s)", args.name, args.scene.duration);
+        let work = async {
+            let scene = serde_json::from_value(serde_json::to_value(&args.scene)?)?;
+            self.engine.create_scene(&args.name, scene).await
+        };
+
+        self.run("create_scene", summary, true, work).await
+    }
+
+    #[tool(
         description = "Write the script the user reads on Kadra's teleprompter while recording \
                        their voice (Record button). Replaces the previous script; the project \
                        shows it in get_project."

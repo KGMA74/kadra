@@ -12,6 +12,7 @@ pub mod jobs;
 pub mod model;
 pub mod paths;
 pub mod render;
+pub mod scene;
 pub mod speech;
 pub mod storage;
 pub mod styles;
