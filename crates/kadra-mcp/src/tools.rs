@@ -28,15 +28,16 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 const INSTRUCTIONS: &str = "\
-Kadra est un éditeur de vidéos verticales (1080×1920, 60 s environ). Tu modifies la \
-timeline ouverte à l'écran de l'utilisateur, qui voit chaque changement et peut l'annuler.
-- Tous les temps sont en secondes. `start` est la position sur la timeline ; `in_point` et \
-`out_point` sont les bornes dans le fichier source.
-- Commence par get_project. Les identifiants changent après une coupe : relis le projet.
-- Deux clips d'une même piste ne peuvent pas se chevaucher : déplace dans le bon ordre, ou \
-supprime avec ripple=true pour resserrer.
-- Vérifie le résultat visuel avec get_frame.
-- import_media et export attendent l'accord de l'utilisateur dans l'application.";
+Kadra is a vertical video editor (1080×1920, about 60 s). You edit the timeline open on the \
+user's screen; they see every change and can undo it.
+- Answer, and write on-screen text, in the user's language.
+- All times are in seconds. `start` is the position on the timeline; `in_point` and \
+`out_point` are the bounds within the source file.
+- Start with get_project. Identifiers change after a split: read the project again.
+- Two clips on the same track cannot overlap: move them in the right order, or remove with \
+ripple=true to close the gap.
+- Check the visual result with get_frame.
+- import_media and export wait for the user's approval in the app.";
 
 #[derive(Clone)]
 pub struct KadraServer {
