@@ -85,6 +85,7 @@ class FakeBackend {
     return Promise.resolve();
   };
   chatStop = () => Promise.resolve();
+  listShorts = () => Promise.resolve({ shorts: [], parent: null });
   chatReset = () => Promise.resolve();
 
   onFileDrop = () => Promise.resolve();

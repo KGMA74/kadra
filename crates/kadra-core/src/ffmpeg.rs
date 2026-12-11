@@ -293,6 +293,21 @@ impl Ffmpeg {
         self.run(args).await.map(|_| ())
     }
 
+    /// Extrait de `start` à `end`, réencodé pour couper à l'image près.
+    pub async fn excerpt(&self, source: &Path, target: &Path, start: f64, end: f64) -> Result<()> {
+        let (from, length) = (format!("{start:.3}"), format!("{:.3}", end - start));
+        let output = "-map 0:v:0 -map 0:a:0? -c:v libx264 -preset veryfast -crf 17 \
+                      -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart";
+
+        let args = input(&["-ss", &from], source)
+            .into_iter()
+            .chain(["-t", length.as_str()].map(OsStr::new))
+            .chain(output.split_whitespace().map(OsStr::new))
+            .chain([target.as_os_str()]);
+
+        self.run(args).await.map(|_| ())
+    }
+
     /// Encode en H.264 des images RGBA reçues une à une (scènes dessinées par Kadra).
     pub async fn encode_frames(
         &self,

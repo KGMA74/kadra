@@ -89,7 +89,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Bruitages et musiques générés
 - [x] Scènes animées créées par Claude
 - [x] Discuter avec Claude dans Kadra
-- [ ] Long vers shorts
+- [x] Long vers shorts
 
 ## 17. Diffusion
 - [ ] Interface en anglais

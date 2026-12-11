@@ -8,6 +8,7 @@ use std::{future::Future, path::Path, sync::Arc, time::Duration};
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use kadra_core::{
     command::Origin,
+    engine::ShortSpec,
     intent::{EditIntent, TextPatch},
     jobs::{JobKind, JobStatus},
     model::MediaItem,
@@ -685,6 +686,26 @@ impl KadraServer {
     }
 
     #[tool(
+        description = "Cut moments out of a long video and make each one a new vertical short: \
+                       a project of its own, in the shorts folder of this project, holding only \
+                       its excerpt, framed 9:16 on the video track. The open project is not \
+                       changed. Pick the moments from get_transcript (see the long_to_shorts \
+                       prompt); the user opens them from Kadra's « Shorts » button."
+    )]
+    async fn make_shorts(&self, Parameters(args): Parameters<MakeShortsArgs>) -> CallToolResult {
+        let names: Vec<&str> = args.shorts.iter().map(|s| s.name.as_str()).collect();
+        let summary = names.join(", ");
+
+        let work = async {
+            let specs: Vec<ShortSpec> =
+                serde_json::from_value(serde_json::to_value(&args.shorts)?)?;
+            self.engine.make_shorts(args.media_id, &specs).await
+        };
+
+        self.run("make_shorts", summary, false, work).await
+    }
+
+    #[tool(
         description = "Write the script the user reads on Kadra's teleprompter while recording \
                        their voice (Record button). Replaces the previous script; the project \
                        shows it in get_project."
@@ -836,6 +857,14 @@ impl KadraServer {
     )]
     async fn align_voice(&self) -> Vec<PromptMessage> {
         user_prompt(prompts::ALIGN_VOICE)
+    }
+
+    #[prompt(
+        name = "long_to_shorts",
+        description = "Find the best moments of a long video and make a short of each."
+    )]
+    async fn long_to_shorts(&self) -> Vec<PromptMessage> {
+        user_prompt(prompts::LONG_TO_SHORTS)
     }
 
     #[prompt(

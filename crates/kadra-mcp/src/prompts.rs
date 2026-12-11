@@ -27,6 +27,20 @@ scene. Do it all in one edit_batch.
 5. If a sentence is longer than its scene, tell me instead of truncating it.
 Finish with a summary of what moved. Answer in my language.";
 
+pub const LONG_TO_SHORTS: &str = "\
+Turn my long video into several vertical shorts.
+1. Read the project (get_project) and pick the long video in the media. If there are several, \
+ask me which one.
+2. Transcribe it (transcribe, then get_job until done) and read get_transcript.
+3. Choose the 3 to 5 strongest moments: each one 20 to 60 s, understandable on its own, \
+starting on a hook (a question, a surprising fact, a strong claim) and ending on a complete \
+sentence. Never cut in the middle of a word: start just before a word and end just after one.
+4. Show me the list (title, start, end, the hook in a few words) before creating anything, \
+unless I asked you to go ahead.
+5. Create them with make_shorts. Each becomes a project in the shorts folder: tell me I can \
+open them from the « Shorts » button at the top of Kadra.
+Answer in my language.";
+
 pub const CUT_SILENCES: &str = "\
 Cut the silences out of my edit.
 1. Read the project with get_project and take the clips on the voice track (or the video \

@@ -12,6 +12,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  Shorts,
   Sound,
   MediaItem,
   ProjectState,
@@ -83,6 +84,7 @@ export class EditorStore {
   readonly emojiPicker = signal<{ x: number; y: number } | null>(null);
   readonly jobs = signal<Job[]>([]);
   readonly journal = signal<JournalEntry[]>([]);
+  readonly shorts = signal<Shorts>({ shorts: [], parent: null });
   readonly confirmations = signal<ConfirmRequest[]>([]);
   readonly mcp = signal<McpInfo | null>(null);
   readonly mcpActive = signal(false);
@@ -446,6 +448,17 @@ export class EditorStore {
 
   async openProject(): Promise<void> {
     await this.attempt(() => this.backend.pickProject());
+  }
+
+  async refreshShorts(): Promise<void> {
+    const shorts = await this.attempt(() => this.backend.listShorts());
+    if (shorts) this.shorts.set(shorts);
+  }
+
+  async openShort(folder: string | null): Promise<void> {
+    await this.attempt(() =>
+      folder === null ? this.backend.openParent() : this.backend.openShort(folder),
+    );
   }
 
   async save(): Promise<void> {

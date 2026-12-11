@@ -6,6 +6,7 @@ const IDEAS = [
   'Ajoute des sous-titres et coupe les silences',
   'Fais une intro animée avec le titre de la vidéo',
   'Mets une musique calme sous la voix',
+  'Trouve les meilleurs moments de ma vidéo longue et fais-en des shorts',
 ];
 
 /** Discuter avec Claude, qui monte avec les mêmes outils que l'interface. */

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use kadra_core::{
     command::Origin,
-    engine::{Filmstrip, JournalEntry, ProjectState, Speech, UndoMcp},
+    engine::{Filmstrip, JournalEntry, ProjectState, ShortProject, Speech, UndoMcp},
     intent::{BatchOutcome, EditIntent, EditOutcome},
     jobs::Job,
     model::MediaItem,
@@ -161,13 +161,54 @@ pub async fn pick_project(handle: AppHandle, app: State<'_, App>) -> Reply<bool>
         return Ok(false);
     };
 
-    let dir = folder.into_path()?;
-    allow_preview(&handle, &dir);
-    app.engine.open_project(&dir).await?;
+    open_dir(&handle, &app, &folder.into_path()?).await?;
+    Ok(true)
+}
+
+async fn open_dir(handle: &AppHandle, app: &App, dir: &std::path::Path) -> Reply<()> {
+    allow_preview(handle, dir);
+    app.engine.open_project(dir).await?;
     app.settings
         .update(|s| s.last_project = Some(app.engine.dir()));
 
-    Ok(true)
+    Ok(())
+}
+
+/// Shorts tirés de ce projet, et projet d'origine si c'en est un.
+#[derive(Serialize)]
+pub struct Shorts {
+    shorts: Vec<ShortProject>,
+    parent: Option<String>,
+}
+
+#[tauri::command]
+pub fn list_shorts(app: State<'_, App>) -> Shorts {
+    let parent = app.engine.parent_project().and_then(|dir| {
+        kadra_core::storage::load(&dir)
+            .ok()
+            .map(|project| project.name)
+    });
+
+    Shorts {
+        shorts: app.engine.shorts(),
+        parent,
+    }
+}
+
+#[tauri::command]
+pub async fn open_short(handle: AppHandle, app: State<'_, App>, folder: String) -> Reply<()> {
+    let dir = app.engine.short_dir(&folder)?;
+    open_dir(&handle, &app, &dir).await
+}
+
+/// Revient au projet d'où vient ce short.
+#[tauri::command]
+pub async fn open_parent(handle: AppHandle, app: State<'_, App>) -> Reply<()> {
+    let dir = app
+        .engine
+        .parent_project()
+        .ok_or("ce projet n'est pas un short")?;
+    open_dir(&handle, &app, &dir).await
 }
 
 #[tauri::command]

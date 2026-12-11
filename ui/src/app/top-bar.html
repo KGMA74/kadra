@@ -3,6 +3,39 @@
   <k-icon name="down" [size]="12" />
 </button>
 
+@if (store.shorts().parent; as parent) {
+  <button class="btn ghost" title="Revenir à la vidéo longue" (click)="store.openShort(null)">
+    ← {{ parent }}
+  </button>
+}
+
+@if (store.shorts().shorts.length > 0) {
+  <div class="shorts">
+    <button
+      class="btn ghost"
+      aria-haspopup="menu"
+      [attr.aria-expanded]="menu()"
+      (click)="menu.set(!menu())"
+    >
+      Shorts <span class="count num">{{ store.shorts().shorts.length }}</span>
+      <k-icon name="down" [size]="12" />
+    </button>
+
+    @if (menu()) {
+      <ul role="menu">
+        @for (short of store.shorts().shorts; track short.folder) {
+          <li role="none">
+            <button role="menuitem" (click)="open(short.folder)">
+              <span>{{ short.name }}</span>
+              <span class="num muted">{{ time(short.duration) }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}
+
 <span class="muted">{{ store.state()?.dirty ? 'Enregistrement…' : 'Enregistré' }}</span>
 
 <span class="space"></span>

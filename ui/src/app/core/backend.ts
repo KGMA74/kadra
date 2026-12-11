@@ -14,6 +14,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  Shorts,
   Sound,
   MediaItem,
   ProjectState,
@@ -66,6 +67,9 @@ export class Backend {
     invoke<MediaItem>('add_media', bytes, { headers: { name } });
   addRecording = (bytes: Uint8Array) => invoke<MediaItem>('add_recording', bytes);
   generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
+  listShorts = () => invoke<Shorts>('list_shorts');
+  openShort = (folder: string) => invoke<void>('open_short', { folder });
+  openParent = () => invoke<void>('open_parent');
   chatSend = (text: string) => invoke<void>('chat_send', { text });
   chatStop = () => invoke<void>('chat_stop');
   chatReset = () => invoke<void>('chat_reset');

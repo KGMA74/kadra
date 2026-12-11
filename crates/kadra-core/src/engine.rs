@@ -4,6 +4,7 @@
 mod assistant;
 mod media;
 mod output;
+mod shorts;
 mod visuals;
 mod voice;
 
@@ -17,7 +18,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot, Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
@@ -43,6 +44,7 @@ use crate::{
 };
 
 pub use media::EXTENSIONS;
+pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;
 pub use voice::Speech;
 

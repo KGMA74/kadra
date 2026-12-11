@@ -714,6 +714,26 @@ pub struct GenerateSoundArgs {
 
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct ShortArg {
+    /// Title of the short, also its folder name.
+    pub name: String,
+    /// Seconds in the source file.
+    pub start: f64,
+    /// Seconds in the source file; 3 to 180 s after start.
+    pub end: f64,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MakeShortsArgs {
+    /// The long video, from get_project's media.
+    pub media_id: Uuid,
+    /// 1 to 10 moments.
+    pub shorts: Vec<ShortArg>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetScriptArgs {
     /// What the user will say, as they will read it: short sentences, one idea per
     /// paragraph, no stage directions. Empty to clear it.

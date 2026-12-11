@@ -11,7 +11,7 @@ use std::{
 
 use kadra_core::{
     command::Origin,
-    engine::Event,
+    engine::{Event, ShortSpec},
     ffmpeg::Ffmpeg,
     intent::EditIntent,
     jobs::{Job, JobStatus},
@@ -816,4 +816,65 @@ async fn confirmation() {
         engine.resolve_confirmation(request.id, accepted);
         assert_eq!(task.await.unwrap().is_ok(), accepted);
     }
+}
+
+#[tokio::test]
+async fn long_video_becomes_shorts() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(ffmpeg, dir.path());
+
+    let long = dir.path().join("long.mp4");
+    generate(
+        &long,
+        &"-f lavfi -i testsrc=s=320x180:d=12:r=30 -f lavfi -i sine=d=12 -shortest -c:v libx264 -c:a aac"
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+    );
+    let media = engine
+        .import_media(Path::new("long.mp4"), Origin::Mcp)
+        .await
+        .unwrap();
+
+    let spec = |name: &str, start: f64, end: f64| ShortSpec {
+        name: name.into(),
+        start,
+        end,
+    };
+
+    let made = engine
+        .make_shorts(
+            media.id,
+            &[spec("Le début", 0.0, 4.0), spec("Le début", 6.0, 10.5)],
+        )
+        .await
+        .unwrap();
+    let folders: Vec<&str> = made.iter().map(|s| s.folder.as_str()).collect();
+    assert_eq!(folders, ["Le début", "Le début-2"]);
+    assert_eq!(engine.shorts(), made);
+
+    // Chaque short est un projet vertical avec son seul extrait, posé sur la vidéo.
+    let short = engine.short_dir("Le début-2").unwrap();
+    let project = kadra_core::storage::load(&short).unwrap();
+    assert_eq!((project.width, project.height), (1080, 1920));
+    assert_eq!(project.media.len(), 1);
+    assert!(
+        (project.media[0].duration - 4.5).abs() < 0.1,
+        "{}",
+        project.media[0].duration
+    );
+    assert!(project.media[0].has_audio);
+    assert!((project.duration() - project.media[0].duration).abs() < 1e-9);
+
+    let bad = [spec("Trop court", 1.0, 2.0)];
+    assert!(engine.make_shorts(media.id, &bad).await.is_err());
+    let outside = [spec("Dehors", 10.0, 20.0)];
+    assert!(engine.make_shorts(media.id, &outside).await.is_err());
+    assert_eq!(engine.shorts().len(), 2);
+
+    // Un short sait d'où il vient.
+    assert!(engine.parent_project().is_none());
+    engine.open_project(&short).await.unwrap();
+    let parent = engine.parent_project().unwrap();
+    assert_eq!(parent, dunce::canonicalize(dir.path()).unwrap());
 }

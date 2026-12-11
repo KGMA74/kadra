@@ -164,6 +164,20 @@ export type Sound =
   | { type: 'effect'; effect: SoundEffect }
   | { type: 'music'; style: MusicStyle; duration: number; seed: number };
 
+/** Short tiré d'une vidéo longue : un projet dans `shorts/`. */
+export interface ShortProject {
+  name: string;
+  folder: string;
+  duration: number;
+}
+
+export interface Shorts {
+  shorts: ShortProject[];
+
+  /** Nom du projet d'origine, si celui-ci est un short. */
+  parent: string | null;
+}
+
 export interface Project {
   id: string;
   name: string;

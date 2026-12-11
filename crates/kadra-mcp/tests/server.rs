@@ -186,13 +186,14 @@ async fn lists_everything_from_the_spec() {
         "set_script",
         "generate_sound",
         "create_scene",
+        "make_shorts",
     ];
 
     expected.sort_unstable();
     assert_eq!(tools, expected);
 
     let prompts = h.client.list_all_prompts().await.unwrap();
-    assert_eq!(prompts.len(), 3);
+    assert_eq!(prompts.len(), 4);
     let prompt = GetPromptRequestParams::new("cut_silences");
     assert_eq!(h.client.get_prompt(prompt).await.unwrap().messages.len(), 1);
 

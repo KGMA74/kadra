@@ -96,13 +96,13 @@ Trois modèles de demande sont fournis :
 | `cut_silences` | Coupe les silences et referme les trous |
 
 <details>
-<summary><b>Les 48 outils MCP</b></summary>
+<summary><b>Les 49 outils MCP</b></summary>
 
 <br>
 
 | Domaine | Outils |
 | --- | --- |
-| Projet | `get_project` `set_project` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
+| Projet | `get_project` `set_project` `make_shorts` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
 | Voir et entendre | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` |
 | Montage | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `edit_batch` `undo` `redo` |
 | Pistes | `add_track` `remove_track` `move_track` `set_track` |
