@@ -49,6 +49,8 @@ export class EditorStore {
   readonly dialog = signal<'export' | 'mcp' | null>(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
+  /** Traitement de la voix en cours. */
+  readonly busy = signal<'captions' | 'silences' | null>(null);
 
   readonly project = computed(() => this.state()?.project ?? null);
   readonly tracks = computed(() => this.project()?.tracks ?? []);
@@ -115,7 +117,9 @@ export class EditorStore {
         ? jobs.map((j) => (j.id === job.id ? job : j))
         : [...jobs, job],
     );
-    if (job.status === 'failed' && job.kind !== 'import') {
+    // Un échec d'import ou de transcription est déjà signalé par l'action qui l'attend.
+    const awaited = job.kind === 'import' || (job.kind === 'transcribe' && this.busy());
+    if (job.status === 'failed' && !awaited) {
       this.toast(`${job.label} : ${job.error ?? 'échec'}`, true);
     }
     if (job.status === 'done' && job.kind === 'export' && this.dialog() !== 'export') {
@@ -172,6 +176,27 @@ export class EditorStore {
 
   async save(): Promise<void> {
     await this.attempt(() => this.backend.saveProject());
+  }
+
+  async captionTimeline(): Promise<void> {
+    const count = await this.whileBusy('captions', () => this.backend.captionTimeline());
+    if (count) this.toast(count === 1 ? '1 sous-titre ajouté' : `${count} sous-titres ajoutés`);
+  }
+
+  async cutSilences(): Promise<void> {
+    const saved = await this.whileBusy('silences', () => this.backend.cutSilences());
+    if (saved) this.toast(`${saved.toFixed(1).replace('.', ',')} s de silence retirées`);
+  }
+
+  private async whileBusy<T>(
+    task: 'captions' | 'silences',
+    action: () => Promise<T>,
+  ): Promise<T | null> {
+    if (this.busy()) return null;
+    this.busy.set(task);
+    const result = await this.attempt(action);
+    this.busy.set(null);
+    return result;
   }
 
   export(preset: Preset, name: string) {

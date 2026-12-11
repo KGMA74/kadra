@@ -24,6 +24,8 @@ const PATHS = {
   close: 'M5 5l10 10M15 5L5 15',
   frame: 'M6 3h8v14H6zM6 6h8M6 13h8',
   check: 'M4 10l4 4 8-8',
+  captions: 'M2 5h16v10H2zM5 11h4M11 11h4M5 8h2M9 8h6',
+  silence: 'M2 10h3M15 10h3M7 6v8M13 6v8M10 9v2',
 } as const;
 
 export type IconName = keyof typeof PATHS;

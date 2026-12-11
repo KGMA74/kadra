@@ -28,12 +28,12 @@ struct Harness {
 
 async fn start() -> Option<Harness> {
     let binaries = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/binaries");
-    let Ok(ffmpeg) = Ffmpeg::discover(&[binaries]) else {
+    let Ok(ffmpeg) = Ffmpeg::discover(std::slice::from_ref(&binaries)) else {
         eprintln!("ffmpeg absent : test ignoré");
         return None;
     };
     let dir = tempfile::tempdir().unwrap();
-    let engine = Engine::new(ffmpeg, dir.path()).unwrap();
+    let engine = Engine::new(ffmpeg, &[binaries], dir.path()).unwrap();
     let token = generate_token();
     let server = serve(Arc::clone(&engine), 0, token.clone()).await.unwrap();
     let config = StreamableHttpClientTransportConfig::with_uri(url(&server)).auth_header(token);
@@ -138,6 +138,10 @@ async fn lists_everything_from_the_spec() {
         "set_track",
         "list_jobs",
         "cancel_job",
+        "transcribe",
+        "get_transcript",
+        "find_hesitations",
+        "add_captions",
         "get_project",
         "list_media",
         "probe_media",
@@ -262,6 +266,29 @@ async fn finds_files_and_edits_in_one_step() {
     let bad = json!({"actions": [{"type": "add_clip", "media_id": media["id"], "begin": 1}]});
     let error = h.fails("edit_batch", bad).await;
     assert!(error.contains("begin"), "{error}");
+
+    // Paroles.
+    h.fails("get_transcript", json!({"media_id": media["id"]}))
+        .await;
+    h.ok("add_clip", json!({"media_id": media["id"]})).await;
+    let cache = h.dir.path().join(".kadra/transcripts");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(
+        cache.join(format!("{}.json", media["id"].as_str().unwrap())),
+        json!({"language": "fr", "words": [
+            {"start": 0.2, "end": 0.6, "text": "Bonjour"},
+            {"start": 0.6, "end": 0.9, "text": "toi"},
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let spoken = h.ok("get_transcript", json!({})).await;
+    assert_eq!(spoken["words"][1]["text"], "toi", "{spoken}");
+    let made = h
+        .ok("add_captions", json!({"max_words": 1, "color": "#FFCC00"}))
+        .await;
+    assert_eq!(made["captions"], 2, "{made}");
+    assert_eq!(h.ok("find_hesitations", json!({})).await, json!([]));
 
     // Le son n'a pas d'images à montrer.
     h.fails("preview_media", json!({"media_id": media["id"]}))

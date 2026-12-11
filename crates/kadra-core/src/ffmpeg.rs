@@ -192,6 +192,16 @@ impl Ffmpeg {
         self.run(args).await.map(|_| ())
     }
 
+    /// Son mono 16 kHz, le format qu'attend whisper.
+    pub async fn speech_wav(&self, source: &Path, target: &Path) -> Result<()> {
+        let options = "-map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le";
+        let args = input(&[], source)
+            .into_iter()
+            .chain(options.split_whitespace().map(OsStr::new))
+            .chain([target.as_os_str()]);
+        self.run(args).await.map(|_| ())
+    }
+
     /// Applique un filtre audio d'analyse et retourne le journal de ffmpeg.
     pub async fn analyze_audio(&self, source: &Path, filter: &str) -> Result<String> {
         let options = ["-map", "0:a:0", "-af", filter, "-f", "null", "-"];

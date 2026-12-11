@@ -34,7 +34,8 @@ pub enum TrackKind {
     Text,
 }
 
-/// Rôle d'une piste audio dans le mixage : la musique est atténuée sous la voix.
+/// Rôle d'une piste : la musique est atténuée sous la voix, les sous-titres sont
+/// remplacés d'un bloc.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrackRole {
@@ -42,6 +43,7 @@ pub enum TrackRole {
     Main,
     Voice,
     Music,
+    Captions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -143,6 +145,25 @@ impl Clip {
 
     pub fn end(&self) -> f64 {
         self.start + self.duration()
+    }
+
+    pub fn text(start: f64, duration: f64, style: TextStyle) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            media_id: None,
+            start,
+            in_point: 0.0,
+            out_point: duration,
+            volume_db: 0.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            text: Some(style),
+        }
+    }
+
+    /// Instant de la timeline où est joué l'instant `source` du média.
+    pub fn time_of(&self, source: f64) -> f64 {
+        self.start + (source - self.in_point)
     }
 
     /// Instant de la source joué à l'instant `time` de la timeline.
@@ -456,20 +477,11 @@ pub(crate) mod tests {
     }
 
     pub fn text_clip(content: &str, start: f64, duration: f64) -> Clip {
-        Clip {
-            id: Uuid::new_v4(),
-            media_id: None,
-            start,
-            in_point: 0.0,
-            out_point: duration,
-            volume_db: 0.0,
-            fade_in: 0.0,
-            fade_out: 0.0,
-            text: Some(TextStyle {
-                content: content.into(),
-                ..TextStyle::default()
-            }),
-        }
+        let style = TextStyle {
+            content: content.into(),
+            ..TextStyle::default()
+        };
+        Clip::text(start, duration, style)
     }
 
     /// Texte / Vidéo (2 clips) / Voix / Musique.

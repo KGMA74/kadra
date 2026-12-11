@@ -19,6 +19,7 @@ pub enum JobKind {
     Proxy,
     Preview,
     Export,
+    Transcribe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

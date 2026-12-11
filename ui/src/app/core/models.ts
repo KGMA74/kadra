@@ -1,7 +1,7 @@
 /** Miroir des types de `kadra-core`. Tous les temps sont en secondes. */
 
 export type TrackKind = 'video' | 'audio' | 'text';
-export type TrackRole = 'main' | 'voice' | 'music';
+export type TrackRole = 'main' | 'voice' | 'music' | 'captions';
 
 export interface TextStyle {
   content: string;
@@ -76,7 +76,7 @@ export interface Startup {
 
 export interface Job {
   id: string;
-  kind: 'import' | 'proxy' | 'preview' | 'export';
+  kind: 'import' | 'proxy' | 'preview' | 'export' | 'transcribe';
   label: string;
   status: 'running' | 'done' | 'failed' | 'cancelled';
   progress: number;

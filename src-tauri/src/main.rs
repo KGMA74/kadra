@@ -50,6 +50,8 @@ fn main() {
             commands::pick_media,
             commands::pick_project,
             commands::save_project,
+            commands::caption_timeline,
+            commands::cut_silences,
             commands::export,
             commands::list_jobs,
             commands::cancel_job,
@@ -83,14 +85,16 @@ fn on_event(handle: &AppHandle, event: RunEvent) {
 }
 
 async fn start(handle: &AppHandle) -> anyhow::Result<App> {
-    let ffmpeg = Ffmpeg::discover(&sidecar_dirs())?;
+    let tools = sidecar_dirs();
+    let ffmpeg = Ffmpeg::discover(&tools)?;
     let settings = SettingsStore::load(handle.path().app_config_dir()?);
     let projects = handle.path().document_dir()?.join("Kadra");
     // `kadra <dossier>` ouvre ce projet, sans changer celui du prochain démarrage.
     let (engine, startup_error) = match std::env::args_os().nth(1) {
-        Some(dir) => (Engine::new(ffmpeg, Path::new(&dir))?, None),
+        Some(dir) => (Engine::new(ffmpeg, &tools, Path::new(&dir))?, None),
         None => {
-            let opened = open_last_project(ffmpeg, settings.get().last_project, &projects)?;
+            let last = settings.get().last_project;
+            let opened = open_last_project(ffmpeg, &tools, last, &projects)?;
             settings.update(|s| s.last_project = Some(opened.0.dir()));
             opened
         }
@@ -135,6 +139,7 @@ fn sidecar_dirs() -> Vec<PathBuf> {
 /// Un projet illisible n'est jamais écrasé : on en ouvre un autre et on le signale.
 fn open_last_project(
     ffmpeg: Ffmpeg,
+    tools: &[PathBuf],
     last: Option<PathBuf>,
     projects: &Path,
 ) -> anyhow::Result<(Arc<Engine>, Option<String>)> {
@@ -145,7 +150,7 @@ fn open_last_project(
         .chain([projects.join("Mon short")])
         .chain((2..50).map(|n| projects.join(format!("Mon short {n}"))));
     for dir in candidates {
-        match Engine::new(ffmpeg.clone(), &dir) {
+        match Engine::new(ffmpeg.clone(), tools, &dir) {
             Ok(engine) => return Ok((engine, problem)),
             Err(error) => {
                 tracing::error!(%error, dir = %dir.display(), "projet illisible");

@@ -93,7 +93,66 @@ async fn wait_for_proxies(engine: &Engine) {
 }
 
 fn open(ffmpeg: Ffmpeg, dir: &Path) -> Arc<Engine> {
-    Engine::new(ffmpeg, dir).unwrap()
+    Engine::new(ffmpeg, &[binaries()], dir).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn captions_and_silences() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    voice(&dir.path().join("voix.wav"));
+    let engine = open(ffmpeg, dir.path());
+    let media = engine
+        .import_media(&dir.path().join("voix.wav"), Origin::Ui)
+        .await
+        .unwrap()
+        .id;
+    edit(&engine, json!({"type": "add_clip", "media_id": media}));
+    assert!(engine.transcript(media).is_err());
+    let captions = || engine.add_captions(Default::default(), Default::default(), Origin::Ui);
+    assert!(captions().is_err());
+
+    let cache = dir.path().join(".kadra/transcripts");
+    std::fs::create_dir_all(&cache).unwrap();
+    let transcript = json!({"language": "fr", "words": [
+        {"start": 0.1, "end": 0.5, "text": "Bonjour"},
+        {"start": 2.1, "end": 2.6, "text": "euh"},
+        {"start": 2.6, "end": 2.9, "text": "salut"},
+    ]});
+    std::fs::write(cache.join(format!("{media}.json")), transcript.to_string()).unwrap();
+    assert_eq!(captions().unwrap(), 2);
+    assert_eq!(engine.find_hesitations().len(), 2);
+
+    // 1 s de silence, moins la respiration.
+    let saved = engine.cut_silences(Origin::Ui).await.unwrap();
+    assert!((saved - 0.8).abs() < 0.1, "gagné {saved}");
+    let project = engine.state().project;
+    assert_eq!(project.tracks[1].clips.len(), 2);
+    let words = engine.timeline_words();
+    assert!((words[1].start - 1.3).abs() < 0.1, "{words:?}");
+    assert!(engine.cut_silences(Origin::Ui).await.is_err());
+}
+
+/// Ignoré sans whisper ; vérifie surtout que le programme tourne et se laisse lire.
+#[tokio::test(flavor = "multi_thread")]
+async fn transcription_runs() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    if !binaries().join("whisper/model.bin").is_file() {
+        eprintln!("whisper absent : test ignoré");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    voice(&dir.path().join("voix.wav"));
+    let engine = open(ffmpeg, dir.path());
+    let media = engine
+        .import_media(&dir.path().join("voix.wav"), Origin::Ui)
+        .await
+        .unwrap()
+        .id;
+    let job = engine.start_transcription(media, Some("fr")).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+    assert!(engine.transcript(media).is_ok());
 }
 
 #[tokio::test(flavor = "multi_thread")]

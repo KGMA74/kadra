@@ -16,14 +16,16 @@ use uuid::Uuid;
 
 use crate::{
     analysis::{self, Loudness, Silence},
-    command::{History, ImportMedia, Origin},
+    command::{CutRanges, History, ImportMedia, Origin, SetCaptions},
     ffmpeg::{Ffmpeg, MediaInfo},
-    intent::{self, BatchOutcome, EditIntent, EditOutcome},
-    jobs::{Job, JobKind, Jobs},
-    model::{file_name, MediaItem, Project},
+    intent::{self, BatchOutcome, EditIntent, EditOutcome, TextPatch, TimeRange},
+    jobs::{Job, JobKind, JobStatus, Jobs},
+    model::{file_name, MediaItem, Project, TextStyle},
     paths,
     render::{self, Quality},
-    storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR},
+    speech::{self, CaptionLimits, Finding},
+    storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR, TRANSCRIPTS_DIR},
+    transcribe::{check_language, Transcript, Whisper, Word},
     Error, Result,
 };
 
@@ -107,6 +109,8 @@ struct Editor {
 
 pub struct Engine {
     ffmpeg: Ffmpeg,
+    /// Où chercher whisper, installé à part.
+    tool_dirs: Vec<PathBuf>,
     editor: Mutex<Editor>,
     jobs: Jobs,
     events: broadcast::Sender<Event>,
@@ -123,9 +127,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Engine {
-    pub fn new(ffmpeg: Ffmpeg, dir: &Path) -> Result<Arc<Self>> {
+    pub fn new(ffmpeg: Ffmpeg, tool_dirs: &[PathBuf], dir: &Path) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             ffmpeg,
+            tool_dirs: tool_dirs.to_vec(),
             editor: Mutex::new(Editor::open(dir, 1)?),
             jobs: Jobs::default(),
             events: broadcast::channel(256).0,
@@ -537,6 +542,141 @@ impl Engine {
         Ok((editor.dir.join(&media.path), media.duration))
     }
 
+    // --- Paroles ----------------------------------------------------------
+
+    /// Lance la transcription d'un média en arrière-plan.
+    pub fn start_transcription(
+        self: &Arc<Self>,
+        media_id: Uuid,
+        language: Option<&str>,
+    ) -> Result<Job> {
+        let whisper = Whisper::discover(&self.tool_dirs)?;
+        let language = check_language(language)?;
+        let (source, _) = self.audio_source(media_id)?;
+        let (dir, project) = self.snapshot();
+        let label = project.media(media_id)?.file_name();
+        if self.jobs.is_running(JobKind::Transcribe, &label) {
+            return Err(Error::invalid("cette transcription est déjà en cours"));
+        }
+        let (job, cancel) = self.start_job(JobKind::Transcribe, label);
+        let (engine, id) = (Arc::clone(self), job.id);
+        tokio::spawn(async move {
+            let work = dir
+                .join(CACHE_DIR)
+                .join("tmp")
+                .join(Uuid::new_v4().to_string());
+            let result = async {
+                tokio::fs::create_dir_all(&work).await?;
+                let wav = work.join("audio.wav");
+                engine.ffmpeg.speech_wav(&source, &wav).await?;
+                let progress = |value| engine.job_progress(id, value);
+                let transcript = whisper.run(&work, &language, &cancel, progress).await?;
+                save_transcript(&dir, media_id, &transcript).await
+            }
+            .await;
+            let _ = tokio::fs::remove_dir_all(&work).await;
+            engine.finish_job(id, result.map(|()| None));
+        });
+        Ok(job)
+    }
+
+    /// Paroles d'un média déjà transcrit, en temps du média.
+    pub fn transcript(&self, media_id: Uuid) -> Result<Transcript> {
+        let (dir, project) = self.snapshot();
+        let media = project.media(media_id)?;
+        read_transcript(&dir, media_id).ok_or_else(|| {
+            Error::invalid(format!(
+                "« {} » n'est pas encore transcrit",
+                media.file_name()
+            ))
+        })
+    }
+
+    /// Paroles du montage, en temps de la timeline.
+    pub fn timeline_words(&self) -> Vec<Word> {
+        let (dir, project) = self.snapshot();
+        speech::timeline_words(&project, |id| read_transcript(&dir, id))
+    }
+
+    /// Hésitations, reprises et longues pauses du montage.
+    pub fn find_hesitations(&self) -> Vec<Finding> {
+        speech::find_hesitations(&self.timeline_words())
+    }
+
+    /// Remplace les sous-titres par les paroles déjà transcrites. Retourne leur nombre.
+    pub fn add_captions(
+        &self,
+        limits: CaptionLimits,
+        style: TextPatch,
+        origin: Origin,
+    ) -> Result<usize> {
+        let style = style.apply(TextStyle::default());
+        let clips = speech::captions(&self.timeline_words(), limits, &style);
+        if clips.is_empty() {
+            return Err(Error::invalid("aucune parole transcrite sur la timeline"));
+        }
+        let count = clips.len();
+        self.change(|editor| {
+            let command = Box::new(SetCaptions::new(clips));
+            editor.history.execute(&mut editor.project, command, origin)
+        })?;
+        Ok(count)
+    }
+
+    /// Transcrit ce qui ne l'est pas, puis sous-titre le montage.
+    pub async fn caption_timeline(self: &Arc<Self>, origin: Origin) -> Result<usize> {
+        let (dir, project) = self.snapshot();
+        let missing: HashSet<Uuid> = speech::speech_clips(&project)
+            .iter()
+            .filter_map(|c| c.media_id)
+            .filter(|id| read_transcript(&dir, *id).is_none())
+            .collect();
+        for media_id in missing {
+            let job = self.start_transcription(media_id, None)?;
+            self.wait_job(job.id).await?;
+        }
+        self.add_captions(CaptionLimits::default(), TextPatch::default(), origin)
+    }
+
+    /// Coupe les silences de la voix sur toute la timeline. Retourne la durée gagnée.
+    pub async fn cut_silences(&self, origin: Origin) -> Result<f64> {
+        let before = self.state();
+        let mut ranges: Vec<TimeRange> = Vec::new();
+        for clip in speech::speech_clips(&before.project) {
+            if let Some(media_id) = clip.media_id {
+                let silences = self.detect_silences(media_id, -35.0, 0.5).await?;
+                ranges.extend(speech::silences_to_cut(clip, &silences));
+            }
+        }
+        if ranges.is_empty() {
+            return Err(Error::invalid("aucun silence à couper"));
+        }
+        let ranges = ranges.iter().map(|r| (r.start, r.end)).collect();
+        let duration = self.change(|editor| {
+            if editor.revision != before.revision {
+                return Err(Error::invalid("le montage a changé pendant l'analyse"));
+            }
+            let command = Box::new(CutRanges::new(ranges));
+            editor
+                .history
+                .execute(&mut editor.project, command, origin)?;
+            Ok(editor.project.duration())
+        })?;
+        Ok(before.duration - duration)
+    }
+
+    async fn wait_job(&self, id: Uuid) -> Result<()> {
+        loop {
+            let job = self.jobs.get(id)?;
+            match job.status {
+                JobStatus::Running => tokio::time::sleep(Duration::from_millis(200)).await,
+                JobStatus::Done => return Ok(()),
+                JobStatus::Cancelled => return Err(Error::Cancelled),
+                JobStatus::Failed => return Err(Error::invalid(job.error.unwrap_or_default())),
+            }
+        }
+    }
+
     // --- Rendu ------------------------------------------------------------
 
     /// Image PNG de la timeline (petit côté de 540 px).
@@ -733,6 +873,26 @@ impl Editor {
             mcp_edits: self.history.mcp_count(),
         }
     }
+}
+
+fn transcript_file(dir: &Path, media_id: Uuid) -> PathBuf {
+    dir.join(CACHE_DIR)
+        .join(TRANSCRIPTS_DIR)
+        .join(format!("{media_id}.json"))
+}
+
+fn read_transcript(dir: &Path, media_id: Uuid) -> Option<Transcript> {
+    let json = std::fs::read(transcript_file(dir, media_id)).ok()?;
+    serde_json::from_slice(&json).ok()
+}
+
+async fn save_transcript(dir: &Path, media_id: Uuid, transcript: &Transcript) -> Result<()> {
+    let target = transcript_file(dir, media_id);
+    tokio::fs::create_dir_all(dir.join(CACHE_DIR).join(TRANSCRIPTS_DIR)).await?;
+    let partial = target.with_extension("part");
+    tokio::fs::write(&partial, serde_json::to_vec(transcript)?).await?;
+    tokio::fs::rename(&partial, &target).await?;
+    Ok(())
 }
 
 /// Parcourt le dossier sans suivre les liens ni entrer dans le cache et les exports.

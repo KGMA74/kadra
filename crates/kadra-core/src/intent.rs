@@ -134,7 +134,7 @@ pub struct TextPatch {
 }
 
 impl TextPatch {
-    fn apply(self, mut style: TextStyle) -> TextStyle {
+    pub fn apply(self, mut style: TextStyle) -> TextStyle {
         if let Some(v) = self.content {
             style.content = v.replace("\r\n", "\n");
         }
@@ -327,17 +327,7 @@ impl EditIntent {
                     Some(id) => project.track(id)?,
                     None => default_track(project, TrackKind::Text)?,
                 };
-                let clip = Clip {
-                    id: Uuid::new_v4(),
-                    media_id: None,
-                    start,
-                    in_point: 0.0,
-                    out_point: duration,
-                    volume_db: 0.0,
-                    fade_in: 0.0,
-                    fade_out: 0.0,
-                    text: Some(style.apply(TextStyle::default())),
-                };
+                let clip = Clip::text(start, duration, style.apply(TextStyle::default()));
                 let id = clip.id;
                 (Box::new(AddText::new(track.id, clip)), Some(id))
             }

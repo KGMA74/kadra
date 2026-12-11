@@ -117,6 +117,18 @@ pub async fn save_project(app: State<'_, App>) -> Reply<()> {
     Ok(app.engine.save().await?)
 }
 
+/// Transcrit la voix et sous-titre le montage. Retourne le nombre de sous-titres.
+#[tauri::command]
+pub async fn caption_timeline(app: State<'_, App>) -> Reply<usize> {
+    Ok(app.engine.caption_timeline(Origin::Ui).await?)
+}
+
+/// Retourne la durée gagnée, en secondes.
+#[tauri::command]
+pub async fn cut_silences(app: State<'_, App>) -> Reply<f64> {
+    Ok(app.engine.cut_silences(Origin::Ui).await?)
+}
+
 #[tauri::command]
 pub async fn export(app: State<'_, App>, preset: Preset, name: Option<String>) -> Reply<Job> {
     let quality = Quality::Export(preset);

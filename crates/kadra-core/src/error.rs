@@ -24,6 +24,8 @@ pub enum Error {
     NothingToRedo,
     #[error("ffmpeg : {0}")]
     Ffmpeg(String),
+    #[error("transcription : {0}")]
+    Whisper(String),
     #[error("opération annulée")]
     Cancelled,
     #[error("l'utilisateur a refusé l'opération, ou n'a pas répondu à temps")]

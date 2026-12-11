@@ -58,6 +58,42 @@ pub struct MediaArgs {
     pub media_id: Uuid,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TranscribeArgs {
+    pub media_id: Uuid,
+    /// Language code such as fr or en (default: detected automatically).
+    pub language: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TranscriptArgs {
+    /// Transcript of this media, in source file time. Default: transcript of the whole edit,
+    /// in timeline time.
+    pub media_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CaptionsArgs {
+    /// Words per caption (default 4; 1 for one word at a time).
+    pub max_words: Option<usize>,
+    /// Characters per caption (default 20).
+    pub max_chars: Option<usize>,
+    /// Size in pixels, for a width of 1080 (default 84).
+    pub size: Option<f64>,
+    /// #RRGGBB colour (default white).
+    pub color: Option<String>,
+    /// Background #RRGGBB or #RRGGBBAA (default none).
+    pub background: Option<String>,
+    /// Outline in pixels (default 6).
+    pub outline: Option<f64>,
+    pub outline_color: Option<String>,
+    /// Vertical position, from 0 (top) to 1 (bottom) (default 0.6, at most 0.65 for Shorts).
+    pub y: Option<f64>,
+}
+
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddClipArgs {

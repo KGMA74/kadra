@@ -86,6 +86,24 @@ interface Hit {
       >
         <k-icon name="magnet" />Magnétisme
       </button>
+      <button
+        class="btn ghost"
+        title="Transcrire la voix et sous-titrer tout le montage"
+        [disabled]="store.duration() === 0 || store.busy() !== null"
+        (click)="store.captionTimeline()"
+      >
+        <k-icon name="captions" />{{ captionsLabel() }}
+      </button>
+      <button
+        class="btn ghost"
+        title="Retirer les silences de la voix et resserrer le montage"
+        [disabled]="store.duration() === 0 || store.busy() !== null"
+        (click)="store.cutSilences()"
+      >
+        <k-icon name="silence" />{{
+          store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences'
+        }}
+      </button>
       <span class="space"></span>
       <button
         class="btn ghost icon"
@@ -239,7 +257,14 @@ export class Timeline {
     const s = this.store.selection();
     return s && !s.track.locked ? s.clip : null;
   });
-  private readonly textTrack = computed(() => this.store.tracks().find((t) => t.kind === 'text'));
+  protected readonly captionsLabel = computed(() => {
+    if (this.store.busy() !== 'captions') return 'Sous-titres';
+    const job = this.store.jobs().find((j) => j.kind === 'transcribe' && j.status === 'running');
+    return job ? `Transcription ${Math.round(job.progress * 100)} %` : 'Transcription…';
+  });
+  private readonly textTrack = computed(() =>
+    this.store.tracks().find((t) => t.kind === 'text' && t.role !== 'captions'),
+  );
   protected readonly textLocked = computed(() => this.textTrack()?.locked ?? true);
 
   constructor() {

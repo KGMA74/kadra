@@ -9,6 +9,8 @@ use crate::{model::Project, Error, Result};
 pub const PROJECT_FILE: &str = ".kadra.json";
 /// Fichiers dérivés (proxies, vignettes, temporaires), régénérables.
 pub const CACHE_DIR: &str = ".kadra";
+/// Dans le cache : paroles des médias.
+pub const TRANSCRIPTS_DIR: &str = "transcripts";
 pub const MEDIA_DIR: &str = "media";
 pub const EXPORT_DIR: &str = "exports";
 const FORMAT_VERSION: u32 = 1;

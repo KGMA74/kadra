@@ -10,7 +10,9 @@ pub mod jobs;
 pub mod model;
 pub mod paths;
 pub mod render;
+pub mod speech;
 pub mod storage;
+pub mod transcribe;
 
 pub use engine::Engine;
 pub use error::{Error, Result};

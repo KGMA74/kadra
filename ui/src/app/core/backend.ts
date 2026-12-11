@@ -56,6 +56,8 @@ export class Backend {
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
   saveProject = () => invoke<void>('save_project');
+  captionTimeline = () => invoke<number>('caption_timeline');
+  cutSilences = () => invoke<number>('cut_silences');
   export = (preset: Preset, name: string | null) => invoke<Job>('export', { preset, name });
   listJobs = () => invoke<Job[]>('list_jobs');
   cancelJob = (id: string) => invoke<void>('cancel_job', { id });

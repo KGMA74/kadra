@@ -8,10 +8,11 @@ use std::{future::Future, path::Path, sync::Arc, time::Duration};
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use kadra_core::{
     command::Origin,
-    intent::EditIntent,
+    intent::{EditIntent, TextPatch},
     jobs::{JobKind, JobStatus},
     model::MediaItem,
     render::{Preset, Quality},
+    speech::{silences_in, CaptionLimits},
     Engine, Error, Result,
 };
 use rmcp::{
@@ -154,18 +155,11 @@ impl KadraServer {
                 let media_id = clip
                     .media_id
                     .ok_or_else(|| Error::invalid("un clip de texte n'a pas de son"))?;
-                let silences: Vec<Value> = self
+                let silences = self
                     .engine
                     .detect_silences(media_id, threshold, min_duration)
-                    .await?
-                    .into_iter()
-                    .map(|s| (s.start.max(clip.in_point), s.end.min(clip.out_point)))
-                    .filter(|(start, end)| end > start)
-                    .map(|(start, end)| {
-                        let offset = clip.start - clip.in_point;
-                        json!({ "start": start + offset, "end": end + offset })
-                    })
-                    .collect();
+                    .await?;
+                let silences = silences_in(&clip, &silences);
                 Ok(json!({ "time": "timeline", "silences": silences }))
             }
             _ => Err(Error::invalid("précise media_id ou clip_id, l'un des deux")),
@@ -301,6 +295,82 @@ impl KadraServer {
         let name = self.media_name(args.media_id);
         let work = self.engine.loudness(args.media_id);
         self.run("loudness", name, false, work).await
+    }
+
+    // --- Paroles ----------------------------------------------------------
+
+    #[tool(
+        description = "Transcribe the speech of a media, word by word, on this computer. \
+                       Returns a job: wait for it with get_job, then read get_transcript."
+    )]
+    async fn transcribe(&self, Parameters(args): Parameters<TranscribeArgs>) -> CallToolResult {
+        let name = self.media_name(args.media_id);
+        let work = async {
+            self.engine
+                .start_transcription(args.media_id, args.language.as_deref())
+        };
+        self.run("transcribe", name, false, work).await
+    }
+
+    #[tool(
+        description = "What is said, word by word with times. Transcribe the media first.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_transcript(&self, Parameters(args): Parameters<TranscriptArgs>) -> CallToolResult {
+        let work = async {
+            match args.media_id {
+                Some(id) => {
+                    let transcript = self.engine.transcript(id)?;
+                    Ok(json!({
+                        "time": "media",
+                        "language": transcript.language,
+                        "words": transcript.words,
+                    }))
+                }
+                None => Ok(json!({
+                    "time": "timeline",
+                    "words": self.engine.timeline_words(),
+                })),
+            }
+        };
+        self.run("get_transcript", "", false, work).await
+    }
+
+    #[tool(
+        description = "Fillers (um, euh), repeated words and long pauses in the transcribed \
+                       edit, in timeline time, ready for cut_ranges. Some repetitions are \
+                       intended: read the context before cutting.",
+        annotations(read_only_hint = true)
+    )]
+    async fn find_hesitations(&self) -> CallToolResult {
+        let work = async { Ok(self.engine.find_hesitations()) };
+        self.run("find_hesitations", "", false, work).await
+    }
+
+    #[tool(
+        description = "Generate captions for the whole edit from the transcripts, on their own \
+                       track. Replaces existing captions: call it again after cutting."
+    )]
+    async fn add_captions(&self, Parameters(args): Parameters<CaptionsArgs>) -> CallToolResult {
+        let limits = CaptionLimits::default();
+        let limits = CaptionLimits {
+            max_words: args.max_words.unwrap_or(limits.max_words),
+            max_chars: args.max_chars.unwrap_or(limits.max_chars),
+        };
+        let style = TextPatch {
+            size: args.size,
+            color: args.color,
+            background: args.background,
+            outline: args.outline,
+            outline_color: args.outline_color,
+            y: args.y,
+            ..TextPatch::default()
+        };
+        let work = async {
+            let captions = self.engine.add_captions(limits, style, Origin::Mcp)?;
+            Ok(json!({ "captions": captions }))
+        };
+        self.run("add_captions", "", true, work).await
     }
 
     // --- Édition ----------------------------------------------------------
@@ -479,7 +549,7 @@ impl KadraServer {
         self.run("list_jobs", "", false, work).await
     }
 
-    #[tool(description = "Cancel a running preview or export.")]
+    #[tool(description = "Cancel a running preview, export or transcription.")]
     async fn cancel_job(&self, Parameters(args): Parameters<JobArgs>) -> CallToolResult {
         let work = async {
             let job = self.engine.jobs().get(args.job_id)?;

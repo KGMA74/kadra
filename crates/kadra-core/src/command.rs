@@ -5,7 +5,10 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    model::{Clip, MediaItem, Project, TextStyle, TrackRole, EPSILON, MIN_CLIP_DURATION},
+    model::{
+        Clip, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, EPSILON,
+        MIN_CLIP_DURATION,
+    },
     Error, Result,
 };
 
@@ -585,6 +588,70 @@ fn cut_clip(mut clip: Clip, start: f64, end: f64) -> Vec<Clip> {
     parts
 }
 
+/// Remplace tous les sous-titres, sur leur piste, créée au besoin.
+pub struct SetCaptions {
+    clips: Vec<Clip>,
+    /// Identifiant de la piste si elle n'existe pas encore.
+    new_track: Uuid,
+    before: Option<Vec<Clip>>,
+}
+
+impl SetCaptions {
+    pub fn new(clips: Vec<Clip>) -> Self {
+        Self {
+            clips,
+            new_track: Uuid::new_v4(),
+            before: None,
+        }
+    }
+}
+
+impl EditCommand for SetCaptions {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        let existing = project
+            .tracks
+            .iter()
+            .find(|t| t.kind == TrackKind::Text && t.role == TrackRole::Captions)
+            .map(|t| t.id);
+        if let Some(id) = existing {
+            let track = project.editable_track(id)?;
+            self.before = Some(std::mem::replace(&mut track.clips, self.clips.clone()));
+            return Ok(());
+        }
+        // Juste sous les autres textes.
+        let index = project
+            .tracks
+            .iter()
+            .rposition(|t| t.kind == TrackKind::Text)
+            .map_or(0, |i| i + 1);
+        let mut track = Track::new(TrackKind::Text, TrackRole::Captions, "Sous-titres");
+        track.id = self.new_track;
+        track.clips.clone_from(&self.clips);
+        project.tracks.insert(index, track);
+        self.before = None;
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        match self.before.take() {
+            Some(clips) => {
+                let track = project
+                    .tracks
+                    .iter_mut()
+                    .find(|t| t.kind == TrackKind::Text && t.role == TrackRole::Captions)
+                    .ok_or(Error::TrackNotFound(self.new_track))?;
+                track.clips = clips;
+            }
+            None => project.tracks.retain(|t| t.id != self.new_track),
+        }
+        Ok(())
+    }
+
+    fn label(&self) -> String {
+        "Sous-titrer".into()
+    }
+}
+
 /// Plusieurs commandes annulées ensemble.
 pub struct Batch {
     label: String,
@@ -873,6 +940,20 @@ mod tests {
         let mut p = sample();
         p.tracks[2].locked = true;
         check_refused(p, CutRanges::new(vec![(1.0, 2.0)]));
+    }
+
+    #[test]
+    fn set_captions_creates_then_replaces_its_track() {
+        let p = sample();
+        let first = vec![text_clip("Un", 0.0, 1.0), text_clip("Deux", 1.0, 1.0)];
+        let after = check(p, SetCaptions::new(first));
+        assert_eq!(after.tracks.len(), 5);
+        assert_eq!(after.tracks[1].role, TrackRole::Captions);
+        let after = check(after, SetCaptions::new(vec![text_clip("Trois", 0.0, 1.0)]));
+        assert_eq!((after.tracks.len(), after.tracks[1].clips.len()), (5, 1));
+        let mut locked = after;
+        locked.tracks[1].locked = true;
+        check_refused(locked, SetCaptions::new(vec![]));
     }
 
     #[test]
