@@ -1,77 +1,175 @@
+<div align="center">
+
+<img src="src-tauri/icons/kadra.svg" alt="" width="96" height="96">
+
 # Kadra
 
-Éditeur vidéo de bureau pour **shorts verticaux** (9:16, environ 60 s), que **Claude peut
-piloter** : un serveur [MCP](https://modelcontextprotocol.io) intégré lui donne les mêmes
-commandes qu'à vous, sur le même projet, sous vos yeux.
+**L'éditeur de shorts verticaux que Claude pilote avec vous.**
 
-Tauri 2 (Rust) et Angular. Le rendu passe par ffmpeg. Les vidéos restent sur votre machine ;
-Claude ne reçoit que ce qu'il consulte (images du montage, transcriptions).
+Montez à la main, ou demandez-le en une phrase : un serveur [MCP](https://modelcontextprotocol.io)
+intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline, sous vos yeux.
 
-## Ce qu'il fait
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-5b8def)](LICENSE)
+![Windows 11](https://img.shields.io/badge/Windows-11-5b8def)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)](https://tauri.app)
+[![Rust](https://img.shields.io/badge/Rust-1.95-b7410e?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Angular 21](https://img.shields.io/badge/Angular-21-dd0031?logo=angular&logoColor=white)](https://angular.dev)
+[![MCP](https://img.shields.io/badge/MCP-36_outils-4fb286)](https://modelcontextprotocol.io)
 
-- **Montage** : timeline multipiste, couper, rogner, déplacer, magnétisme, tout annulable,
-  enregistrement automatique.
-- **Cadrage** : remplir ou garder l'image entière sur fond flouté, zoom fixe ou progressif,
-  vitesse de ×0,25 à ×4, images fixes, transitions.
-- **Textes** : six modèles, animations mot à mot (karaoké, un mot à la fois, rebond…).
-- **Voix** : nettoyage du bruit, transcription locale par whisper, sous-titres automatiques,
-  coupe des silences et des hésitations.
-- **Son** : volume, fondus, musique baissée automatiquement sous la voix.
-- **Export** : Shorts 1080×1920 ou YouTube 1920×1080, en H.264/AAC.
+[Fonctionnalités](#fonctionnalités) ·
+[Installation](#installation) ·
+[Connecter Claude](#connecter-claude) ·
+[Raccourcis](#raccourcis) ·
+[Architecture](#architecture) ·
+[Contribuer](#contribuer)
 
-## Démarrer
+<img src="docs/images/interface.png" alt="La fenêtre de Kadra : médias et réglages à gauche, aperçu vertical à droite, timeline multipiste en bas">
+
+</div>
+
+## Pourquoi Kadra
+
+- **Pensé pour le vertical.** L'aperçu 9:16 occupe toute la hauteur de la fenêtre, et les textes
+  se placent là où l'interface de YouTube ne les cache pas.
+- **L'IA travaille dans votre montage.** Claude regarde vos rushes, coupe, sous-titre et cale
+  les images sur la voix. Vous voyez chaque geste, et vous pouvez tout annuler d'un clic.
+- **Vos vidéos restent chez vous.** Le rendu et la transcription se font sur votre machine.
+  Claude ne reçoit que ce qu'il consulte : des images du montage et des transcriptions.
+
+## Fonctionnalités
+
+| | |
+| --- | --- |
+| **Montage** | Timeline multipiste, coupe, rognage, magnétisme, tout annulable, enregistrement automatique |
+| **Cadrage** | Remplir ou garder l'image entière sur fond flouté, zoom fixe ou progressif, vitesse de ×0,25 à ×4, transitions |
+| **Textes** | Six modèles, animations mot à mot : karaoké, un mot à la fois, rebond… |
+| **Voix** | Nettoyage du bruit, transcription locale par whisper, sous-titres automatiques, coupe des silences et des hésitations |
+| **Son** | Volume, fondus, musique baissée automatiquement sous la voix |
+| **Export** | Shorts 1080×1920 ou YouTube 1920×1080, en H.264/AAC |
+
+## Installation
 
 Testé sous Windows 11. Il faut [Rust](https://rustup.rs), [Node.js](https://nodejs.org) et
-PowerShell 7.
+[PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows).
 
 ```powershell
+git clone https://github.com/KGMA74/kadra.git
+cd kadra
 npm install
 npm run setup   # dépendances de l'interface et ffmpeg
 npm run dev
 ```
 
-Pour la transcription, facultative (environ 200 Mo) :
+La transcription est facultative, et pèse environ 200 Mo :
 
 ```powershell
 pwsh scripts/fetch-whisper.ps1
 ```
 
-Pour fabriquer l'installeur, dans `target/release/bundle/nsis` :
+<details>
+<summary><b>Fabriquer l'installeur</b></summary>
+
+<br>
+
+Il est créé dans `target/release/bundle/nsis`.
 
 ```powershell
-npm run build
+npm run build                                                 # sans whisper
 npm run build -- --config src-tauri/tauri.whisper.conf.json   # avec whisper
 ```
 
+</details>
+
 ## Connecter Claude
 
-Dans Kadra, cliquez sur **Connecter Claude**, en haut à droite : la configuration pour Claude
-Desktop et Claude Code est prête à copier. Demandez ensuite, par exemple :
+Dans Kadra, cliquez sur **Connecter Claude**, en haut à droite, et copiez la configuration pour
+Claude Desktop ou Claude Code. C'est à faire une seule fois. Demandez ensuite, par exemple :
 
 > Regarde mes rushes et fais-en un short de 45 secondes, avec une accroche et des sous-titres.
 
-Trois modèles de demande sont fournis : `make_short`, `align_voice` et `cut_silences`.
+Trois modèles de demande sont fournis :
 
-Vous gardez la main :
+| Modèle | Ce qu'il fait |
+| --- | --- |
+| `make_short` | Transforme des rushes en short fini |
+| `align_voice` | Fait commencer chaque phrase avec la scène qu'elle décrit |
+| `cut_silences` | Coupe les silences et referme les trous |
 
-- le serveur n'écoute que sur `127.0.0.1` et exige un jeton ;
-- Claude ne voit que le dossier du projet ;
-- importer et exporter attendent votre accord dans Kadra, sauf si vous cochez « Accepter sans
-  demander » ;
-- chaque action apparaît dans le **journal MCP**, et **Annuler tout** défait les siennes sans
-  toucher aux vôtres.
+<details>
+<summary><b>Les 36 outils MCP</b></summary>
 
-## Développer
+<br>
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explique l'organisation du code,
-[docs/TODO.md](docs/TODO.md) ce qui est fait et ce qui reste.
+| Domaine | Outils |
+| --- | --- |
+| Projet | `get_project` `list_files` `list_media` `import_media` `probe_media` |
+| Voir et entendre | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` |
+| Montage | `add_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `set_track` `edit_batch` `undo` `redo` |
+| Image | `set_framing` `set_speed` `set_transition` |
+| Texte | `add_text` `update_text` `add_captions` |
+| Son et voix | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` |
+| Export et tâches | `export` `get_job` `list_jobs` `cancel_job` |
+
+</details>
+
+### Vous gardez la main
+
+- Le serveur n'écoute que sur `127.0.0.1` et exige un jeton.
+- Claude ne voit que le dossier du projet.
+- Importer et exporter attendent votre accord, sauf si vous cochez « Accepter sans demander ».
+- Chaque action apparaît dans le **journal MCP**. **Annuler tout** défait les siennes sans toucher
+  aux vôtres.
+
+<img src="docs/images/journal.png" alt="Le journal MCP : la liste des actions de Claude et le bouton « Annuler tout »" width="680">
+
+## Raccourcis
+
+| Touche | Action |
+| --- | --- |
+| <kbd>Espace</kbd> | Lecture, pause |
+| <kbd>S</kbd> | Couper à la tête de lecture |
+| <kbd>Suppr</kbd> | Supprimer le clip sélectionné |
+| <kbd>←</kbd> <kbd>→</kbd> | Image précédente, image suivante (avec <kbd>Maj</kbd> : de dix en dix) |
+| <kbd>Début</kbd> | Revenir au début |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Annuler, rétablir |
+| <kbd>Ctrl</kbd> + molette | Zoomer sur la timeline |
+
+## Architecture
+
+La timeline n'existe qu'en Rust. L'interface et Claude envoient les mêmes intentions au même
+moteur, qui les transforme en commandes annulables.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img src="docs/images/architecture-light.svg" alt="Vous et Claude envoyez des intentions au même moteur Rust, qui met le projet à jour et s’appuie sur ffmpeg et whisper.cpp">
+</picture>
+
+| Dossier | Rôle |
+| --- | --- |
+| [`crates/kadra-core`](crates/kadra-core) | Modèle, édition, historique, rendu |
+| [`crates/kadra-mcp`](crates/kadra-mcp) | Serveur MCP |
+| [`src-tauri`](src-tauri) | Fenêtre et réglages |
+| [`ui`](ui) | Interface |
+
+Le détail et les choix techniques sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Contribuer
+
+Les idées et les corrections sont bienvenues : ouvrez une
+[issue](https://github.com/KGMA74/kadra/issues) ou une pull request. Ce qui est fait et ce qui
+reste à faire est dans [docs/TODO.md](docs/TODO.md).
+
+Avant d'envoyer une modification :
 
 ```powershell
 npm test
+cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 ## Licence
 
-[MIT](LICENSE). ffmpeg, téléchargé à part et joint à l'installeur, est sous
-[GPL v3](https://www.ffmpeg.org/legal.html) ; whisper.cpp est sous MIT.
+Kadra est distribué sous licence [MIT](LICENSE).
+
+ffmpeg, téléchargé à part et joint à l'installeur, est sous
+[GPL v3](https://www.ffmpeg.org/legal.html). whisper.cpp est sous MIT.

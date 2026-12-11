@@ -4,6 +4,11 @@
 
 ## Vue d'ensemble
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
+  <img src="images/architecture-light.svg" alt="Vous et Claude envoyez des intentions au même moteur Rust, qui met le projet à jour et s’appuie sur ffmpeg et whisper.cpp">
+</picture>
+
 `src-tauri` (fenêtre) et `kadra-mcp` (serveur) partagent un même `Arc<Engine>`.
 `kadra-core` ne dépend d'aucun des deux, ni de Tauri.
 
