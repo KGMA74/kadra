@@ -6,6 +6,7 @@ mod commands;
 mod events;
 mod mcp;
 mod settings;
+mod splash;
 
 use std::{
     path::{Path, PathBuf},
@@ -13,7 +14,7 @@ use std::{
 };
 
 use kadra_core::{ffmpeg::Ffmpeg, Engine};
-use tauri::{AppHandle, Manager, RunEvent};
+use tauri::{webview::PageLoadEvent, AppHandle, Manager, RunEvent};
 
 use crate::{
     mcp::Mcp,
@@ -31,6 +32,7 @@ pub struct App {
 }
 
 fn main() {
+    let launched = std::time::Instant::now();
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
@@ -43,12 +45,31 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .on_page_load(|webview, payload| {
+            tracing::info!(event = ?payload.event(), "page");
+            // La fenêtre, cachée au lancement, apparaît avec sa page.
+            if payload.event() == PageLoadEvent::Finished {
+                reveal(webview.window());
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            let begin = std::time::Instant::now();
+            tracing::info!("setup : début");
             let state = tauri::async_runtime::block_on(start(app.handle()))?;
+            tracing::info!(ms = begin.elapsed().as_millis() as u64, "setup : fin");
             app.manage(state);
             tauri::async_runtime::spawn(mcp::retry(app.handle().clone()));
+
+            // Si la page ne se charge jamais, la fenêtre doit quand même apparaître.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                if let Some(window) = handle.get_webview_window("main") {
+                    reveal(window.as_ref().window());
+                }
+            });
 
             Ok(())
         })
@@ -93,13 +114,29 @@ fn main() {
         ])
         .build(tauri::generate_context!());
 
+    tracing::info!(
+        ms = launched.elapsed().as_millis() as u64,
+        "application construite"
+    );
+
     match app {
-        Ok(app) => app.run(on_event),
+        Ok(app) => {
+            splash::show();
+            app.run(on_event)
+        }
         Err(error) => {
             tracing::error!(%error, "démarrage impossible");
             std::process::exit(1);
         }
     }
+}
+
+fn reveal(window: tauri::Window) {
+    if !window.is_visible().unwrap_or(true) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    splash::close();
 }
 
 /// Dernière sauvegarde avant de quitter.
