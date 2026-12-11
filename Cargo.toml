@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kadra-core", "crates/kadra-mcp"]
+members = ["crates/kadra-core", "crates/kadra-mcp", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,27 @@
+[package]
+name = "kadra"
+description = "Éditeur vidéo pour shorts, pilotable par MCP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+kadra-core.workspace = true
+kadra-mcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber = "0.3"
+uuid.workspace = true
+
+[lints]
+workspace = true

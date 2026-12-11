@@ -1,0 +1,169 @@
+//! Commandes appelées par l'UI. Elles transmettent des intentions au moteur.
+
+use std::path::PathBuf;
+
+use kadra_core::{
+    command::Origin,
+    engine::{JournalEntry, ProjectState, UndoMcp},
+    intent::{EditIntent, EditOutcome},
+    jobs::Job,
+    model::MediaItem,
+    render::{Preset, Quality},
+};
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use tokio::sync::oneshot;
+use uuid::Uuid;
+
+use crate::{allow_preview, mcp::McpInfo, App};
+
+/// Message d'erreur affiché tel quel.
+#[derive(Debug, Serialize)]
+pub struct UiError(String);
+
+impl<E: std::fmt::Display> From<E> for UiError {
+    fn from(error: E) -> Self {
+        Self(error.to_string())
+    }
+}
+
+type Reply<T> = Result<T, UiError>;
+
+#[derive(Serialize)]
+pub struct Startup {
+    state: ProjectState,
+    error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn get_state(app: State<'_, App>) -> Reply<Startup> {
+    Ok(Startup {
+        state: app.engine.state(),
+        error: app.startup_error.clone(),
+    })
+}
+
+#[tauri::command]
+pub async fn edit(app: State<'_, App>, intent: EditIntent) -> Reply<EditOutcome> {
+    Ok(app.engine.edit(intent, Origin::Ui)?)
+}
+
+#[tauri::command]
+pub async fn undo(app: State<'_, App>) -> Reply<String> {
+    Ok(app.engine.undo()?)
+}
+
+#[tauri::command]
+pub async fn redo(app: State<'_, App>) -> Reply<String> {
+    Ok(app.engine.redo()?)
+}
+
+#[tauri::command]
+pub async fn undo_mcp(app: State<'_, App>) -> Reply<UndoMcp> {
+    Ok(app.engine.undo_mcp()?)
+}
+
+#[tauri::command]
+pub async fn import_media(app: State<'_, App>, path: PathBuf) -> Reply<MediaItem> {
+    Ok(app.engine.import_media(&path, Origin::Ui).await?)
+}
+
+/// Choix de fichiers à importer.
+#[tauri::command]
+pub async fn pick_media(handle: AppHandle) -> Reply<Vec<PathBuf>> {
+    let (sender, receiver) = oneshot::channel();
+    handle
+        .dialog()
+        .file()
+        .add_filter(
+            "Vidéo et audio",
+            &[
+                "mp4", "mov", "m4v", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac",
+                "ogg", "opus", "wma",
+            ],
+        )
+        .pick_files(move |files| {
+            let _ = sender.send(files.unwrap_or_default());
+        });
+    let files = receiver.await?;
+    Ok(files
+        .into_iter()
+        .filter_map(|file| file.into_path().ok())
+        .collect())
+}
+
+/// Ouvre le projet d'un dossier choisi, ou l'y crée. Faux si l'utilisateur renonce.
+#[tauri::command]
+pub async fn pick_project(handle: AppHandle, app: State<'_, App>) -> Reply<bool> {
+    let (sender, receiver) = oneshot::channel();
+    handle.dialog().file().pick_folder(move |folder| {
+        let _ = sender.send(folder);
+    });
+    let Some(folder) = receiver.await? else {
+        return Ok(false);
+    };
+    let dir = folder.into_path()?;
+    allow_preview(&handle, &dir);
+    app.engine.open_project(&dir).await?;
+    app.settings
+        .update(|s| s.last_project = Some(app.engine.dir()));
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn save_project(app: State<'_, App>) -> Reply<()> {
+    Ok(app.engine.save().await?)
+}
+
+#[tauri::command]
+pub async fn export(app: State<'_, App>, preset: Preset, name: Option<String>) -> Reply<Job> {
+    let quality = Quality::Export(preset);
+    Ok(app.engine.start_render(quality, name.as_deref())?)
+}
+
+#[tauri::command]
+pub async fn list_jobs(app: State<'_, App>) -> Reply<Vec<Job>> {
+    Ok(app.engine.jobs().list())
+}
+
+#[tauri::command]
+pub async fn cancel_job(app: State<'_, App>, id: Uuid) -> Reply<()> {
+    Ok(app.engine.jobs().cancel(id)?)
+}
+
+/// Montre le fichier produit par une tâche dans l'explorateur.
+#[tauri::command]
+pub async fn reveal(handle: AppHandle, app: State<'_, App>, id: Uuid) -> Reply<()> {
+    if let Some(output) = app.engine.jobs().get(id)?.output {
+        handle.opener().reveal_item_in_dir(output)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn mcp_journal(app: State<'_, App>) -> Reply<Vec<JournalEntry>> {
+    Ok(app.engine.journal())
+}
+
+#[tauri::command]
+pub async fn mcp_info(app: State<'_, App>) -> Reply<McpInfo> {
+    Ok(app.mcp.info())
+}
+
+#[tauri::command]
+pub async fn set_mcp_port(app: State<'_, App>, port: u16) -> Reply<McpInfo> {
+    if port < 1024 {
+        return Err("Choisissez un port entre 1024 et 65535.".into());
+    }
+    app.mcp.set_port(port).await?;
+    app.settings.update(|s| s.mcp_port = port);
+    Ok(app.mcp.info())
+}
+
+#[tauri::command]
+pub async fn resolve_confirmation(app: State<'_, App>, id: Uuid, accepted: bool) -> Reply<()> {
+    app.engine.resolve_confirmation(id, accepted);
+    Ok(())
+}
