@@ -14,10 +14,25 @@ import { Modal } from './modal';
           <p class="error">{{ mcp.error }}. Choisissez un autre port.</p>
         } @else {
           <p>
-            Claude peut modifier ce montage tant que Kadra est ouvert. Vous gardez la main : il
-            vous demande votre accord pour importer et exporter.
+            Claude peut modifier ce montage tant que Kadra est ouvert. Vous pouvez annuler tout
+            ce qu'il fait.
           </p>
         }
+
+        <label class="check">
+          <input
+            #auto
+            type="checkbox"
+            [checked]="mcp.auto_accept"
+            (change)="store.setAutoAccept(auto.checked)"
+          />
+          <span>
+            Accepter sans demander
+            <span class="muted">
+              Claude importe les fichiers du dossier du projet et exporte sans votre accord.
+            </span>
+          </span>
+        </label>
 
         <label class="port">
           Port
@@ -59,6 +74,15 @@ import { Modal } from './modal';
       align-items: center;
       gap: 8px;
       margin: 14px 0;
+    }
+    .check {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .check .muted {
+      display: block;
     }
     .port input {
       width: 100px;

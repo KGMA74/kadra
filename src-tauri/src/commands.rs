@@ -117,6 +117,12 @@ pub async fn caption_timeline(app: State<'_, App>) -> Reply<usize> {
     Ok(app.engine.caption_timeline(Origin::Ui).await?)
 }
 
+/// Retourne le nombre de médias nettoyés.
+#[tauri::command]
+pub async fn clean_timeline(app: State<'_, App>) -> Reply<usize> {
+    Ok(app.engine.clean_timeline(Origin::Ui).await?)
+}
+
 /// Retourne la durée gagnée, en secondes.
 #[tauri::command]
 pub async fn cut_silences(app: State<'_, App>) -> Reply<f64> {
@@ -172,6 +178,14 @@ pub async fn set_mcp_port(app: State<'_, App>, port: u16) -> Reply<McpInfo> {
 pub async fn regenerate_mcp_token(app: State<'_, App>) -> Reply<McpInfo> {
     let token = app.mcp.regenerate_token();
     app.settings.update(|s| s.mcp_token = Some(token));
+    Ok(app.mcp.info())
+}
+
+/// Ne plus confirmer les imports et exports demandés par Claude.
+#[tauri::command]
+pub async fn set_auto_accept(app: State<'_, App>, enabled: bool) -> Reply<McpInfo> {
+    app.engine.set_auto_accept(enabled);
+    app.settings.update(|s| s.auto_accept = enabled);
     Ok(app.mcp.info())
 }
 

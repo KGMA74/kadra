@@ -13,7 +13,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{Error, Result};
+use crate::{denoise, Error, Result};
 
 const EXE: &str = std::env::consts::EXE_SUFFIX;
 pub const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
@@ -222,6 +222,56 @@ impl Ffmpeg {
             .chain(options.split_whitespace().map(OsStr::new))
             .chain([target.as_os_str()]);
         self.run(args).await.map(|_| ())
+    }
+
+    /// Son brut pour le nettoyage : mono, f32, calé sur le début de l'image.
+    pub async fn raw_audio(
+        &self,
+        source: &Path,
+        target: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<()> {
+        let filter = format!(
+            "aresample={}:async=1:first_pts=0,highpass=f=85",
+            denoise::SAMPLE_RATE
+        );
+        let options = ["-map", "0:a:0", "-vn", "-ac", "1", "-af", &filter];
+        let args = input(&[], source)
+            .into_iter()
+            .chain(options.iter().map(OsStr::new))
+            .chain(["-f", "f32le"].map(OsStr::new))
+            .chain([target.as_os_str()]);
+        let cwd = target.parent().unwrap_or(Path::new("."));
+        self.run_with_progress(args, cwd, 1.0, cancel, |_| {}).await
+    }
+
+    /// Met la voix nettoyée en valeur et la joint à l'image de `video`, si besoin.
+    pub async fn clean_audio(
+        &self,
+        raw: &Path,
+        video: Option<&Path>,
+        target: &Path,
+        duration: f64,
+        cancel: &CancellationToken,
+    ) -> Result<()> {
+        let rate = denoise::SAMPLE_RATE.to_string();
+        // Même durée que l'original : les clips gardent leurs bornes.
+        let filter = format!("{},aresample={rate},apad", denoise::POLISH);
+        let duration_arg = format!("{duration:.6}");
+        let mut args = input(&["-f", "f32le", "-ar", &rate, "-ac", "1"], raw);
+        if let Some(video) = video {
+            args.extend(input(&[], video));
+        }
+        let streams = match video {
+            Some(_) => "-map 1:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 192k",
+            None => "-map 0:a:0 -c:a pcm_s16le",
+        };
+        args.extend(streams.split_whitespace().map(OsStr::new));
+        args.extend(["-af", &filter, "-t", &duration_arg].map(OsStr::new));
+        args.push(target.as_os_str());
+        let cwd = target.parent().unwrap_or(Path::new("."));
+        self.run_with_progress(args, cwd, duration, cancel, |_| {})
+            .await
     }
 
     /// Applique un filtre audio d'analyse et retourne le journal de ffmpeg.

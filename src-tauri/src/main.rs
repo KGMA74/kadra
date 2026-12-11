@@ -51,6 +51,7 @@ fn main() {
             commands::pick_project,
             commands::save_project,
             commands::caption_timeline,
+            commands::clean_timeline,
             commands::cut_silences,
             commands::export,
             commands::list_jobs,
@@ -60,6 +61,7 @@ fn main() {
             commands::mcp_info,
             commands::set_mcp_port,
             commands::regenerate_mcp_token,
+            commands::set_auto_accept,
             commands::resolve_confirmation,
         ])
         .build(tauri::generate_context!());
@@ -107,8 +109,10 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
     let Settings {
         mcp_port,
         mcp_token,
+        auto_accept,
         ..
     } = settings.get();
+    engine.set_auto_accept(auto_accept);
     // Un jeton trop court viendrait d'un fichier modifié à la main.
     let token = mcp_token.filter(|t| t.len() >= 32).unwrap_or_else(|| {
         let token = kadra_mcp::generate_token();

@@ -23,6 +23,7 @@ pub struct McpInfo {
     pub url: String,
     pub token: String,
     pub error: Option<String>,
+    pub auto_accept: bool,
 }
 
 impl Mcp {
@@ -76,6 +77,7 @@ impl Mcp {
             url: format!("http://127.0.0.1:{port}/mcp"),
             token: server.token.clone(),
             error: server.running.as_ref().err().cloned(),
+            auto_accept: self.engine.auto_accept(),
         }
     }
 

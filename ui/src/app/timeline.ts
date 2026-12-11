@@ -97,6 +97,14 @@ interface Hit {
       </button>
       <button
         class="btn ghost"
+        title="Retirer le bruit de fond et rendre la voix plus nette"
+        [disabled]="store.duration() === 0 || store.busy() !== null"
+        (click)="store.cleanTimeline()"
+      >
+        <k-icon name="voice" />{{ cleanLabel() }}
+      </button>
+      <button
+        class="btn ghost"
         title="Retirer les silences de la voix et resserrer le montage"
         [disabled]="store.duration() === 0 || store.busy() !== null"
         (click)="store.cutSilences()"
@@ -262,6 +270,11 @@ export class Timeline {
     if (this.store.busy() !== 'captions') return 'Sous-titres';
     const job = this.store.jobs().find((j) => j.kind === 'transcribe' && j.status === 'running');
     return job ? `Transcription ${Math.round(job.progress * 100)} %` : 'Transcription…';
+  });
+  protected readonly cleanLabel = computed(() => {
+    if (this.store.busy() !== 'clean') return 'Nettoyer la voix';
+    const job = this.store.jobs().find((j) => j.kind === 'clean' && j.status === 'running');
+    return `Nettoyage ${Math.round((job?.progress ?? 0) * 100)} %`;
   });
   private readonly textTrack = computed(() =>
     this.store.tracks().find((t) => t.kind === 'text' && t.role !== 'captions'),

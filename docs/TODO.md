@@ -48,7 +48,8 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 ## 10. Voix
 - [x] Transcription locale, sous-titres automatiques, coupe des silences, repérage des hésitations
 - [x] Essai avec le vrai whisper et une voix de synthèse : calage des mots à 0,1 s près
-- [ ] Essai avec une vraie voix
+- [x] Essai avec une vraie voix : whisper se trompe sur les noms propres, à relire
+- [x] Nettoyage de la voix (bouton « Nettoyer la voix », outil `clean_voice`)
 
 ## 11. Cadrage
 - [x] Cadrage, zoom fixe ou progressif, vitesse, images fixes

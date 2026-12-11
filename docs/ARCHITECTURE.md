@@ -52,9 +52,14 @@
   fichier ASS (`render/ass.rs`), où les balises de l'utilisateur sont neutralisées.
 - **Transcription** (`transcribe.rs`) : whisper.cpp, cherché dans `whisper/` à côté des
   sidecars et facultatif. Les paroles vont dans `.kadra/transcripts/`, hors du projet.
+- **Nettoyage de la voix** (`denoise.rs`) : le bruit est retiré en Rust, puis ffmpeg règle
+  le timbre et le niveau. Le résultat est un nouveau média de même durée, qui remplace
+  l'original dans les clips : rien à recalculer au rendu, et une seule annulation.
 - **Jeton MCP** : gardé dans les réglages d'un lancement à l'autre, pour ne pas avoir à
   reconnecter Claude ; « Nouveau jeton » le remplace aussitôt.
 - **Claude n'annule que ses propres modifications** (`Engine::undo_own`).
+- **Confirmations** : l'utilisateur peut s'en passer (« Accepter sans demander »). Ce
+  réglage n'est accessible que depuis l'UI, jamais par un outil MCP.
 - **Fichiers** : le MCP ne sort pas du dossier du projet (`paths.rs`) ; ffmpeg ne lit
   que des fichiers locaux (`-protocol_whitelist`).
 

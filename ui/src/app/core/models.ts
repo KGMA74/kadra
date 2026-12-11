@@ -112,7 +112,7 @@ export interface Startup {
 
 export interface Job {
   id: string;
-  kind: 'import' | 'proxy' | 'preview' | 'export' | 'transcribe';
+  kind: 'import' | 'proxy' | 'preview' | 'export' | 'transcribe' | 'clean';
   label: string;
   status: 'running' | 'done' | 'failed' | 'cancelled';
   progress: number;
@@ -140,6 +140,8 @@ export interface McpInfo {
   url: string;
   token: string;
   error: string | null;
+  /** Imports et exports de Claude acceptés sans confirmation. */
+  auto_accept: boolean;
 }
 
 export type Preset = 'shorts_9x16' | 'youtube_16x9';

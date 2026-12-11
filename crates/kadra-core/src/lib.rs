@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod command;
+mod denoise;
 pub mod engine;
 pub mod error;
 pub mod ffmpeg;

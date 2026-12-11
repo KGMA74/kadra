@@ -16,6 +16,8 @@ pub struct Settings {
     pub mcp_port: u16,
     /// Gardé d'un lancement à l'autre, pour ne pas avoir à reconnecter Claude.
     pub mcp_token: Option<String>,
+    /// Ne plus confirmer les imports et exports demandés par Claude.
+    pub auto_accept: bool,
 }
 
 impl Default for Settings {
@@ -24,6 +26,7 @@ impl Default for Settings {
             last_project: None,
             mcp_port: 7717,
             mcp_token: None,
+            auto_accept: false,
         }
     }
 }

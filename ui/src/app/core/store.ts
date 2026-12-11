@@ -50,7 +50,7 @@ export class EditorStore {
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
-  readonly busy = signal<'captions' | 'silences' | null>(null);
+  readonly busy = signal<'captions' | 'clean' | 'silences' | null>(null);
 
   readonly project = computed(() => this.state()?.project ?? null);
   readonly tracks = computed(() => this.project()?.tracks ?? []);
@@ -117,8 +117,11 @@ export class EditorStore {
         ? jobs.map((j) => (j.id === job.id ? job : j))
         : [...jobs, job],
     );
-    // Un échec d'import ou de transcription est déjà signalé par l'action qui l'attend.
-    const awaited = job.kind === 'import' || (job.kind === 'transcribe' && this.busy());
+    // Un échec est déjà signalé par l'action qui l'attend.
+    const awaited =
+      job.kind === 'import' ||
+      (job.kind === 'transcribe' && this.busy() === 'captions') ||
+      (job.kind === 'clean' && this.busy() === 'clean');
     if (job.status === 'failed' && !awaited) {
       this.toast(`${job.label} : ${job.error ?? 'échec'}`, true);
     }
@@ -183,13 +186,18 @@ export class EditorStore {
     if (count) this.toast(count === 1 ? '1 sous-titre ajouté' : `${count} sous-titres ajoutés`);
   }
 
+  async cleanTimeline(): Promise<void> {
+    const count = await this.whileBusy('clean', () => this.backend.cleanTimeline());
+    if (count) this.toast('Voix nettoyée');
+  }
+
   async cutSilences(): Promise<void> {
     const saved = await this.whileBusy('silences', () => this.backend.cutSilences());
     if (saved) this.toast(`${saved.toFixed(1).replace('.', ',')} s de silence retirées`);
   }
 
   private async whileBusy<T>(
-    task: 'captions' | 'silences',
+    task: 'captions' | 'clean' | 'silences',
     action: () => Promise<T>,
   ): Promise<T | null> {
     if (this.busy()) return null;
@@ -223,6 +231,17 @@ export class EditorStore {
   async regenerateMcpToken(): Promise<void> {
     const info = await this.attempt(() => this.backend.regenerateMcpToken());
     if (info) this.mcp.set(info);
+  }
+
+  async setAutoAccept(enabled: boolean): Promise<void> {
+    const info = await this.attempt(() => this.backend.setAutoAccept(enabled));
+    if (info) this.mcp.set(info);
+  }
+
+  /** Accepte cette demande et toutes les suivantes. */
+  async acceptAlways(id: string): Promise<void> {
+    await this.setAutoAccept(true);
+    await this.answer(id, true);
   }
 
   async answer(id: string, accepted: boolean): Promise<void> {

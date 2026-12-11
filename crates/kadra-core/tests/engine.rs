@@ -156,6 +156,58 @@ async fn transcription_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn cleaning_replaces_the_sound_everywhere() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    voice(&dir.path().join("voix.wav"));
+    video(&dir.path().join("scène.mp4"));
+    let engine = open(ffmpeg.clone(), dir.path());
+    for (name, start) in [("voix.wav", 0.0), ("scène.mp4", 0.0)] {
+        let path = dir.path().join(name);
+        let id = engine.import_media(&path, Origin::Ui).await.unwrap().id;
+        edit(
+            &engine,
+            json!({"type": "add_clip", "media_id": id, "start": start}),
+        );
+    }
+    wait_for_proxies(&engine).await;
+    let before = engine.state().project;
+
+    // La piste voix d'abord ; l'original reste dans le projet.
+    assert_eq!(engine.clean_timeline(Origin::Ui).await.unwrap(), 1);
+    let after = engine.state().project;
+    assert_eq!(after.media.len(), 3);
+    let clean = &after.media[2];
+    assert_eq!(clean.file_name(), "voix-nettoyee.wav");
+    assert_eq!(after.tracks[2].clips[0].media_id, Some(clean.id));
+    assert_eq!(
+        after.tracks[2].clips[0].out_point,
+        before.tracks[2].clips[0].out_point
+    );
+    let info = ffmpeg.probe(&dir.path().join(&clean.path)).await.unwrap();
+    assert!((info.duration - 3.0).abs() < 0.01, "{info:?}");
+    assert!(engine.clean_timeline(Origin::Ui).await.is_err());
+    assert!(engine.start_cleaning(clean.id, Origin::Ui).is_err());
+
+    // Une vidéo garde son image.
+    let job = engine
+        .start_cleaning(before.media[1].id, Origin::Ui)
+        .unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+    let item = engine.state().project.media[3].clone();
+    let info = ffmpeg.probe(&dir.path().join(&item.path)).await.unwrap();
+    assert!(info.has_audio && info.width == 640, "{info:?}");
+    assert!((info.duration - item.duration).abs() < 0.05, "{info:?}");
+
+    // Une seule annulation par nettoyage.
+    engine.undo().unwrap();
+    engine.undo().unwrap();
+    assert_eq!(engine.state().project.tracks, before.tracks);
+    assert_eq!(engine.state().project.media.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn framing_speed_and_stills() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let dir = tempfile::tempdir().unwrap();

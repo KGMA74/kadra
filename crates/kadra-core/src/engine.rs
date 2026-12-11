@@ -4,7 +4,10 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard, PoisonError,
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -16,7 +19,10 @@ use uuid::Uuid;
 
 use crate::{
     analysis::{self, Loudness, Silence},
-    command::{CutRanges, History, ImportMedia, Origin, SetCaptions},
+    command::{
+        Batch, CutRanges, EditCommand, History, ImportMedia, Origin, ReplaceMedia, SetCaptions,
+    },
+    denoise,
     ffmpeg::{has_extension, Ffmpeg, MediaInfo},
     intent::{self, BatchOutcome, EditIntent, EditOutcome, TextPatch, TimeRange},
     jobs::{Job, JobKind, JobStatus, Jobs},
@@ -121,6 +127,8 @@ pub struct Engine {
     transcodes: Semaphore,
     deriving: Mutex<HashSet<Uuid>>,
     confirmations: Mutex<HashMap<Uuid, oneshot::Sender<bool>>>,
+    /// L'utilisateur a choisi de ne plus confirmer les demandes de Claude.
+    auto_accept: AtomicBool,
     journal: Mutex<Vec<JournalEntry>>,
 }
 
@@ -141,6 +149,7 @@ impl Engine {
             transcodes: Semaphore::new(2),
             deriving: Mutex::default(),
             confirmations: Mutex::default(),
+            auto_accept: AtomicBool::new(false),
             journal: Mutex::default(),
         }))
     }
@@ -659,6 +668,145 @@ impl Engine {
         self.add_captions(CaptionLimits::default(), TextPatch::default(), origin)
     }
 
+    // --- Nettoyage de la voix ---------------------------------------------
+
+    /// Nettoie la voix de tout le montage. Retourne le nombre de médias nettoyés.
+    pub async fn clean_timeline(self: &Arc<Self>, origin: Origin) -> Result<usize> {
+        let (_, project) = self.snapshot();
+        let media: HashSet<Uuid> = speech::speech_clips(&project)
+            .iter()
+            .filter_map(|c| c.media_id)
+            .filter(|id| project.media(*id).is_ok_and(|m| !is_clean(m)))
+            .collect();
+        if media.is_empty() {
+            return Err(Error::invalid("aucune voix à nettoyer sur la timeline"));
+        }
+        for id in &media {
+            let job = self.start_cleaning(*id, origin)?;
+            self.wait_job(job.id).await?;
+        }
+        Ok(media.len())
+    }
+
+    /// Nettoie le son d'un média en arrière-plan : la copie nettoyée le remplace dans
+    /// tous les clips.
+    pub fn start_cleaning(self: &Arc<Self>, media_id: Uuid, origin: Origin) -> Result<Job> {
+        self.audio_source(media_id)?;
+        let (session, dir, media) = {
+            let editor = lock(&self.editor);
+            let media = editor.project.media(media_id)?.clone();
+            (editor.session, editor.dir.clone(), media)
+        };
+        let label = media.file_name();
+        if is_clean(&media) {
+            return Err(Error::invalid(format!("« {label} » est déjà nettoyé")));
+        }
+        if media.duration > denoise::MAX_DURATION {
+            return Err(Error::invalid(
+                "ce média est trop long à nettoyer (30 minutes au plus)",
+            ));
+        }
+        if self.jobs.is_running(JobKind::Clean, &label) {
+            return Err(Error::invalid("ce nettoyage est déjà en cours"));
+        }
+        let (job, cancel) = self.start_job(JobKind::Clean, label);
+        let (engine, id) = (Arc::clone(self), job.id);
+        tokio::spawn(async move {
+            let result = engine
+                .clean(session, &dir, &media, origin, id, &cancel)
+                .await;
+            engine.finish_job(id, result.map(|()| None));
+        });
+        Ok(job)
+    }
+
+    async fn clean(
+        self: &Arc<Self>,
+        session: u64,
+        dir: &Path,
+        media: &MediaItem,
+        origin: Origin,
+        job: Uuid,
+        cancel: &CancellationToken,
+    ) -> Result<()> {
+        let work = dir
+            .join(CACHE_DIR)
+            .join("tmp")
+            .join(Uuid::new_v4().to_string());
+        let made = self.clean_copy(dir, &work, media, job, cancel).await;
+        let _ = tokio::fs::remove_dir_all(&work).await;
+        let item = made?;
+        if let Some(transcript) = read_transcript(dir, media.id) {
+            save_transcript(dir, item.id, &transcript).await?;
+        }
+        let result = self.change(|editor| {
+            if editor.session != session {
+                return Err(Error::Cancelled);
+            }
+            let commands: Vec<Box<dyn EditCommand>> = vec![
+                Box::new(ImportMedia::new(item.clone())),
+                Box::new(ReplaceMedia::new(media.id, item.id)),
+            ];
+            let command = Box::new(Batch::new("Nettoyer la voix".into(), commands));
+            editor.history.execute(&mut editor.project, command, origin)
+        });
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(dir.join(&item.path)).await;
+        }
+        result?;
+        self.derive_missing();
+        Ok(())
+    }
+
+    /// Crée dans `media/` une copie de `media` au son nettoyé.
+    async fn clean_copy(
+        self: &Arc<Self>,
+        dir: &Path,
+        work: &Path,
+        media: &MediaItem,
+        job: Uuid,
+        cancel: &CancellationToken,
+    ) -> Result<MediaItem> {
+        let media_dir = dir.join(MEDIA_DIR);
+        tokio::fs::create_dir_all(work).await?;
+        tokio::fs::create_dir_all(&media_dir).await?;
+        let source = dir.join(&media.path);
+        let (raw, clean) = (work.join("in.f32"), work.join("out.f32"));
+        self.ffmpeg.raw_audio(&source, &raw, cancel).await?;
+
+        let (engine, token, to) = (Arc::clone(self), cancel.clone(), clean.clone());
+        tokio::task::spawn_blocking(move || {
+            denoise::denoise_file(&raw, &to, |value| {
+                engine.job_progress(job, 0.9 * value);
+                !token.is_cancelled()
+            })
+        })
+        .await
+        .map_err(|error| Error::invalid(format!("nettoyage interrompu : {error}")))??;
+
+        let ext = match media.path.extension().and_then(|e| e.to_str()) {
+            _ if !media.has_video() => "wav",
+            Some(ext) if ["mp4", "mov", "m4v"].contains(&ext.to_ascii_lowercase().as_str()) => ext,
+            _ => "mkv",
+        };
+        let partial = work.join(format!("clean.{ext}"));
+        let video = media.has_video().then_some(source.as_path());
+        self.ffmpeg
+            .clean_audio(&clean, video, &partial, media.duration, cancel)
+            .await?;
+        let stem = media.path.file_stem().unwrap_or_default().to_string_lossy();
+        let stem = format!("{}{}", paths::sanitize_file_stem(&stem), denoise::SUFFIX);
+        let target = paths::unique_path(&media_dir, &stem, ext);
+        tokio::fs::rename(&partial, &target).await?;
+        Ok(MediaItem {
+            id: Uuid::new_v4(),
+            path: Path::new(MEDIA_DIR).join(file_name(&target)),
+            proxy_path: None,
+            thumbnail_path: None,
+            ..media.clone()
+        })
+    }
+
     /// Coupe les silences de la voix sur toute la timeline. Retourne la durée gagnée.
     pub async fn cut_silences(&self, origin: Origin) -> Result<f64> {
         let before = self.state();
@@ -829,8 +977,21 @@ impl Engine {
         self.emit(Event::McpActivity);
     }
 
-    /// Demande l'accord de l'utilisateur dans l'UI. Sans réponse, c'est un refus.
+    /// Réglage de l'utilisateur : aucun outil MCP ne doit y donner accès.
+    pub fn set_auto_accept(&self, enabled: bool) {
+        self.auto_accept.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn auto_accept(&self) -> bool {
+        self.auto_accept.load(Ordering::Relaxed)
+    }
+
+    /// Demande l'accord de l'utilisateur dans l'UI, sauf s'il l'a donné une fois pour
+    /// toutes. Sans réponse, c'est un refus.
     pub async fn confirm(&self, title: String, detail: String) -> Result<()> {
+        if self.auto_accept() {
+            return Ok(());
+        }
         let id = Uuid::new_v4();
         let (sender, receiver) = oneshot::channel();
         lock(&self.confirmations).insert(id, sender);
@@ -899,6 +1060,10 @@ impl Editor {
             mcp_edits: self.history.mcp_count(),
         }
     }
+}
+
+fn is_clean(media: &MediaItem) -> bool {
+    media.file_name().contains(denoise::SUFFIX)
 }
 
 fn transcript_file(dir: &Path, media_id: Uuid) -> PathBuf {

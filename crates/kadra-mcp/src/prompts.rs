@@ -12,8 +12,8 @@ user's screen; they see every change and can undo it.
 - Prefer edit_batch for several related edits (one undo step, all or nothing, only the final \
 state has to be valid) and cut_ranges to remove passages from the whole timeline.
 - Check the visual result with get_frames.
-- import_media and export wait for the user's approval in the app. Never ask again after a \
-refusal.";
+- import_media and export may wait for the user's approval in the app. Never ask again after \
+a refusal.";
 
 pub const ALIGN_VOICE: &str = "\
 Align the voice-over with the scenes of my edit.
@@ -45,7 +45,7 @@ Turn my raw footage into a finished vertical short.
 3. Tell me your plan in a few lines: hook, order of the scenes, target duration under 60 s.
 4. Build the rough cut with edit_batch: strongest shot first, no dead time, voice aligned \
 with the picture, music lower than the voice.
-5. Remove silences with cut_ranges.
+5. If someone speaks, clean the voice with clean_voice. Then remove silences with cut_ranges.
 6. Reframe landscape or badly centred shots with set_framing.
 7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
 someone speaks, transcribe the voice and call add_captions, last of all.

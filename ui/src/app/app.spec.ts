@@ -75,7 +75,13 @@ class FakeBackend {
   listJobs = () => Promise.resolve([]);
   mcpJournal = () => Promise.resolve([]);
   mcpInfo = () =>
-    Promise.resolve({ port: 7717, url: 'http://127.0.0.1:7717/mcp', token: 'T', error: null });
+    Promise.resolve({
+      port: 7717,
+      url: 'http://127.0.0.1:7717/mcp',
+      token: 'T',
+      error: null,
+      auto_accept: false,
+    });
   edit = (intent: EditIntent) => {
     this.edits.push(intent);
     return Promise.resolve({ label: '', clip_id: null, revision: 2 });

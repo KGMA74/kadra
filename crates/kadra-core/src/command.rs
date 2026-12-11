@@ -370,6 +370,29 @@ clip_command!(
 );
 
 clip_command!(
+    /// Remplace un média par un autre de même durée, dans tous les clips.
+    ReplaceMedia { from: Uuid, to: Uuid },
+    "Remplacer un média",
+    |this, saved, project| {
+        let uses = |c: &Clip| c.media_id == Some(this.from);
+        let tracks: Vec<Uuid> = project
+            .tracks
+            .iter()
+            .filter(|t| t.clips.iter().any(uses))
+            .map(|t| t.id)
+            .collect();
+        saved.edit(project, &tracks, |p| {
+            for clip in p.tracks.iter_mut().flat_map(|t| &mut t.clips) {
+                if clip.media_id == Some(this.from) {
+                    clip.media_id = Some(this.to);
+                }
+            }
+            Ok(())
+        })
+    }
+);
+
+clip_command!(
     SetFraming {
         clip_id: Uuid,
         framing: Framing
@@ -798,6 +821,27 @@ mod tests {
         let (track, media) = (p.tracks[1].id, p.media[0].id);
         let after = check(p, AddClip::new(track, clip(media, 8.0, 0.0, 2.0)));
         assert_eq!(after.tracks[1].clips.len(), 3);
+    }
+
+    #[test]
+    fn replace_media() {
+        let mut p = sample();
+        let from = p.media[0].id;
+        let copy = media("propre.mp4", 20.0, true);
+        let to = copy.id;
+        p.media.push(copy);
+        let after = check(p, ReplaceMedia::new(from, to));
+        assert!(after.tracks[1].clips.iter().all(|c| c.media_id == Some(to)));
+        assert_ne!(after.tracks[2].clips[0].media_id, Some(to));
+    }
+
+    #[test]
+    fn replace_media_in_a_locked_track() {
+        let mut p = sample();
+        let from = p.media[0].id;
+        p.tracks[1].locked = true;
+        let error = check_refused(p, ReplaceMedia::new(from, Uuid::new_v4()));
+        assert!(matches!(error, Error::TrackLocked(_)));
     }
 
     #[test]

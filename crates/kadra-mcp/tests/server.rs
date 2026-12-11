@@ -139,6 +139,7 @@ async fn lists_everything_from_the_spec() {
         "list_jobs",
         "cancel_job",
         "transcribe",
+        "clean_voice",
         "get_transcript",
         "find_hesitations",
         "add_captions",
@@ -406,6 +407,25 @@ async fn refusals() {
         .fails("add_clip", json!({"media_id": media.id, "start": 0.5}))
         .await;
     assert!(error.contains("chevauchent"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accepts_by_itself_when_the_user_chose_so() {
+    let Some(h) = start().await else { return };
+    h.write_voice();
+    let mut events = h.engine.subscribe();
+    h.engine.set_auto_accept(true);
+    h.ok("import_media", json!({"path": "voix.wav"})).await;
+    while let Ok(event) = events.try_recv() {
+        assert!(!matches!(event, Event::Confirm(_)));
+    }
+    // Le dossier du projet reste la limite.
+    h.fails("import_media", json!({"path": "C:/Windows/Media/tada.wav"}))
+        .await;
+
+    h.engine.set_auto_accept(false);
+    h.answer_next(false);
+    h.fails("export", json!({"preset": "shorts_9x16"})).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

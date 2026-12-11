@@ -20,6 +20,7 @@ pub enum JobKind {
     Preview,
     Export,
     Transcribe,
+    Clean,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

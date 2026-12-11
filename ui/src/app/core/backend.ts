@@ -57,6 +57,7 @@ export class Backend {
   pickProject = () => invoke<boolean>('pick_project');
   saveProject = () => invoke<void>('save_project');
   captionTimeline = () => invoke<number>('caption_timeline');
+  cleanTimeline = () => invoke<number>('clean_timeline');
   cutSilences = () => invoke<number>('cut_silences');
   export = (preset: Preset, name: string | null) => invoke<Job>('export', { preset, name });
   listJobs = () => invoke<Job[]>('list_jobs');
@@ -66,6 +67,7 @@ export class Backend {
   mcpInfo = () => invoke<McpInfo>('mcp_info');
   setMcpPort = (port: number) => invoke<McpInfo>('set_mcp_port', { port });
   regenerateMcpToken = () => invoke<McpInfo>('regenerate_mcp_token');
+  setAutoAccept = (enabled: boolean) => invoke<McpInfo>('set_auto_accept', { enabled });
   resolveConfirmation = (id: string, accepted: boolean) =>
     invoke<void>('resolve_confirmation', { id, accepted });
 }

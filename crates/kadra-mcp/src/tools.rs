@@ -300,6 +300,18 @@ impl KadraServer {
     // --- Paroles ----------------------------------------------------------
 
     #[tool(
+        description = "Clean the voice of a media, on this computer: remove background noise, \
+                       make speech clearer and even out its level. The cleaned copy replaces \
+                       the original in every clip (one undo step). Returns a job: wait for it \
+                       with get_job, then read the project again. Not for music."
+    )]
+    async fn clean_voice(&self, Parameters(args): Parameters<MediaArgs>) -> CallToolResult {
+        let name = self.media_name(args.media_id);
+        let work = async { self.engine.start_cleaning(args.media_id, Origin::Mcp) };
+        self.run("clean_voice", name, true, work).await
+    }
+
+    #[tool(
         description = "Transcribe the speech of a media, word by word, on this computer. \
                        Returns a job: wait for it with get_job, then read get_transcript."
     )]
@@ -382,8 +394,8 @@ impl KadraServer {
     // --- Édition ----------------------------------------------------------
 
     #[tool(
-        description = "Import a file of the project folder. The user has to accept in the app; \
-                       do not ask again if they refuse."
+        description = "Import a file of the project folder. The user may have to accept in \
+                       the app; do not ask again if they refuse."
     )]
     async fn import_media(&self, Parameters(args): Parameters<PathArgs>) -> CallToolResult {
         let work = async {
@@ -546,8 +558,8 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Export the final video to the project's exports folder. The user has to \
-                       accept in the app. Returns a job to follow with get_job."
+        description = "Export the final video to the project's exports folder. The user may \
+                       have to accept in the app. Returns a job to follow with get_job."
     )]
     async fn export(&self, Parameters(args): Parameters<ExportArgs>) -> CallToolResult {
         let (preset, label) = match args.preset {

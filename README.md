@@ -14,8 +14,8 @@ Claude ne reçoit que ce qu'il consulte (images du montage, transcriptions).
 - **Cadrage** : remplir ou garder l'image entière sur fond flouté, zoom fixe ou progressif,
   vitesse de ×0,25 à ×4, images fixes, transitions.
 - **Textes** : six modèles, animations mot à mot (karaoké, un mot à la fois, rebond…).
-- **Voix** : transcription locale par whisper, sous-titres automatiques, coupe des silences
-  et des hésitations.
+- **Voix** : nettoyage du bruit, transcription locale par whisper, sous-titres automatiques,
+  coupe des silences et des hésitations.
 - **Son** : volume, fondus, musique baissée automatiquement sous la voix.
 - **Export** : Shorts 1080×1920 ou YouTube 1920×1080, en H.264/AAC.
 
@@ -56,7 +56,8 @@ Vous gardez la main :
 
 - le serveur n'écoute que sur `127.0.0.1` et exige un jeton ;
 - Claude ne voit que le dossier du projet ;
-- importer et exporter attendent votre accord dans Kadra ;
+- importer et exporter attendent votre accord dans Kadra, sauf si vous cochez « Accepter sans
+  demander » ;
 - chaque action apparaît dans le **journal MCP**, et **Annuler tout** défait les siennes sans
   toucher aux vôtres.
 

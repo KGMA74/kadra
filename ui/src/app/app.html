@@ -35,6 +35,13 @@
     <p class="muted">Demandé par Claude.</p>
     <div class="actions">
       <button class="btn" (click)="store.answer(request.id, false)">Refuser</button>
+      <button
+        class="btn"
+        title="Réglable dans « Connexion MCP »"
+        (click)="store.acceptAlways(request.id)"
+      >
+        Toujours accepter
+      </button>
       <button class="btn primary" (click)="store.answer(request.id, true)">Accepter</button>
     </div>
   </dialog>
