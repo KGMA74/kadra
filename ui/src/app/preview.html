@@ -1,10 +1,50 @@
 <div class="stage">
-  <div #frame class="frame" (pointerdown)="store.select(null)">
+  <div
+    #frame
+    class="frame"
+    (pointerdown)="grab($event)"
+    (pointermove)="dragImage($event)"
+    (pointerup)="dropImage()"
+    (pointercancel)="dropImage()"
+  >
+    <svg class="looks" aria-hidden="true">
+      @for (source of videos(); track source.clip.id) {
+        @if (graded(source.clip)) {
+          @let level = levels(source.clip.effects);
+          <filter [attr.id]="'look-' + source.clip.id" color-interpolation-filters="sRGB">
+            <feComponentTransfer>
+              <feFuncR
+                type="linear"
+                [attr.slope]="level.slopes[0]"
+                [attr.intercept]="level.offset"
+              />
+              <feFuncG
+                type="linear"
+                [attr.slope]="level.slopes[1]"
+                [attr.intercept]="level.offset"
+              />
+              <feFuncB
+                type="linear"
+                [attr.slope]="level.slopes[2]"
+                [attr.intercept]="level.offset"
+              />
+            </feComponentTransfer>
+            <feColorMatrix type="saturate" [attr.values]="source.clip.effects.saturation" />
+          </filter>
+        }
+      }
+    </svg>
+
     @for (source of videos(); track source.clip.id) {
       <div
         #shot
         class="shot"
         [class.whole]="source.clip.framing.fit !== 'cover'"
+        [class.overlay]="source.clip.framing.fit === 'overlay'"
+        [class.graded]="graded(source.clip)"
+        [class.blurred]="source.clip.effects.blur > 0 && source.clip.framing.fit !== 'overlay'"
+        [style.--spread]="1 + source.clip.effects.blur * 0.12"
+        [style.--look]="look(source.clip)"
         [attr.data-clip]="source.clip.id"
         [style.z-index]="source.layer"
         [style.--at]="aim(source.clip)"
@@ -61,6 +101,10 @@
         }
       </div>
     }
+
+    <div #outline class="outline">
+      <span class="grip"></span>
+    </div>
 
     @if (waiting(); as message) {
       <p class="waiting">{{ message }}</p>

@@ -222,6 +222,10 @@ macro_rules! clip_command {
     };
 }
 
+mod motion;
+
+pub use motion::{SetEffects, SetKeyframes, SetTransform};
+
 clip_command!(
     AddClip {
         track_id: Uuid,
@@ -311,6 +315,7 @@ clip_command!(
 
         saved.edit(project, &[track_id], |p| {
             let clip = clip_in(p, track_id, this.clip_id)?;
+            clip.shift_keys(this.start - clip.start);
             clip.start = this.start;
             clip.in_point = this.in_point;
             clip.out_point = this.out_point;
@@ -466,6 +471,7 @@ clip_command!(
         saved.edit(project, &[track_id], |p| {
             let clip = clip_in(p, track_id, this.clip_id)?;
             let old_end = clip.end();
+            clip.stretch_keys(clip.speed / this.speed);
             clip.speed = this.speed;
             clip.fit_fades();
             let shift = clip.end() - old_end;

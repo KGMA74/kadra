@@ -17,6 +17,9 @@ function state(revision: number, start = 0): ProjectState {
     fade_out: 0,
     speed: 1,
     framing: { fit: 'cover' as const, zoom: 1, zoom_end: 1, x: 0.5, y: 0.5 },
+    transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
+    keyframes: [],
+    effects: { brightness: 1, contrast: 1, saturation: 1, warmth: 0, blur: 0 },
     transition: null,
     text: {
       animation: 'none' as const,
@@ -240,6 +243,21 @@ describe('App', () => {
     select.value = '60';
     select.dispatchEvent(new Event('change'));
     expect(backend.edits).toEqual([{ type: 'set_project', fps: 60 }]);
+  });
+
+  it('pose une image clé à la tête de lecture', async () => {
+    store.select('c1');
+    await settle();
+    (element.querySelector('[aria-label="Image clé : Opacité"]') as HTMLButtonElement).click();
+
+    expect(backend.edits).toEqual([
+      {
+        type: 'set_keyframes',
+        clip_id: 'c1',
+        property: 'opacity',
+        keyframes: [{ time: 0, value: 1, easing: 'ease' }],
+      },
+    ]);
   });
 
   it('demande avant de retirer un média utilisé', async () => {

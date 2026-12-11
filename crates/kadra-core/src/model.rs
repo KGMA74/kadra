@@ -8,8 +8,10 @@ use uuid::Uuid;
 
 use crate::{paths, Error, Result};
 
+mod motion;
 mod text;
 
+pub use motion::{Easing, Effects, Keyframe, Property, Transform};
 pub use text::{Animation, TextStyle, TextWord};
 
 /// Tolérance de comparaison entre deux instants.
@@ -89,6 +91,13 @@ pub struct Clip {
     #[serde(default)]
     pub framing: Framing,
 
+    #[serde(default)]
+    pub transform: Transform,
+    #[serde(default)]
+    pub keyframes: Vec<Keyframe>,
+    #[serde(default)]
+    pub effects: Effects,
+
     /// Entrée en scène, par-dessus la fin du clip précédent.
     #[serde(default)]
     pub transition: Option<Transition>,
@@ -108,6 +117,28 @@ pub enum TransitionKind {
 
     /// Éclair blanc.
     Flash,
+
+    /// Depuis le noir.
+    Black,
+
+    /// Grossi, il reprend sa taille en apparaissant.
+    Zoom,
+
+    /// Se découvre comme un rideau, en allant vers la gauche.
+    WipeLeft,
+    WipeRight,
+    WipeUp,
+    WipeDown,
+
+    /// Se découvre par un cercle qui s'ouvre.
+    Circle,
+}
+
+impl TransitionKind {
+    /// Le clip précédent reste-t-il visible dessous ?
+    pub fn shows_previous(self) -> bool {
+        !matches!(self, Self::Flash | Self::Black)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -133,6 +164,9 @@ pub enum Fit {
 
     /// Image entière, sur elle-même agrandie et floutée.
     Blur,
+
+    /// Image entière, qui laisse voir les pistes du dessous autour d'elle.
+    Overlay,
 }
 
 /// Cadrage d'une vidéo ou d'une image.
@@ -250,6 +284,9 @@ impl Clip {
             fade_out: 0.0,
             speed: 1.0,
             framing: Framing::default(),
+            transform: Transform::default(),
+            keyframes: Vec::new(),
+            effects: Effects::default(),
             transition: None,
             text: None,
         }
@@ -282,6 +319,7 @@ impl Clip {
         let mut part = self.clone();
         part.out_point = self.source_at(time);
         part.framing.zoom_end = self.zoom_at(time);
+        part.keys_before(time - self.start);
         part.fade_out = 0.0;
         part.fit_fades();
         part
@@ -293,6 +331,7 @@ impl Clip {
         part.start = time;
         part.in_point = self.source_at(time);
         part.framing.zoom = self.zoom_at(time);
+        part.keys_after(time - self.start);
         part.fade_in = 0.0;
         part.transition = None;
         part.rebase_text();
@@ -553,6 +592,7 @@ impl Project {
         }
 
         clip.framing.validate()?;
+        clip.validate_motion()?;
         if let Some(transition) = &clip.transition {
             if track.kind != TrackKind::Video {
                 return Err(Error::invalid(

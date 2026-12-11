@@ -166,8 +166,15 @@ impl Engine {
         let source = dir.join(&media.path);
         let cache = Path::new(CACHE_DIR);
 
+        // Une image peut être transparente par endroits, ce que le JPEG ignore.
+        let picture = if media.still && keeps_alpha(&media.path) {
+            "png"
+        } else {
+            "jpg"
+        };
+
         if media.has_video() {
-            let relative = cache.join("thumbs").join(format!("{}.jpg", media.id));
+            let relative = cache.join("thumbs").join(format!("{}.{picture}", media.id));
             let target = dir.join(&relative);
             tokio::fs::create_dir_all(dir.join(cache).join("thumbs")).await?;
             let duration = if media.still { 0.0 } else { media.duration };
@@ -176,7 +183,7 @@ impl Engine {
         }
 
         let ext = match (media.still, media.has_video()) {
-            (true, _) => "jpg",
+            (true, _) => picture,
             (_, true) => "mp4",
             _ => "m4a",
         };

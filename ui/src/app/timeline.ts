@@ -944,6 +944,7 @@ export class Timeline {
     }
 
     this.drawFades(ctx, box, clip);
+    this.drawKeys(ctx, box, clip, selected);
     this.drawLabel(ctx, box, clip, media);
     ctx.restore();
 
@@ -1003,6 +1004,24 @@ export class Timeline {
       ctx.moveTo(x, bottom);
       ctx.lineTo(to, y);
       ctx.stroke();
+    }
+  }
+
+  /** Un losange par image clé. */
+  private drawKeys(ctx: CanvasRenderingContext2D, box: Box, clip: Clip, selected: boolean): void {
+    const times = new Set(clip.keyframes.map((k) => Math.round(k.time * 100)));
+    const y = box.y + box.height - 6;
+    ctx.fillStyle = selected ? '#f2c21a' : 'rgb(255 255 255 / 0.75)';
+
+    for (const time of times) {
+      const x = box.x + (time / 100) * this.zoom();
+
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 4, y);
+      ctx.lineTo(x, y + 4);
+      ctx.lineTo(x - 4, y);
+      ctx.fill();
     }
   }
 

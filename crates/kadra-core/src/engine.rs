@@ -29,7 +29,7 @@ use crate::{
         Batch, CutRanges, EditCommand, History, ImportMedia, Origin, ReplaceMedia, SetCaptions,
     },
     denoise,
-    ffmpeg::{has_extension, Ffmpeg, MediaInfo},
+    ffmpeg::{has_extension, keeps_alpha, Ffmpeg, MediaInfo},
     intent::{self, BatchOutcome, EditIntent, EditOutcome, TextPatch, TimeRange},
     jobs::{Job, JobKind, JobStatus, Jobs},
     model::{file_name, MediaItem, Project, TextStyle, TrackRole},
@@ -384,6 +384,15 @@ impl Editor {
         let mut project = storage::load_or_create(&dir)?;
         // Le cache a pu être vidé.
         for media in &mut project.media {
+            // Les anciens aperçus, en JPEG, perdaient la transparence.
+            let opaque = |p: &PathBuf| p.extension().is_some_and(|e| e == "jpg");
+            if media.still
+                && keeps_alpha(&media.path)
+                && media.proxy_path.as_ref().is_some_and(opaque)
+            {
+                media.proxy_path = None;
+            }
+
             for path in [&mut media.proxy_path, &mut media.thumbnail_path] {
                 if path.as_ref().is_some_and(|p| !dir.join(p).is_file()) {
                     *path = None;

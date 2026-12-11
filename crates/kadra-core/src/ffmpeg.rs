@@ -263,7 +263,7 @@ impl Ffmpeg {
             .await
     }
 
-    /// Aperçu JPEG d'une image fixe.
+    /// Aperçu d'une image fixe.
     pub async fn still_proxy(&self, source: &Path, target: &Path) -> Result<()> {
         self.still_frame(source, target, &[], "scale='min(1080,iw)':-2")
             .await
@@ -382,6 +382,11 @@ impl Ffmpeg {
 
         self.run(args).await
     }
+}
+
+/// Une image de ce format peut-elle être transparente ?
+pub fn keeps_alpha(path: &Path) -> bool {
+    has_extension(path, &["png", "webp"])
 }
 
 pub fn is_image(path: &Path) -> bool {

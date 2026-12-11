@@ -1,0 +1,23 @@
+---
+source: crates/kadra-core/src/render/graph/tests.rs
+expression: plan.graph
+---
+color=c=black:s=1080x1920:r=30,trim=end_frame=240,format=yuv420p[v1];
+[0:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=end=8.000000[a2];
+[1:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=end=6.000000,adelay=24000S:all=1[a3];
+[2:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=increase:out_range=tv,crop=1080:1920,setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone,trim=end_frame=135,format=rgb24,colorchannelmixer=rr=0.2130:rg=0.7150:rb=0.0720:gr=0.2130:gg=0.7150:gb=0.0720:br=0.2130:bg=0.7150:bb=0.0720,format=yuv420p,gblur=sigma=38.40,format=yuva420p,lutyuv=a=val*0.5000,rotate=a='12.00000*PI/180':ow='2*ceil(hypot(iw,ih)/2)':oh=ow:c=black@0,setpts=PTS-STARTPTS+0.000000/TB[c4];
+[v1][c4]overlay=eof_action=pass:x='(W-w)/2':y='(H-h)/2':enable='between(n,0,134)'[v5];
+[2:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=end=4.000000[a6];
+[3:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=decrease:out_range=tv,format=yuva420p,pad=1080:1920:(ow-iw)*0.5000:(oh-ih)*0.5000:color=black@0,crop=1080:1920,setsar=1,tpad=stop=-1:stop_mode=clone,trim=end_frame=120,fps=30,settb=AVTB,format=yuva444p,split=2[s7][s8];
+[s8]lutyuv=a=0[s9];
+[s9][s7]xfade=transition=circleopen:duration=0.500000:offset=0.000000,format=yuva420p,format=yuva420p,fade=t=out:st=3.500000:d=0.500000:alpha=1,format=yuva420p,sendcmd=f=o0.txt,colorchannelmixer@o0=aa=0.0000,format=yuva420p,scale=w='max(2,2*trunc(iw*(lt(t,0.500000)*1.00000+gte(t,0.500000)*lt(t,2.000000)*(1.00000-0.70000*(((t-0.500000)/1.500000)*((t-0.500000)/1.500000)*(3-2*((t-0.500000)/1.500000))))+gte(t,2.000000)*0.30000)/2))':h='max(2,2*trunc(ih*(lt(t,0.500000)*1.00000+gte(t,0.500000)*lt(t,2.000000)*(1.00000-0.70000*(((t-0.500000)/1.500000)*((t-0.500000)/1.500000)*(3-2*((t-0.500000)/1.500000))))+gte(t,2.000000)*0.30000)/2))':eval=frame,setpts=PTS-STARTPTS+4.000000/TB[c10];
+[v5][c10]overlay=eof_action=pass:x='(W-w)/2+W*(lt((t-4.000000),0.000000)*-0.50000+gte((t-4.000000),0.000000)*lt((t-4.000000),1.000000)*(-0.50000+0.75000*((((t-4.000000)-0.000000)/1.000000)*(((t-4.000000)-0.000000)/1.000000)*(3-2*(((t-4.000000)-0.000000)/1.000000))))+gte((t-4.000000),1.000000)*0.25000)':y='(H-h)/2':enable='between(n,120,239)'[v11];
+[3:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=end=4.000000,volume='pow(10,(lt(t,0.000000)*-20.00000+gte(t,0.000000)*lt(t,1.000000)*(-20.00000+20.00000*(((t-0.000000)/1.000000)*((t-0.000000)/1.000000)*(3-2*((t-0.000000)/1.000000))))+gte(t,1.000000)*0.00000)/20)':eval=frame,afade=t=out:st=3.500000:d=0.500000,adelay=192000S:all=1[a12];
+[v11]ass=f=subs1.ass:fontsdir=.[v13];
+[v13]format=yuv420p[vout];
+[a6][a12]amix=inputs=2:duration=longest:normalize=0,apad=whole_dur=8.000000,atrim=end=8.000000[a14];
+[a3]apad=whole_dur=8.000000,atrim=end=8.000000[a15];
+[a2]apad=whole_dur=8.000000,atrim=end=8.000000[a16];
+[a15]asplit=2[a17][a18];
+[a16][a18]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[a19];
+[a14][a17][a19]amix=inputs=3:duration=longest:normalize=0,alimiter=limit=0.95:level=false[aout]

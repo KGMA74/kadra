@@ -191,23 +191,60 @@ export function fadeAt(clip: Clip, time: number): number {
 /** Temps pendant lequel un clip reste visible sous la transition du suivant. */
 export function tailOf(clip: Clip, next: Clip | undefined): number {
   const transition = next?.transition;
-  if (!next || !transition || transition.kind === 'flash') return 0;
+  if (!next || !transition || ['flash', 'black'].includes(transition.kind)) return 0;
 
   return Math.abs(next.start - clipEnd(clip)) < 0.02 ? transition.duration : 0;
 }
 
-/** Entrée en scène d'un clip : décalages en fraction de l'image, éclair blanc de 0 à 1. */
-export function entrance(
-  clip: Clip,
-  time: number,
-): { opacity: number; x: number; y: number; flash: number } {
-  const state = { opacity: 1, x: 0, y: 0, flash: 0 };
+export interface Entrance {
+  opacity: number;
+
+  /** Décalages, en fraction de l'image. */
+  x: number;
+  y: number;
+  scale: number;
+
+  /** Éclair blanc, de 0 à 1. */
+  flash: number;
+
+  /** Partie visible, en CSS. */
+  clip: string;
+  mask: string;
+}
+
+/** Entrée en scène d'un clip. */
+export function entrance(clip: Clip, time: number): Entrance {
+  const state = { opacity: 1, x: 0, y: 0, scale: 1, flash: 0, clip: '', mask: '' };
   if (!clip.transition) return state;
 
   const { kind, duration } = clip.transition;
   const progress = clamp((time - clip.start) / duration, 0, 1);
   const left = (1 - progress) ** 3;
-  if (kind === 'crossfade') state.opacity = progress;
+  if (kind === 'crossfade' || kind === 'black') state.opacity = progress;
+  if (kind === 'zoom') {
+    state.opacity = progress;
+    state.scale = 1 + 0.35 * left;
+  }
+
+  if (progress < 1) {
+    const hidden = `${(1 - progress) * 100}%`;
+    if (kind === 'wipe_left') state.clip = `inset(0 0 0 ${hidden})`;
+    if (kind === 'wipe_right') state.clip = `inset(0 ${hidden} 0 0)`;
+    if (kind === 'wipe_up') state.clip = `inset(${hidden} 0 0 0)`;
+    if (kind === 'wipe_down') state.clip = `inset(0 0 ${hidden} 0)`;
+
+    if (kind === 'circle') {
+      // Le même bord fondu que la transition `circleopen` de ffmpeg.
+      const inner = (progress - 0.5) * 300;
+      const stops = [0, 0.2, 0.4, 0.6, 0.8, 1].map((s) => {
+        const opacity = 1 - s * s * (3 - 2 * s);
+        return `rgb(0 0 0 / ${opacity.toFixed(3)}) ${(inner + s * 100).toFixed(2)}%`;
+      });
+
+      state.mask = `radial-gradient(circle farthest-corner, ${stops.join(', ')})`;
+    }
+  }
+
   if (kind === 'flash') state.flash = 1 - progress;
   if (kind === 'slide_left') state.x = left;
   if (kind === 'slide_right') state.x = -left;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::{
     tests::{clip, sample, still, text_clip},
-    Animation, Transition,
+    Animation, Easing, Fit, Framing, Keyframe, Property, Transition, TransitionKind,
 };
 
 #[test]
@@ -186,6 +186,53 @@ fn transitions_and_animated_text() {
     assert!(middle.graph.contains("colorchannelmixer=aa=0.4000"));
     let text = frame(&p, 1.5, (1080, 1920)).unwrap();
     assert!(text.graph.contains("setpts=PTS+1.500000/TB,ass="));
+}
+
+#[test]
+fn movement_effects_and_masks() {
+    let mut p = sample();
+    let [a, b] = &mut p.tracks[1].clips[..] else {
+        panic!("deux clips attendus")
+    };
+
+    a.transform.rotation = 12.0;
+    a.transform.opacity = 0.5;
+    a.effects.saturation = 0.0;
+    a.effects.blur = 0.5;
+
+    let key = |time, value| Keyframe {
+        property: Property::X,
+        time,
+        value,
+        easing: Easing::Ease,
+    };
+
+    b.set_keys(Property::X, vec![key(0.0, -0.5), key(1.0, 0.25)]);
+    b.set_keys(Property::Scale, vec![key(0.5, 1.0), key(2.0, 0.3)]);
+    b.set_keys(Property::Opacity, vec![key(0.0, 0.0), key(1.0, 1.0)]);
+    b.set_keys(Property::Volume, vec![key(0.0, -20.0), key(1.0, 0.0)]);
+    b.framing.fit = Fit::Overlay;
+    b.fade_out = 0.5;
+    b.transition = Some(Transition {
+        kind: TransitionKind::Circle,
+        duration: 0.5,
+    });
+
+    p.validate().unwrap();
+    let plan = timeline(&p, (1080, 1920)).unwrap();
+    insta::assert_snapshot!(plan.graph);
+
+    let opacity = &plan
+        .files
+        .iter()
+        .find(|(name, _)| name == "o0.txt")
+        .unwrap()
+        .1;
+    assert_eq!(opacity.lines().count(), 120);
+    assert!(opacity.contains("\n0.483333 colorchannelmixer@o0 aa 0.5000;\n"));
+
+    let middle = frame(&p, 4.1, (1080, 1920)).unwrap().graph;
+    assert!(middle.contains("xfade=transition=circleopen:duration=1.000000:offset=-0.200000"));
 }
 
 #[test]

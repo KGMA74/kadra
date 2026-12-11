@@ -534,6 +534,40 @@ impl KadraServer {
     }
 
     #[tool(
+        description = "Place a video, image or text clip in the picture: position, size, \
+                       rotation, opacity. Missing values do not change. For a movement, use \
+                       set_keyframes."
+    )]
+    async fn set_transform(
+        &self,
+        Parameters(args): Parameters<SetTransformArgs>,
+    ) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("set_transform", summary, args).await
+    }
+
+    #[tool(
+        description = "Animate one property of a clip over time with keyframes: x, y, scale, \
+                       rotation, opacity or volume. Keep movements short (0.3 to 0.8 s)."
+    )]
+    async fn set_keyframes(
+        &self,
+        Parameters(args): Parameters<SetKeyframesArgs>,
+    ) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("set_keyframes", summary, args).await
+    }
+
+    #[tool(
+        description = "Grade a video or image clip: brightness, contrast, colours, warmth, \
+                       blur. Missing values do not change. Keep it subtle."
+    )]
+    async fn set_effects(&self, Parameters(args): Parameters<SetEffectsArgs>) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("set_effects", summary, args).await
+    }
+
+    #[tool(
         description = "Set how a video or image clip comes in over the previous one, which \
                        stays visible underneath during the transition. Use sparingly: most \
                        cuts need none."

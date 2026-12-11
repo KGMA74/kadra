@@ -1,4 +1,5 @@
 import { Clip, clipEnd, formatTime, sourceAt, timecode, Track, zoomAt } from './models';
+import { NO_EFFECTS, NO_TRANSFORM } from './motion';
 import {
   clipToSplit,
   ellipsis,
@@ -30,6 +31,9 @@ function clip(id: string, start: number, duration: number, inPoint = 0): Clip {
     fade_out: 0,
     speed: 1,
     framing: { fit: 'cover', zoom: 1, zoom_end: 1, x: 0.5, y: 0.5 },
+    transform: NO_TRANSFORM,
+    keyframes: [],
+    effects: NO_EFFECTS,
     transition: null,
     text: null,
   };
@@ -189,7 +193,7 @@ describe('transitions', () => {
   });
 
   it('fait entrer le clip', () => {
-    expect(entrance(b, 2)).toEqual({ opacity: 1, x: 1, y: 0, flash: 0 });
+    expect(entrance(b, 2)).toMatchObject({ opacity: 1, x: 1, y: 0, flash: 0 });
     expect(entrance(b, 2.5).x).toBe(0);
     expect(entrance(a, 0).opacity).toBe(1);
     const fade: Clip = { ...b, transition: { kind: 'crossfade', duration: 0.5 } };

@@ -33,7 +33,19 @@ export const FONTS = [
 ];
 
 export type TransitionKind =
-  'crossfade' | 'slide_left' | 'slide_right' | 'slide_up' | 'slide_down' | 'flash';
+  | 'crossfade'
+  | 'slide_left'
+  | 'slide_right'
+  | 'slide_up'
+  | 'slide_down'
+  | 'flash'
+  | 'black'
+  | 'zoom'
+  | 'wipe_left'
+  | 'wipe_right'
+  | 'wipe_up'
+  | 'wipe_down'
+  | 'circle';
 
 export interface Transition {
   kind: TransitionKind;
@@ -61,7 +73,36 @@ export interface TextStyle {
   word_times: number[];
 }
 
-export type Fit = 'cover' | 'contain' | 'blur';
+export type Fit = 'cover' | 'contain' | 'blur' | 'overlay';
+
+/** Place et taille de l'image, par rapport à sa position normale. */
+export interface Transform {
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+}
+
+export type Property = keyof Transform | 'volume';
+export type Easing = 'linear' | 'ease' | 'hold';
+
+export interface Keyframe {
+  property: Property;
+
+  /** Depuis le début du clip. */
+  time: number;
+  value: number;
+  easing: Easing;
+}
+
+export interface Effects {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+  blur: number;
+}
 
 export interface Framing {
   fit: Fit;
@@ -82,6 +123,9 @@ export interface Clip {
   fade_out: number;
   speed: number;
   framing: Framing;
+  transform: Transform;
+  keyframes: Keyframe[];
+  effects: Effects;
   transition: Transition | null;
   text: TextStyle | null;
 }
@@ -219,6 +263,14 @@ export type EditIntent =
   | ({ type: 'update_text'; clip_id: string } & TextPatch)
   | { type: 'set_audio'; clip_id: string; volume_db?: number; fade_in?: number; fade_out?: number }
   | ({ type: 'set_framing'; clip_id: string } & Partial<Framing>)
+  | ({ type: 'set_transform'; clip_id: string } & Partial<Transform>)
+  | {
+      type: 'set_keyframes';
+      clip_id: string;
+      property: Property;
+      keyframes: { time: number; value: number; easing: Easing }[];
+    }
+  | ({ type: 'set_effects'; clip_id: string } & Partial<Effects>)
   | { type: 'set_transition'; clip_id: string; kind?: TransitionKind; duration?: number }
   | { type: 'set_speed'; clip_id: string; speed: number; ripple?: boolean }
   | {

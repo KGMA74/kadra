@@ -78,8 +78,8 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 
 ## 15. Image et son
 - [x] Polices au choix
-- [ ] Position, taille, rotation et opacité d'un clip, animées par images clés
-- [ ] Effets (couleurs, flou), ombres, nouvelles transitions
+- [x] Position, taille, rotation et opacité d'un clip, animées par images clés
+- [x] Effets (couleurs, flou), ombres, nouvelles transitions
 - [ ] Emojis et mots en couleur
 - [x] Volume réglé à l'export
 

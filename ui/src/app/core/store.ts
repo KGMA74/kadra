@@ -14,8 +14,10 @@ import {
   McpInfo,
   MediaItem,
   ProjectState,
+  Property,
   Track,
 } from './models';
+import { keyAt, keysOf, valueAt, withKey } from './motion';
 import { pasteTime } from './timeline-math';
 
 const CLAUDE_KNOWN = 'kadra.claude-known';
@@ -301,6 +303,64 @@ export class EditorStore {
   async editAll(actions: EditIntent[], label: string): Promise<void> {
     if (actions.length === 1) await this.edit(actions[0]);
     else if (actions.length > 1) await this.editBatch(actions, label);
+  }
+
+  /** Change des réglages d'un clip : à cet instant s'ils ont des images clés. */
+  async setMotion(
+    clip: Clip,
+    values: Partial<Record<Property, number>>,
+    local: number,
+  ): Promise<void> {
+    const actions: EditIntent[] = [];
+    const fixed: Partial<Record<Property, number>> = {};
+
+    for (const [name, value] of Object.entries(values)) {
+      const property = name as Property;
+
+      if (keysOf(clip, property).length > 0) {
+        const keyframes = withKey(clip, property, local, value);
+        actions.push({ type: 'set_keyframes', clip_id: clip.id, property, keyframes });
+      } else if (property === 'volume') {
+        actions.push({ type: 'set_audio', clip_id: clip.id, volume_db: value });
+      } else {
+        fixed[property] = value;
+      }
+    }
+
+    if (Object.keys(fixed).length > 0) {
+      actions.push({ type: 'set_transform', clip_id: clip.id, ...fixed });
+    }
+
+    await this.editAll(actions, 'Placer un clip');
+  }
+
+  /** Pose ou retire une image clé à cet instant du clip. */
+  toggleKey(clip: Clip, property: Property, local: number): void {
+    const here = keyAt(clip, property, local);
+    const keyframes = here
+      ? keysOf(clip, property)
+          .filter((k) => k !== here)
+          .map(({ time, value, easing }) => ({ time, value, easing }))
+      : withKey(clip, property, local, valueAt(clip, property, local));
+
+    const intent: EditIntent = {
+      type: 'set_keyframes',
+      clip_id: clip.id,
+      property,
+      keyframes,
+    };
+
+    // La dernière retirée, le clip garde la valeur qu'elle avait.
+    if (here && keyframes.length === 0) {
+      const base: EditIntent =
+        property === 'volume'
+          ? { type: 'set_audio', clip_id: clip.id, volume_db: here.value }
+          : { type: 'set_transform', clip_id: clip.id, [property]: here.value };
+
+      void this.editBatch([intent, base], 'Retirer une image clé');
+    } else {
+      void this.edit(intent);
+    }
   }
 
   removeMedia(media: MediaItem): void {

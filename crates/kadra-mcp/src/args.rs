@@ -357,6 +357,21 @@ pub enum TransitionArg {
 
     /// White flash.
     Flash,
+
+    /// Fades in from black.
+    Black,
+
+    /// Starts larger and settles while appearing.
+    Zoom,
+
+    /// Revealed like a curtain moving to the left.
+    WipeLeft,
+    WipeRight,
+    WipeUp,
+    WipeDown,
+
+    /// Revealed by a growing circle.
+    Circle,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -430,6 +445,103 @@ pub enum FitArg {
 
     /// Whole picture over a blurred copy of itself: best for landscape footage.
     Blur,
+
+    /// Whole picture, showing the tracks underneath around it: for logos, stickers and
+    /// pictures placed over the video. Put the clip on a video track above and make it
+    /// smaller with set_transform.
+    Overlay,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetTransformArgs {
+    /// A video, image or text clip.
+    pub clip_id: Uuid,
+
+    /// Shift from the normal position, as a fraction of the canvas width: 0 is in place,
+    /// 0.5 is half a screen to the right.
+    pub x: Option<f64>,
+
+    /// As a fraction of the canvas height; positive is down.
+    pub y: Option<f64>,
+
+    /// 1 is the normal size.
+    pub scale: Option<f64>,
+
+    /// In degrees, clockwise.
+    pub rotation: Option<f64>,
+
+    /// From 0 to 1.
+    pub opacity: Option<f64>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PropertyArg {
+    /// Same units as set_transform.
+    X,
+    Y,
+    Scale,
+    Rotation,
+    Opacity,
+
+    /// In dB, for clips with sound.
+    Volume,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EasingArg {
+    Linear,
+
+    /// Starts and stops gently (default).
+    Ease,
+
+    /// Stays until the next keyframe, then jumps.
+    Hold,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KeyframeArg {
+    /// Seconds after the start of the clip.
+    pub time: f64,
+    pub value: f64,
+
+    /// How to reach the next keyframe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub easing: Option<EasingArg>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetKeyframesArgs {
+    pub clip_id: Uuid,
+    pub property: PropertyArg,
+
+    /// Replaces the keyframes of this property. Empty to remove them.
+    pub keyframes: Vec<KeyframeArg>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetEffectsArgs {
+    pub clip_id: Uuid,
+
+    /// From 0 to 2; 1 is unchanged.
+    pub brightness: Option<f64>,
+
+    /// From 0 to 2; 1 is unchanged.
+    pub contrast: Option<f64>,
+
+    /// From 0 (black and white) to 2; 1 is unchanged.
+    pub saturation: Option<f64>,
+
+    /// From -1 (cold, blue) to 1 (warm, orange).
+    pub warmth: Option<f64>,
+
+    /// From 0 to 1.
+    pub blur: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

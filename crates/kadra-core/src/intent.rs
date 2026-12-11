@@ -7,12 +7,13 @@ use uuid::Uuid;
 use crate::{
     command::{
         AddClip, AddText, AddTrack, Batch, CutRanges, EditCommand, MoveClip, MoveTrack,
-        ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, SetAudio, SetFraming, SetProject,
-        SetSpeed, SetTrack, SetTransition, SplitClip, TrackSettings, TrimClip, UpdateText,
+        ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, SetAudio, SetEffects, SetFraming,
+        SetKeyframes, SetProject, SetSpeed, SetTrack, SetTransform, SetTransition, SplitClip,
+        TrackSettings, TrimClip, UpdateText,
     },
     model::{
-        Animation, Clip, Fit, Framing, Project, TextStyle, Track, TrackKind, TrackRole, Transition,
-        TransitionKind,
+        Animation, Clip, Easing, Fit, Framing, Keyframe, Project, Property, TextStyle, Track,
+        TrackKind, TrackRole, Transition, TransitionKind,
     },
     styles, Error, Result,
 };
@@ -106,6 +107,31 @@ pub enum EditIntent {
         y: Option<f64>,
     },
 
+    SetTransform {
+        clip_id: Uuid,
+        x: Option<f64>,
+        y: Option<f64>,
+        scale: Option<f64>,
+        rotation: Option<f64>,
+        opacity: Option<f64>,
+    },
+
+    /// Remplace les images clés d'un réglage ; aucune pour les retirer.
+    SetKeyframes {
+        clip_id: Uuid,
+        property: Property,
+        keyframes: Vec<KeyframeSpec>,
+    },
+
+    SetEffects {
+        clip_id: Uuid,
+        brightness: Option<f64>,
+        contrast: Option<f64>,
+        saturation: Option<f64>,
+        warmth: Option<f64>,
+        blur: Option<f64>,
+    },
+
     /// Sans `kind`, retire la transition.
     SetTransition {
         clip_id: Uuid,
@@ -164,6 +190,16 @@ pub struct TimeRange {
     pub end: f64,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeyframeSpec {
+    /// Depuis le début du clip.
+    pub time: f64,
+    pub value: f64,
+    #[serde(default)]
+    pub easing: Easing,
+}
+
 /// Champs de chaque intention. serde ignore en silence un champ mal orthographié
 /// (`flatten` l'impose) : c'est ici qu'on le refuse.
 const FIELDS: &[(&str, &[&[&str]])] = &[
@@ -193,6 +229,22 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     (
         "set_framing",
         &[&["clip_id", "fit", "zoom", "zoom_end", "x", "y"]],
+    ),
+    (
+        "set_transform",
+        &[&["clip_id", "x", "y", "scale", "rotation", "opacity"]],
+    ),
+    ("set_keyframes", &[&["clip_id", "property", "keyframes"]]),
+    (
+        "set_effects",
+        &[&[
+            "clip_id",
+            "brightness",
+            "contrast",
+            "saturation",
+            "warmth",
+            "blur",
+        ]],
     ),
     ("set_transition", &[&["clip_id", "kind", "duration"]]),
     ("set_speed", &[&["clip_id", "speed", "ripple"]]),
@@ -584,6 +636,66 @@ impl EditIntent {
                 (Box::new(SetFraming::new(clip_id, framing)), Some(clip_id))
             }
 
+            Self::SetTransform {
+                clip_id,
+                x,
+                y,
+                scale,
+                rotation,
+                opacity,
+            } => {
+                let mut transform = project.clip(clip_id)?.1.transform;
+                transform.x = x.unwrap_or(transform.x);
+                transform.y = y.unwrap_or(transform.y);
+                transform.scale = scale.unwrap_or(transform.scale);
+                transform.rotation = rotation.unwrap_or(transform.rotation);
+                transform.opacity = opacity.unwrap_or(transform.opacity);
+
+                (
+                    Box::new(SetTransform::new(clip_id, transform)),
+                    Some(clip_id),
+                )
+            }
+
+            Self::SetKeyframes {
+                clip_id,
+                property,
+                keyframes,
+            } => {
+                let keys = keyframes
+                    .iter()
+                    .map(|k| Keyframe {
+                        property,
+                        time: k.time,
+                        value: k.value,
+                        easing: k.easing,
+                    })
+                    .collect();
+
+                (
+                    Box::new(SetKeyframes::new(clip_id, property, keys)),
+                    Some(clip_id),
+                )
+            }
+
+            Self::SetEffects {
+                clip_id,
+                brightness,
+                contrast,
+                saturation,
+                warmth,
+                blur,
+            } => {
+                let mut effects = project.clip(clip_id)?.1.effects;
+                effects.brightness = brightness.unwrap_or(effects.brightness);
+                effects.contrast = contrast.unwrap_or(effects.contrast);
+                effects.saturation = saturation.unwrap_or(effects.saturation);
+                effects.warmth = warmth.unwrap_or(effects.warmth);
+                effects.blur = blur.unwrap_or(effects.blur);
+
+                (Box::new(SetEffects::new(clip_id, effects)), Some(clip_id))
+            }
+
             Self::SetTransition {
                 clip_id,
                 kind,
@@ -741,144 +853,4 @@ fn default_index(project: &Project, kind: TrackKind) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        command::{History, Origin},
-        model::tests::sample,
-    };
-
-    fn run(project: &mut Project, json: serde_json::Value) -> Result<Option<Uuid>> {
-        let intent: EditIntent = serde_json::from_value(json).unwrap();
-        let (command, id) = intent.into_command(project)?;
-        History::default().execute(project, command, Origin::Ui)?;
-
-        Ok(id)
-    }
-
-    #[test]
-    fn add_clip_defaults_to_end_of_matching_track() {
-        let mut p = sample();
-        let media = p.media[1].id;
-
-        let id = run(
-            &mut p,
-            serde_json::json!({"type": "add_clip", "media_id": media}),
-        )
-        .unwrap()
-        .unwrap();
-        let (track, clip) = p.clip(id).unwrap();
-        assert_eq!(track.name, "Voix");
-        assert_eq!((clip.start, clip.duration()), (6.5, 8.0));
-    }
-
-    #[test]
-    fn text_patch_keeps_other_fields() {
-        let mut p = sample();
-        let id = p.tracks[0].clips[0].id;
-
-        run(
-            &mut p,
-            serde_json::json!({"type": "update_text", "clip_id": id, "y": 0.2}),
-        )
-        .unwrap();
-        let style = p.clip(id).unwrap().1.text.clone().unwrap();
-        assert_eq!((style.content.as_str(), style.y), ("Bonjour", 0.2));
-    }
-
-    #[test]
-    fn trim_keeps_unspecified_points() {
-        let mut p = sample();
-        let id = p.tracks[1].clips[0].id;
-
-        run(
-            &mut p,
-            serde_json::json!({"type": "trim_clip", "clip_id": id, "out_point": 5.0}),
-        )
-        .unwrap();
-        let c = p.clip(id).unwrap().1;
-        assert_eq!((c.start, c.in_point, c.out_point), (0.0, 2.0, 5.0));
-    }
-
-    #[test]
-    fn from_json_refuses_unknown_types_and_fields() {
-        use serde_json::json;
-        let id = Uuid::new_v4();
-        let ok = json!({"type": "update_text", "clip_id": id, "color": "#FF0000"});
-        assert!(EditIntent::from_json(ok).is_ok());
-        for bad in [
-            json!({"type": "update_text", "clip_id": id, "colour": "#FF0000"}),
-            json!({"type": "explode"}),
-            json!({"clip_id": id}),
-            json!([1]),
-        ] {
-            assert!(EditIntent::from_json(bad.clone()).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn batch_references_clips_created_by_earlier_actions() {
-        use serde_json::json;
-        let mut p = sample();
-        let before = p.clone();
-        let clip = p.tracks[1].clips[0].id;
-        let actions = vec![
-            json!({"type": "split_clip", "clip_id": clip, "at": 2.0}),
-            json!({"type": "remove_clip", "clip_id": "$0", "ripple": true}),
-            json!({"type": "set_track", "track_id": p.tracks[3].id, "muted": true}),
-        ];
-
-        let (batch, ids) = build_batch(&p, actions, None).unwrap();
-        assert!(ids[0].is_some() && ids[1].is_none());
-        let mut history = History::default();
-        let label = history
-            .execute(&mut p, Box::new(batch), Origin::Mcp)
-            .unwrap();
-
-        assert_eq!(label, "3 modifications");
-        assert_eq!(p.tracks[1].clips.len(), 2);
-        assert_eq!(p.tracks[1].clips[1].start, 2.0);
-        assert!(p.tracks[3].muted);
-        history.undo(&mut p).unwrap();
-        assert_eq!(p, before);
-
-        let bad = vec![json!({"type": "remove_clip", "clip_id": "$4"})];
-        let error = build_batch(&p, bad, None).err().unwrap().to_string();
-        assert!(error.starts_with("action 0"), "{error}");
-        assert!(build_batch(&p, vec![], None).is_err());
-    }
-
-    #[test]
-    fn zoom_alone_is_constant() {
-        use serde_json::json;
-        let mut p = sample();
-        let id = p.tracks[1].clips[0].id;
-
-        let mut zooms = |patch: serde_json::Value| {
-            let mut intent = json!({"type": "set_framing", "clip_id": id});
-            let object = intent.as_object_mut().unwrap();
-            object.extend(patch.as_object().unwrap().clone());
-            run(&mut p, intent).unwrap();
-            let f = p.clip(id).unwrap().1.framing;
-
-            (f.zoom, f.zoom_end)
-        };
-
-        assert_eq!(zooms(json!({"zoom": 2.0})), (2.0, 2.0));
-        assert_eq!(zooms(json!({"zoom_end": 1.0})), (2.0, 1.0));
-        assert_eq!(zooms(json!({"fit": "blur"})), (2.0, 1.0));
-        assert_eq!(zooms(json!({"zoom": 1.5})), (1.5, 1.5));
-    }
-
-    #[test]
-    fn update_text_on_video_is_refused() {
-        let mut p = sample();
-        let id = p.tracks[1].clips[0].id;
-
-        assert!(run(
-            &mut p,
-            serde_json::json!({"type": "update_text", "clip_id": id})
-        )
-        .is_err());
-    }
-}
+mod tests;

@@ -180,6 +180,9 @@ async fn lists_everything_from_the_spec() {
         "remove_track",
         "move_track",
         "set_project",
+        "set_transform",
+        "set_keyframes",
+        "set_effects",
     ];
 
     expected.sort_unstable();

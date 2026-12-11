@@ -275,10 +275,9 @@ async fn framing_speed_and_stills() {
     let media = engine.state().project.media;
     assert!(media.iter().all(|m| m.thumbnail_path.is_some()));
 
-    assert_eq!(
-        media[1].proxy_path.as_ref().unwrap().extension().unwrap(),
-        "jpg"
-    );
+    for (item, ext) in [(&media[1], "png"), (&media[2], "jpg")] {
+        assert_eq!(item.proxy_path.as_ref().unwrap().extension().unwrap(), ext);
+    }
 
     engine.media_sheet(ids[1], None, None, 6).await.unwrap();
 
@@ -547,6 +546,78 @@ async fn import_edit_export() {
     // Une autre fenêtre ne peut pas l'ouvrir en même temps.
     let again = Engine::new(ffmpeg, &[], &dir);
     assert!(matches!(again, Err(Error::AlreadyOpen)));
+}
+
+/// ffmpeg accepte chaque effet, chaque transition et chaque mouvement.
+#[tokio::test(flavor = "multi_thread")]
+async fn movement_effects_and_transitions() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    video(&dir.path().join("film.mp4"));
+    let engine = open(ffmpeg, dir.path());
+    let media = engine
+        .import_media(Path::new("film.mp4"), Origin::Mcp)
+        .await
+        .unwrap();
+
+    for (index, kind) in [
+        "crossfade",
+        "slide_up",
+        "flash",
+        "black",
+        "zoom",
+        "wipe_left",
+        "wipe_right",
+        "wipe_up",
+        "wipe_down",
+        "circle",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let start = index as f64;
+        let fit = if index % 2 == 0 { "cover" } else { "overlay" };
+        let id = edit(
+            &engine,
+            json!({"type": "add_clip", "media_id": media.id, "start": start, "out_point": 1.0}),
+        );
+
+        for action in [
+            json!({"type": "set_transition", "clip_id": id, "kind": kind}),
+            json!({"type": "set_framing", "clip_id": id, "fit": fit}),
+            json!({"type": "set_transform", "clip_id": id, "opacity": 0.8, "rotation": 5.0}),
+            json!({
+                "type": "set_effects", "clip_id": id,
+                "brightness": 1.1, "saturation": 0.5, "warmth": 0.3, "blur": 0.1
+            }),
+        ] {
+            edit(&engine, action);
+        }
+
+        if index % 3 == 0 {
+            for property in ["x", "y", "scale", "rotation", "opacity", "volume"] {
+                edit(
+                    &engine,
+                    json!({
+                        "type": "set_keyframes", "clip_id": id, "property": property,
+                        "keyframes": [
+                            {"time": 0.0, "value": 0.1},
+                            {"time": 0.5, "value": 0.6, "easing": "linear"},
+                            {"time": 0.9, "value": 0.3, "easing": "hold"}
+                        ]
+                    }),
+                );
+            }
+        }
+
+        // Une image au milieu de la transition.
+        let png = engine.frame_png(start + 0.2).await;
+        assert!(png.unwrap().starts_with(b"\x89PNG"), "{kind}");
+    }
+
+    let job = engine.start_render(Quality::Preview, None).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
 }
 
 #[tokio::test(flavor = "multi_thread")]

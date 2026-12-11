@@ -2,7 +2,7 @@
 
 use crate::{
     fonts,
-    model::{Animation, Clip, TextStyle, TextWord},
+    model::{Animation, Clip, Property, TextStyle, TextWord},
 };
 
 /// Déplacement d'un texte qui glisse, en fraction de la hauteur.
@@ -17,6 +17,7 @@ pub struct Cue<'a> {
     pub style: &'a TextStyle,
     pub start: f64,
     pub end: f64,
+    pub fps: u32,
 }
 
 /// Contenu du fichier ASS.
@@ -75,10 +76,136 @@ struct Line {
     text: String,
 }
 
-fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
+/// Place d'un texte à un instant du clip.
+struct Pose {
+    x: f64,
+    y: f64,
+    scale: f64,
+    rotation: f64,
+    opacity: f64,
+}
+
+impl Pose {
+    fn at(cue: &Cue, local: f64, width: f64, height: f64) -> Self {
+        let value = |property| cue.clip.value(property, local);
+
+        Self {
+            x: (cue.style.x + value(Property::X)) * width,
+            y: (cue.style.y + value(Property::Y)) * height,
+            scale: value(Property::Scale),
+            rotation: value(Property::Rotation),
+            opacity: value(Property::Opacity),
+        }
+    }
+
+    /// Balises de taille, de rotation et d'opacité.
+    fn tags(&self, style: &TextStyle) -> String {
+        let mut tags = String::new();
+
+        if self.scale != 1.0 {
+            let percent = self.scale * 100.0;
+            tags += &format!("\\fscx{percent:.1}\\fscy{percent:.1}");
+        }
+
+        if self.rotation != 0.0 {
+            // ASS tourne dans le sens inverse des aiguilles d'une montre.
+            tags += &format!("\\frz{:.2}", -self.rotation);
+        }
+
+        if self.opacity < 1.0 {
+            let faded = |color: &str| {
+                let transparency = u8::from_str_radix(&color[2..4], 16).unwrap_or(0);
+                let opaque = f64::from(255 - transparency) * self.opacity;
+                format!("&H{:02X}&", 255 - opaque.round() as u8)
+            };
+
+            let back = match &style.background {
+                Some(color) => full_color(color),
+                None => SHADOW.to_owned(),
+            };
+
+            tags += &format!(
+                "\\1a{}\\3a{}\\4a{}",
+                faded(&full_color(&style.color)),
+                faded(&full_color(&style.outline_color)),
+                faded(&back)
+            );
+        }
+
+        tags
+    }
+}
+
+/// Grossissement d'un texte qui rebondit, `local` secondes après son apparition.
+fn pop_scale(local: f64) -> f64 {
+    match local.max(0.0) {
+        t if t < 0.12 => 0.7 + 0.36 * t / 0.12,
+        t if t < 0.2 => 1.06 - 0.06 * (t - 0.12) / 0.08,
+        _ => 1.0,
+    }
+}
+
+/// Un texte qui bouge : une ligne par image, car ASS ne sait pas suivre des images clés.
+fn moving_lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
     let style = cue.style;
-    let (x, y) = (style.x * width, style.y * height);
-    let at = format!("\\pos({x:.1},{y:.1})");
+    let words = style.words();
+    let duration = cue.end - cue.start;
+    let starts = style.word_starts(duration);
+    let step = 1.0 / f64::from(cue.fps);
+    let count = (duration / step).round() as u64;
+
+    (0..count)
+        .map(|index| {
+            let local = index as f64 * step;
+            let current = starts.iter().rposition(|s| *s <= local).unwrap_or(0);
+            let mut pose = Pose::at(cue, local, width, height);
+            let mut fade_in = cue.clip.fade_in;
+
+            match style.animation {
+                Animation::Pop => pose.scale *= pop_scale(local),
+                Animation::Word => {
+                    let since = starts.get(current).copied().unwrap_or(0.0);
+                    pose.scale *= pop_scale(local - if current == 0 { 0.0 } else { since });
+                }
+
+                Animation::Slide => {
+                    pose.y += height * SLIDE * (1.0 - local / 0.22).max(0.0);
+                    fade_in = fade_in.max(0.15);
+                }
+
+                _ => {}
+            }
+
+            let rise = if fade_in > 0.0 { local / fade_in } else { 1.0 };
+            let left = duration - local;
+            let fall = match cue.clip.fade_out {
+                fade if fade > 0.0 => left / fade,
+                _ => 1.0,
+            };
+
+            pose.opacity *= rise.min(fall).clamp(0.0, 1.0);
+
+            Line {
+                start: cue.start + local,
+                end: cue.start + local + step,
+                tags: format!("\\pos({:.1},{:.1}){}", pose.x, pose.y, pose.tags(style)),
+                text: spoken(style, &words, current),
+            }
+        })
+        .collect()
+}
+
+fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
+    if cue.clip.is_moving() {
+        return moving_lines(cue, width, height);
+    }
+
+    let style = cue.style;
+    let pose = Pose::at(cue, 0.0, width, height);
+    let (x, y) = (pose.x, pose.y);
+    let shape = pose.tags(style);
+    let pop = pop_tags(pose.scale);
+    let at = format!("\\pos({x:.1},{y:.1}){shape}");
     let (fade_in, fade_out) = (millis(cue.clip.fade_in), millis(cue.clip.fade_out));
     let words = style.words();
 
@@ -96,13 +223,13 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
 
     match style.animation {
         Animation::None => one(format!("{at}\\fad({fade_in},{fade_out})")),
-        Animation::Pop => one(format!("{at}\\fad({fade_in},{fade_out}){POP}")),
+        Animation::Pop => one(format!("{at}\\fad({fade_in},{fade_out}){pop}")),
         Animation::Slide => {
             let from = y + height * SLIDE;
             let fade_in = fade_in.max(150);
 
             one(format!(
-                "\\move({x:.1},{from:.1},{x:.1},{y:.1},0,220)\\fad({fade_in},{fade_out})"
+                "\\move({x:.1},{from:.1},{x:.1},{y:.1},0,220){shape}\\fad({fade_in},{fade_out})"
             ))
         }
 
@@ -127,10 +254,9 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
                         if current == last { fade_out } else { 0 }
                     );
 
-                    let pop = if style.animation == Animation::Word {
-                        POP
-                    } else {
-                        ""
+                    let pop = match style.animation {
+                        Animation::Word => pop.as_str(),
+                        _ => "",
                     };
 
                     Line {
@@ -146,7 +272,16 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
     }
 }
 
-const POP: &str = "\\fscx70\\fscy70\\t(0,120,\\fscx106\\fscy106)\\t(120,200,\\fscx100\\fscy100)";
+/// Rebond d'un texte grossi `scale` fois.
+fn pop_tags(scale: f64) -> String {
+    let [from, over, to] = [70.0, 106.0, 100.0].map(|percent| {
+        let size = format!("{:.1}", percent * scale);
+        let size = size.trim_end_matches(".0");
+        format!("\\fscx{size}\\fscy{size}")
+    });
+
+    format!("{from}\\t(0,120,{over})\\t(120,200,{to})")
+}
 
 /// Texte pendant que le mot `current` est dit.
 fn spoken(style: &TextStyle, words: &[TextWord], current: usize) -> String {
@@ -249,9 +384,38 @@ mod tests {
             clip: &clip,
             start: 1.0,
             end: 3.0,
+            fps: 30,
         };
 
         script((1080, 1920), &[cue])
+    }
+
+    #[test]
+    fn moving_text_gets_one_line_per_frame() {
+        let mut clip = text_clip("Bonjour", 2.0, 1.0);
+        let key = |time, value| crate::model::Keyframe {
+            property: Property::Rotation,
+            time,
+            value,
+            easing: crate::model::Easing::Linear,
+        };
+
+        clip.set_keys(Property::Rotation, vec![key(0.0, 0.0), key(1.0, 90.0)]);
+        clip.transform.opacity = 0.5;
+
+        let cue = Cue {
+            style: clip.text.as_ref().unwrap(),
+            clip: &clip,
+            start: 2.0,
+            end: 3.0,
+            fps: 30,
+        };
+
+        let out = script((1080, 1920), &[cue]);
+        let lines: Vec<&str> = out.lines().filter(|l| l.starts_with("Dialogue")).collect();
+        assert_eq!(lines.len(), 30);
+        assert!(lines[0].contains(",0:00:02.00,0:00:02.03,"), "{}", lines[0]);
+        assert!(lines[15].contains("\\frz-45.00\\1a&H7F&"), "{}", lines[15]);
     }
 
     #[test]
@@ -288,6 +452,7 @@ mod tests {
             clip: &clip,
             start: 0.0,
             end: 1.0,
+            fps: 30,
         };
 
         let out = script((1080, 1920), &[cue]);

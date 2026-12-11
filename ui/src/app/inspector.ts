@@ -15,16 +15,39 @@ import {
   TransitionKind,
 } from './core/models';
 import { NumberField } from './core/number-field';
+import { valueAt } from './core/motion';
+import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
+import { clamp } from './core/timeline-math';
+import { EffectsSection } from './effects-section';
+import { KeyframeButton } from './keyframe-button';
+import { MotionSection } from './motion-section';
 
 @Component({
   selector: 'k-inspector',
-  imports: [NumberField],
+  imports: [EffectsSection, KeyframeButton, MotionSection, NumberField],
   templateUrl: './inspector.html',
   styleUrl: './inspector.css',
 })
 export class Inspector {
   protected readonly store = inject(EditorStore);
+  private readonly playback = inject(Playback);
+
+  protected readonly transitions: { kind: TransitionKind; label: string }[] = [
+    { kind: 'crossfade', label: 'Fondu enchaîné' },
+    { kind: 'zoom', label: 'Zoom' },
+    { kind: 'circle', label: 'Cercle' },
+    { kind: 'slide_left', label: 'Glisse vers la gauche' },
+    { kind: 'slide_right', label: 'Glisse vers la droite' },
+    { kind: 'slide_up', label: 'Glisse vers le haut' },
+    { kind: 'slide_down', label: 'Glisse vers le bas' },
+    { kind: 'wipe_left', label: 'Rideau vers la gauche' },
+    { kind: 'wipe_right', label: 'Rideau vers la droite' },
+    { kind: 'wipe_up', label: 'Rideau vers le haut' },
+    { kind: 'wipe_down', label: 'Rideau vers le bas' },
+    { kind: 'flash', label: 'Flash' },
+    { kind: 'black', label: 'Depuis le noir' },
+  ];
 
   protected readonly name = computed(() => {
     const s = this.store.selection();
@@ -114,6 +137,19 @@ export class Inspector {
     if (Object.values(patch).some((v) => Number.isNaN(v))) return;
 
     void this.store.edit({ type: 'set_audio', clip_id: clip.id, ...patch });
+  }
+
+  /** Instant de la tête de lecture dans le clip. */
+  private local(clip: Clip): number {
+    return clamp(this.playback.playhead() - clip.start, 0, clipDuration(clip));
+  }
+
+  protected volume(clip: Clip): number {
+    return valueAt(clip, 'volume', this.local(clip));
+  }
+
+  protected setVolume(clip: Clip, volume: number): void {
+    if (!Number.isNaN(volume)) void this.store.setMotion(clip, { volume }, this.local(clip));
   }
 
   protected animation(event: Event): Animation {

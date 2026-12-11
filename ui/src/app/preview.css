@@ -52,6 +52,51 @@
   transform-origin: var(--at);
 }
 
+.overlay {
+  background: none;
+}
+
+.graded > * {
+  filter: var(--look);
+}
+
+/* Les bords floutés, à demi transparents, restent hors champ. */
+.blurred > * {
+  transform: scale(calc(var(--zoom, 1) * var(--spread)));
+}
+
+.looks {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 55;
+  border: 1px solid var(--accent);
+  pointer-events: none;
+}
+
+.grip {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: nwse-resize;
+  pointer-events: auto;
+}
+
+/* Le coin d'une image plein cadre reste accessible. */
+.frame > .outline > .grip {
+  translate: -2px -2px;
+}
+
 .whole > * {
   object-fit: contain;
 }
@@ -62,6 +107,10 @@
   filter: blur(2.5cqh);
   /* Les bords floutés, à demi transparents, restent hors champ. */
   transform: scale(calc(var(--zoom, 1) * 1.1));
+}
+
+.graded > .backdrop {
+  filter: var(--look) blur(2.5cqh);
 }
 
 .text {
