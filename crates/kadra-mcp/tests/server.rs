@@ -350,6 +350,22 @@ async fn never_undoes_the_user() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_new_track_comes_back_with_its_identifier() {
+    let Some(h) = start().await else { return };
+    let added = h
+        .ok("add_track", json!({"kind": "audio", "name": "Bruitages"}))
+        .await;
+
+    let id = added["track_id"].as_str().unwrap().to_owned();
+    let project = h.engine.state().project;
+    assert!(project.tracks.iter().any(|t| t.id.to_string() == id));
+
+    // Le projet lu par Claude omet les valeurs par défaut.
+    let read = h.ok("get_project", json!({})).await;
+    assert!(read["project"]["tracks"][0].get("clips").is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_new_token_replaces_the_old_one() {
     let Some(h) = start().await else { return };
     let fresh = generate_token();

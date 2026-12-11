@@ -154,6 +154,20 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn track_ids(project: &Project) -> Vec<Uuid> {
+    project.tracks.iter().map(|t| t.id).collect()
+}
+
+/// Pistes apparues depuis `before` : Claude en a besoin pour y poser des clips.
+fn new_tracks(project: &Project, before: &[Uuid]) -> Vec<Uuid> {
+    project
+        .tracks
+        .iter()
+        .map(|t| t.id)
+        .filter(|id| !before.contains(id))
+        .collect()
+}
+
 impl Engine {
     pub fn new(ffmpeg: Ffmpeg, tool_dirs: &[PathBuf], dir: &Path) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
@@ -286,6 +300,7 @@ impl Engine {
 
     pub fn edit(&self, intent: EditIntent, origin: Origin) -> Result<EditOutcome> {
         self.change(|editor| {
+            let before = track_ids(&editor.project);
             let (command, clip_id) = intent.into_command(&editor.project)?;
             let label = editor
                 .history
@@ -294,6 +309,7 @@ impl Engine {
             Ok(EditOutcome {
                 label,
                 clip_id,
+                track_id: new_tracks(&editor.project, &before).first().copied(),
                 revision: editor.revision + 1,
             })
         })
@@ -307,6 +323,7 @@ impl Engine {
         origin: Origin,
     ) -> Result<BatchOutcome> {
         self.change(|editor| {
+            let before = track_ids(&editor.project);
             let (batch, clip_ids) = intent::build_batch(&editor.project, actions, label)?;
             let label = editor
                 .history
@@ -315,6 +332,7 @@ impl Engine {
             Ok(BatchOutcome {
                 label,
                 clip_ids,
+                track_ids: new_tracks(&editor.project, &before),
                 revision: editor.revision + 1,
             })
         })

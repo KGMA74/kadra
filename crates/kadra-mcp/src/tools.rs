@@ -115,7 +115,7 @@ impl KadraServer {
         json!({
             "revision": state.revision,
             "duration": state.duration,
-            "project": state.project,
+            "project": crate::compact::project(&state.project),
         })
     }
 
@@ -210,7 +210,12 @@ impl KadraServer {
     // --- Lecture ----------------------------------------------------------
 
     #[tool(
-        description = "Full project: tracks, clips, media and duration.",
+        description = "Full project: tracks, clips, media and duration. To stay short, a clip \
+                       leaves out every field that has its default value: media_id null, \
+                       volume_db 0, fade_in 0, fade_out 0, speed 1, framing cover (zoom 1, \
+                       centered), transform neutral (x 0, y 0, scale 1, rotation 0, opacity 1), \
+                       no keyframes, neutral effects, no transition, text null. Times are \
+                       rounded to the millisecond.",
         annotations(read_only_hint = true)
     )]
     async fn get_project(&self) -> CallToolResult {
@@ -613,7 +618,7 @@ impl KadraServer {
 
     #[tool(
         description = "Add a track, for example one for sound effects or a second video track for \
-                       pictures shown over the main one. Read the project to get its identifier."
+                       pictures shown over the main one. Returns its identifier in `track_id`."
     )]
     async fn add_track(&self, Parameters(args): Parameters<AddTrackArgs>) -> CallToolResult {
         let summary = args.name.clone().unwrap_or_default();

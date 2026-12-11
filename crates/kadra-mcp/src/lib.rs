@@ -1,6 +1,7 @@
 //! Serveur MCP de Kadra : Streamable HTTP sur 127.0.0.1, protégé par un jeton.
 
 mod args;
+mod compact;
 mod http;
 mod prompts;
 mod tools;

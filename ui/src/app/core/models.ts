@@ -330,6 +330,8 @@ export type EditIntent =
 export interface EditOutcome {
   label: string;
   clip_id: string | null;
+  /** Piste créée. */
+  track_id?: string;
   revision: number;
 }
 
@@ -338,6 +340,8 @@ export interface BatchOutcome {
 
   /** Clip créé ou modifié par chaque action. */
   clip_ids: (string | null)[];
+  /** Pistes créées. */
+  track_ids?: string[];
   revision: number;
 }
 

@@ -373,6 +373,10 @@ pub struct EditOutcome {
 
     /// Clip créé ou modifié.
     pub clip_id: Option<Uuid>,
+
+    /// Piste créée.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_id: Option<Uuid>,
     pub revision: u64,
 }
 
@@ -383,6 +387,10 @@ pub struct BatchOutcome {
 
     /// Clip créé ou modifié par chaque action.
     pub clip_ids: Vec<Option<Uuid>>,
+
+    /// Pistes créées, dans l'ordre de la timeline.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub track_ids: Vec<Uuid>,
     pub revision: u64,
 }
 
