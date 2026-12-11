@@ -34,6 +34,13 @@ fn main() {
         .init();
 
     let app = tauri::Builder::default()
+        // En premier : une deuxième fenêtre s'arrête là et montre celle qui est ouverte.
+        .plugin(tauri_plugin_single_instance::init(|handle, _, _| {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -46,6 +53,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             commands::edit,
+            commands::edit_batch,
             commands::undo,
             commands::redo,
             commands::undo_mcp,

@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    ffmpeg::Ffmpeg,
+    analysis,
+    ffmpeg::{Encoder, Ffmpeg},
     model::{MediaItem, Project},
     storage::CACHE_DIR,
     Error, Result,
@@ -27,13 +28,44 @@ pub enum Preset {
     Shorts,
     #[serde(rename = "youtube_16x9")]
     Youtube,
+
+    /// À la taille du projet.
+    #[serde(rename = "project")]
+    Project,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExportOptions {
+    pub preset: Preset,
+
+    /// Encoder avec la carte graphique, si elle le permet.
+    pub hardware: bool,
+
+    /// Amener le son au volume attendu par YouTube et TikTok.
+    pub normalize: bool,
+}
+
+impl ExportOptions {
+    pub fn new(preset: Preset) -> Self {
+        Self {
+            preset,
+            hardware: true,
+            normalize: true,
+        }
+    }
+}
+
+/// Volume visé à l'export, en LUFS.
+const TARGET_LUFS: f64 = -14.0;
+/// Sous ce volume, le montage est silencieux : rien à amplifier.
+const SILENCE_LUFS: f64 = -60.0;
+const MAX_GAIN: f64 = 24.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quality {
     /// Aperçu 540p, rapide.
     Preview,
-    Export(Preset),
+    Export(ExportOptions),
 }
 
 impl Preset {
@@ -41,6 +73,7 @@ impl Preset {
         match self {
             Self::Shorts => "shorts",
             Self::Youtube => "youtube",
+            Self::Project => "video",
         }
     }
 }
@@ -49,15 +82,37 @@ impl Quality {
     fn size(self, project: &Project) -> (u32, u32) {
         match self {
             Self::Preview => fit_short_side(project, 540),
-            Self::Export(Preset::Shorts) => (1080, 1920),
-            Self::Export(Preset::Youtube) => (1920, 1080),
+            Self::Export(options) => match options.preset {
+                Preset::Shorts => (1080, 1920),
+                Preset::Youtube => (1920, 1080),
+                Preset::Project => (project.width, project.height),
+            },
         }
     }
 
-    fn encoding(self) -> &'static [&'static str] {
+    /// Encodeurs à essayer, dans l'ordre.
+    async fn encoders(self, ffmpeg: &Ffmpeg) -> Vec<Encoder> {
         match self {
-            Self::Preview => &["-preset", "veryfast", "-crf", "27", "-b:a", "128k"],
-            Self::Export(_) => &["-preset", "medium", "-crf", "18", "-b:a", "192k"],
+            Self::Preview => vec![Encoder {
+                name: "libx264",
+                options: &["-preset", "veryfast", "-crf", "27"],
+            }],
+
+            Self::Export(options) => {
+                let hardware = match options.hardware {
+                    true => ffmpeg.hardware_encoder().await,
+                    false => None,
+                };
+
+                hardware.into_iter().chain([Encoder::SOFTWARE]).collect()
+            }
+        }
+    }
+
+    fn audio_bitrate(self) -> &'static str {
+        match self {
+            Self::Preview => "128k",
+            Self::Export(_) => "192k",
         }
     }
 }
@@ -154,8 +209,39 @@ fn input_args(project: &Project, project_dir: &Path, plan: &Plan) -> Result<Vec<
         args.extend(["-i".into(), path.into()]);
     }
 
-    args.extend(["-/filter_complex", "graph.txt", "-map", "[vout]"].map(OsString::from));
     Ok(args)
+}
+
+/// Entrées, graphe et image d'un rendu.
+fn video_args(project: &Project, project_dir: &Path, plan: &Plan) -> Result<Vec<OsString>> {
+    let mut args = input_args(project, project_dir, plan)?;
+    args.extend(["-/filter_complex", "graph.txt", "-map", "[vout]"].map(OsString::from));
+
+    Ok(args)
+}
+
+/// Gain, en dB, qui amène le montage au volume visé. Absent s'il est silencieux.
+async fn measure_gain(
+    ffmpeg: &Ffmpeg,
+    project: &Project,
+    project_dir: &Path,
+) -> Result<Option<f64>> {
+    let Some(plan) = graph::sound(project)? else {
+        return Ok(None);
+    };
+
+    let work = WorkDir::prepare(project_dir, &plan)?;
+    let mut args = input_args(project, project_dir, &plan)?;
+    args.push("-/filter_complex".into());
+    args.push(work.0.join("graph.txt").into());
+    args.extend(["-map", "[aout]", "-f", "null", "-"].map(OsString::from));
+
+    let log = ffmpeg.run(args).await?;
+    let measured = analysis::parse_loudness(&log)
+        .map(|l| l.integrated_lufs)
+        .filter(|lufs| *lufs > SILENCE_LUFS);
+
+    Ok(measured.map(|lufs| (TARGET_LUFS - lufs).clamp(-MAX_GAIN, MAX_GAIN)))
 }
 
 /// Rend la timeline dans `target` (MP4 H.264/AAC).
@@ -166,9 +252,16 @@ pub async fn render(
     quality: Quality,
     target: &Path,
     cancel: &CancellationToken,
-    on_progress: impl FnMut(f64),
+    mut on_progress: impl FnMut(f64),
 ) -> Result<()> {
-    let plan = graph::timeline(project, quality.size(project))?;
+    let gain = match quality {
+        Quality::Export(options) if options.normalize => {
+            measure_gain(ffmpeg, project, project_dir).await?
+        }
+        _ => None,
+    };
+
+    let plan = graph::timeline_with_gain(project, quality.size(project), gain)?;
     let work = WorkDir::prepare(project_dir, &plan)?;
 
     if let Some(parent) = target.parent() {
@@ -178,17 +271,33 @@ pub async fn render(
     // Rendu dans le dossier de travail : la cible n'apparaît qu'une fois complète.
     let partial = work.0.join("out.mp4");
 
-    let mut args = input_args(project, project_dir, &plan)?;
-    args.extend(["-map", "[aout]", "-c:v", "libx264", "-c:a", "aac"].map(OsString::from));
-    args.extend(quality.encoding().iter().map(OsString::from));
-    args.extend(["-r", &project.fps.to_string(), "-movflags", "+faststart"].map(OsString::from));
-    args.push(partial.clone().into());
+    let mut result = Ok(());
 
-    ffmpeg
-        .run_with_progress(args, &work.0, plan.duration, cancel, on_progress)
-        .await?;
+    for encoder in quality.encoders(ffmpeg).await {
+        let mut args = video_args(project, project_dir, &plan)?;
+        args.extend(["-map", "[aout]", "-c:v", encoder.name].map(OsString::from));
+        args.extend(encoder.options.iter().map(OsString::from));
+        args.extend(["-c:a", "aac", "-b:a", quality.audio_bitrate()].map(OsString::from));
+        args.extend(["-r", &project.fps.to_string()].map(OsString::from));
+        args.extend(["-movflags", "+faststart"].map(OsString::from));
+        args.push(partial.clone().into());
 
+        result = ffmpeg
+            .run_with_progress(args, &work.0, plan.duration, cancel, &mut on_progress)
+            .await;
+
+        // Une carte graphique peut refuser le travail : le processeur prend le relais.
+        match &result {
+            Err(Error::Ffmpeg(error)) => {
+                tracing::warn!(%error, encoder = encoder.name, "encodage impossible");
+            }
+            _ => break,
+        }
+    }
+
+    result?;
     tokio::fs::rename(&partial, target).await?;
+
     Ok(())
 }
 
@@ -201,7 +310,7 @@ pub async fn frame_png(
 ) -> Result<Vec<u8>> {
     let plan = graph::frame(project, time, fit_short_side(project, 540))?;
     let work = WorkDir::prepare(project_dir, &plan)?;
-    let mut args = input_args(project, project_dir, &plan)?;
+    let mut args = video_args(project, project_dir, &plan)?;
     args.extend(["-frames:v", "1", "-update", "1", "frame.png"].map(OsString::from));
     ffmpeg
         .run_with_progress(args, &work.0, 1.0, &CancellationToken::new(), |_| {})
@@ -243,7 +352,7 @@ pub async fn sheet_jpg(
 ) -> Result<Vec<u8>> {
     let plan = graph::sheet(media, times);
     let work = WorkDir::prepare(project_dir, &plan)?;
-    let mut args = input_args(project, project_dir, &plan)?;
+    let mut args = video_args(project, project_dir, &plan)?;
     args.extend(["-frames:v", "1", "-update", "1", "-q:v", "4", "sheet.jpg"].map(OsString::from));
     ffmpeg
         .run_with_progress(args, &work.0, 1.0, &CancellationToken::new(), |_| {})

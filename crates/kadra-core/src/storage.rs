@@ -1,6 +1,9 @@
 //! Sauvegarde et chargement de `.kadra.json`.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs::{File, OpenOptions, TryLockError},
+    path::{Path, PathBuf},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +43,23 @@ pub fn save(dir: &Path, project: &Project) -> Result<()> {
     std::fs::rename(&temp, &target)?;
 
     Ok(())
+}
+
+/// Réserve le projet, tant que le fichier retourné reste ouvert.
+pub fn lock(dir: &Path) -> Result<File> {
+    let cache = dir.join(CACHE_DIR);
+    std::fs::create_dir_all(&cache)?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(cache.join("lock"))?;
+
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(Error::AlreadyOpen),
+        Err(TryLockError::Error(error)) => Err(error.into()),
+    }
 }
 
 pub fn load(dir: &Path) -> Result<Project> {
@@ -87,6 +107,15 @@ mod tests {
         save(dir.path(), &project).unwrap();
         save(dir.path(), &project).unwrap();
         assert_eq!(load(dir.path()).unwrap(), project);
+    }
+
+    #[test]
+    fn only_one_window_per_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = lock(dir.path()).unwrap();
+        assert!(matches!(lock(dir.path()), Err(Error::AlreadyOpen)));
+        drop(first);
+        lock(dir.path()).unwrap();
     }
 
     #[test]

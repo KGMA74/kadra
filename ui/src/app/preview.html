@@ -1,5 +1,5 @@
 <div class="stage">
-  <div #frame class="frame" (pointerdown)="store.selectedId.set(null)">
+  <div #frame class="frame" (pointerdown)="store.select(null)">
     @for (source of videos(); track source.clip.id) {
       <div
         #shot
@@ -44,7 +44,7 @@
         #text
         class="text"
         [attr.data-clip]="clip.id"
-        [class.selected]="clip.id === store.selectedId()"
+        [class.selected]="store.selectedIds().includes(clip.id)"
         [style]="textStyle(clip)"
         (pointerdown)="grabText($event, clip)"
         (pointermove)="dragText($event)"

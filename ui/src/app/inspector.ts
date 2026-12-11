@@ -41,6 +41,35 @@ export class Inspector {
     { name: 'subtle', label: 'Discret' },
   ];
 
+  protected readonly formats = [
+    { size: '1080×1920', label: 'Vertical 9:16' },
+    { size: '1920×1080', label: 'Paysage 16:9' },
+    { size: '1080×1080', label: 'Carré 1:1' },
+    { size: '1080×1350', label: 'Portrait 4:5' },
+  ];
+
+  protected readonly format = computed(() => {
+    const p = this.store.project();
+    return p ? `${p.width}×${p.height}` : '';
+  });
+
+  /** Format du projet, s'il n'est pas dans la liste. */
+  protected readonly customFormat = computed(() =>
+    this.formats.some((f) => f.size === this.format()) ? null : this.format(),
+  );
+
+  protected readonly rates = computed(() => {
+    const fps = this.store.project()?.fps ?? 30;
+    const usual = [24, 25, 30, 50, 60];
+
+    return usual.includes(fps) ? usual : [...usual, fps].sort((a, b) => a - b);
+  });
+
+  protected resizeCanvas(event: Event): void {
+    const [width, height] = this.value(event).split('×').map(Number);
+    void this.store.edit({ type: 'set_project', width, height });
+  }
+
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }

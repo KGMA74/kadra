@@ -153,7 +153,17 @@ export interface McpInfo {
   auto_accept: boolean;
 }
 
-export type Preset = 'shorts_9x16' | 'youtube_16x9';
+export type Preset = 'shorts_9x16' | 'youtube_16x9' | 'project';
+
+export interface ExportOptions {
+  preset: Preset;
+
+  /** Encoder avec la carte graphique. */
+  hardware: boolean;
+
+  /** Amener le son au volume attendu par YouTube et TikTok. */
+  normalize: boolean;
+}
 
 export type TextPatch = Partial<Omit<TextStyle, 'background' | 'word_times'>> & {
   background?: string;
@@ -169,7 +179,9 @@ export type EditIntent =
       in_point?: number;
       out_point?: number;
     }
+  | { type: 'insert_clip'; clip: Clip; track_id: string; start: number }
   | { type: 'remove_clip'; clip_id: string; ripple?: boolean }
+  | { type: 'remove_media'; media_id: string; remove_clips?: boolean }
   | { type: 'move_clip'; clip_id: string; track_id?: string; start: number }
   | { type: 'trim_clip'; clip_id: string; start?: number; in_point?: number; out_point?: number }
   | { type: 'split_clip'; clip_id: string; at: number }
@@ -179,12 +191,31 @@ export type EditIntent =
   | ({ type: 'set_framing'; clip_id: string } & Partial<Framing>)
   | { type: 'set_transition'; clip_id: string; kind?: TransitionKind; duration?: number }
   | { type: 'set_speed'; clip_id: string; speed: number; ripple?: boolean }
-  | { type: 'set_track'; track_id: string; muted?: boolean; locked?: boolean }
+  | {
+      type: 'set_track';
+      track_id: string;
+      muted?: boolean;
+      locked?: boolean;
+      name?: string;
+      role?: TrackRole;
+    }
+  | { type: 'add_track'; kind: TrackKind; role?: TrackRole; name?: string; index?: number }
+  | { type: 'remove_track'; track_id: string }
+  | { type: 'move_track'; track_id: string; index: number }
+  | { type: 'set_project'; name?: string; fps?: number; width?: number; height?: number }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
 
 export interface EditOutcome {
   label: string;
   clip_id: string | null;
+  revision: number;
+}
+
+export interface BatchOutcome {
+  label: string;
+
+  /** Clip créé ou modifié par chaque action. */
+  clip_ids: (string | null)[];
   revision: number;
 }
 

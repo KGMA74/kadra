@@ -4,7 +4,9 @@ import {
   ellipsis,
   entrance,
   fadeAt,
+  groupShift,
   nearestFree,
+  pasteTime,
   popScale,
   rulerStep,
   snap,
@@ -51,6 +53,32 @@ describe('affichage', () => {
     expect(ellipsis('voix.wav', 8, measure)).toBe('voix.wav');
     expect(ellipsis('voix.wav', 5, measure)).toBe('voix…');
     expect(ellipsis('voix.wav', 0, measure)).toBe('');
+  });
+});
+
+describe('groupes de clips', () => {
+  const tracks = [
+    track('video', [clip('a', 2, 2), clip('b', 4, 2), clip('c', 8, 2)]),
+    track('audio', [clip('v', 1, 3)]),
+  ];
+
+  it('s’arrête contre les voisins et au début', () => {
+    expect(groupShift(tracks, ['a', 'b'], 1)).toBe(1);
+    expect(groupShift(tracks, ['a', 'b'], 9)).toBe(2);
+    expect(groupShift(tracks, ['a', 'v'], -9)).toBe(-1);
+    expect(groupShift(tracks, ['a', 'b', 'c', 'v'], 99)).toBe(99);
+  });
+
+  it('colle à la première place libre pour tous', () => {
+    const { clips } = tracks[0];
+    expect(pasteTime([{ offset: 0, duration: 2, clips }], 6)).toBe(6);
+    expect(pasteTime([{ offset: 0, duration: 3, clips }], 6)).toBe(10);
+
+    const pair = [
+      { offset: 0, duration: 1, clips },
+      { offset: 1, duration: 1, clips: tracks[1].clips },
+    ];
+    expect(pasteTime(pair, 0)).toBe(6);
   });
 });
 

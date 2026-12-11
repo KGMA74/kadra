@@ -145,6 +145,28 @@ pub struct RemoveClipArgs {
 
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct DuplicateClipArgs {
+    pub clip_id: Uuid,
+
+    /// Destination track (default: the same one).
+    pub track_id: Option<Uuid>,
+
+    /// Position of the copy, in seconds (default: first free place after the original).
+    pub start: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveMediaArgs {
+    pub media_id: Uuid,
+
+    /// Also remove the clips made from it (default false: refused while it is used).
+    #[serde(default)]
+    pub remove_clips: bool,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MoveClipArgs {
     pub clip_id: Uuid,
 
@@ -419,6 +441,77 @@ pub struct SetTrackArgs {
 
     /// A locked track refuses every edit.
     pub locked: Option<bool>,
+
+    /// New name, in the user's language.
+    pub name: Option<String>,
+
+    /// Audio tracks only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<RoleArg>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleArg {
+    /// Anything else, such as sound effects.
+    Main,
+
+    /// Speech: music gets quieter under it.
+    Voice,
+    Music,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackKindArg {
+    Video,
+    Audio,
+    Text,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddTrackArgs {
+    pub kind: TrackKindArg,
+
+    /// Audio tracks only (default main).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<RoleArg>,
+
+    /// Name shown to the user, in their language.
+    pub name: Option<String>,
+
+    /// Position from the top; 0 is in front of everything.
+    pub index: Option<usize>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TrackArgs {
+    pub track_id: Uuid,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MoveTrackArgs {
+    pub track_id: Uuid,
+
+    /// New position from the top; upper tracks cover lower ones.
+    pub index: usize,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetProjectArgs {
+    pub name: Option<String>,
+
+    /// Frames per second, usually 30 or 60.
+    pub fps: Option<u32>,
+
+    /// Canvas size in pixels, even numbers. 1080×1920 is vertical, 1920×1080 landscape,
+    /// 1080×1080 square.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
@@ -427,6 +520,10 @@ pub enum PresetArg {
     Shorts,
     #[serde(rename = "youtube_16x9")]
     Youtube,
+
+    /// The size of the project.
+    #[serde(rename = "project")]
+    Project,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -436,6 +533,9 @@ pub struct ExportArgs {
 
     /// File name without extension (default: project name).
     pub file_name: Option<String>,
+
+    /// Bring the sound to -14 LUFS, the level of YouTube and TikTok (default true).
+    pub normalize: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]

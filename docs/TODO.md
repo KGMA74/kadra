@@ -69,19 +69,19 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [ ] Panneaux redimensionnables
 
 ## 14. Montage
-- [ ] Supprimer un média
-- [ ] Copier, coller, dupliquer, sélection multiple
-- [ ] Ajouter, renommer, déplacer et supprimer des pistes
-- [ ] Cadence (60 i/s) et format du projet
-- [ ] Une seule fenêtre par projet
-- [ ] Export par la carte graphique
+- [x] Supprimer un média
+- [x] Copier, coller, dupliquer, sélection multiple
+- [x] Ajouter, renommer, déplacer et supprimer des pistes
+- [x] Cadence (60 i/s) et format du projet
+- [x] Une seule fenêtre par projet
+- [x] Export par la carte graphique
 
 ## 15. Image et son
 - [ ] Polices au choix
 - [ ] Position, taille, rotation et opacité d'un clip, animées par images clés
 - [ ] Effets (couleurs, flou), ombres, nouvelles transitions
 - [ ] Emojis et mots en couleur
-- [ ] Volume réglé à l'export
+- [x] Volume réglé à l'export
 
 ## 16. Ce qui rend Kadra unique
 - [ ] Monter en modifiant le texte

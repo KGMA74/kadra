@@ -5,13 +5,14 @@ use std::path::PathBuf;
 use kadra_core::{
     command::Origin,
     engine::{Filmstrip, JournalEntry, ProjectState, UndoMcp},
-    intent::{EditIntent, EditOutcome},
+    intent::{BatchOutcome, EditIntent, EditOutcome},
     jobs::Job,
     model::MediaItem,
-    render::{Preset, Quality},
+    render::{ExportOptions, Quality},
 };
 
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{ipc::Response, AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -49,6 +50,16 @@ pub async fn get_state(app: State<'_, App>) -> Reply<Startup> {
 #[tauri::command]
 pub async fn edit(app: State<'_, App>, intent: EditIntent) -> Reply<EditOutcome> {
     Ok(app.engine.edit(intent, Origin::Ui)?)
+}
+
+/// Plusieurs modifications d'un coup, annulées ensemble.
+#[tauri::command]
+pub async fn edit_batch(
+    app: State<'_, App>,
+    actions: Vec<Value>,
+    label: String,
+) -> Reply<BatchOutcome> {
+    Ok(app.engine.edit_batch(actions, Some(label), Origin::Ui)?)
 }
 
 #[tauri::command]
@@ -134,8 +145,12 @@ pub async fn cut_silences(app: State<'_, App>) -> Reply<f64> {
 }
 
 #[tauri::command]
-pub async fn export(app: State<'_, App>, preset: Preset, name: Option<String>) -> Reply<Job> {
-    let quality = Quality::Export(preset);
+pub async fn export(
+    app: State<'_, App>,
+    options: ExportOptions,
+    name: Option<String>,
+) -> Reply<Job> {
+    let quality = Quality::Export(options);
     Ok(app.engine.start_render(quality, name.as_deref())?)
 }
 

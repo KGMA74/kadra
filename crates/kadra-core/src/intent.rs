@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate::{
     command::{
-        AddClip, AddText, Batch, CutRanges, EditCommand, MoveClip, RemoveClip, SetAudio,
-        SetFraming, SetSpeed, SetTrack, SetTransition, SplitClip, TrimClip, UpdateText,
+        AddClip, AddText, AddTrack, Batch, CutRanges, EditCommand, MoveClip, MoveTrack,
+        ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, SetAudio, SetFraming, SetProject,
+        SetSpeed, SetTrack, SetTransition, SplitClip, TrackSettings, TrimClip, UpdateText,
     },
     model::{
         Animation, Clip, Fit, Framing, Project, TextStyle, Track, TrackKind, TrackRole, Transition,
@@ -29,10 +30,31 @@ pub enum EditIntent {
         out_point: Option<f64>,
     },
 
+    /// Pose une copie d'un clip, tel qu'il était au moment de la copie.
+    InsertClip {
+        clip: Box<Clip>,
+        track_id: Uuid,
+        start: f64,
+    },
+
+    /// Par défaut : sur la même piste, à la première place libre après l'original.
+    DuplicateClip {
+        clip_id: Uuid,
+        track_id: Option<Uuid>,
+        start: Option<f64>,
+    },
+
     RemoveClip {
         clip_id: Uuid,
         #[serde(default)]
         ripple: bool,
+    },
+
+    /// Refusé si le média sert encore, sauf avec `remove_clips`.
+    RemoveMedia {
+        media_id: Uuid,
+        #[serde(default)]
+        remove_clips: bool,
     },
 
     MoveClip {
@@ -102,6 +124,32 @@ pub enum EditIntent {
         track_id: Uuid,
         muted: Option<bool>,
         locked: Option<bool>,
+        name: Option<String>,
+        role: Option<TrackRole>,
+    },
+
+    AddTrack {
+        kind: TrackKind,
+        role: Option<TrackRole>,
+        name: Option<String>,
+        /// 0 : tout en haut, au premier plan.
+        index: Option<usize>,
+    },
+
+    RemoveTrack {
+        track_id: Uuid,
+    },
+
+    MoveTrack {
+        track_id: Uuid,
+        index: usize,
+    },
+
+    SetProject {
+        name: Option<String>,
+        fps: Option<u32>,
+        width: Option<u32>,
+        height: Option<u32>,
     },
 
     /// Retire des passages sur toutes les pistes (sauf la musique) et resserre.
@@ -123,7 +171,10 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
         "add_clip",
         &[&["media_id", "track_id", "start", "in_point", "out_point"]],
     ),
+    ("insert_clip", &[&["clip", "track_id", "start"]]),
+    ("duplicate_clip", &[&["clip_id", "track_id", "start"]]),
     ("remove_clip", &[&["clip_id", "ripple"]]),
+    ("remove_media", &[&["media_id", "remove_clips"]]),
     ("move_clip", &[&["clip_id", "track_id", "start"]]),
     (
         "trim_clip",
@@ -145,7 +196,14 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ),
     ("set_transition", &[&["clip_id", "kind", "duration"]]),
     ("set_speed", &[&["clip_id", "speed", "ripple"]]),
-    ("set_track", &[&["track_id", "muted", "locked"]]),
+    (
+        "set_track",
+        &[&["track_id", "muted", "locked", "name", "role"]],
+    ),
+    ("add_track", &[&["kind", "role", "name", "index"]]),
+    ("remove_track", &[&["track_id"]]),
+    ("move_track", &[&["track_id", "index"]]),
+    ("set_project", &[&["name", "fps", "width", "height"]]),
     ("cut_ranges", &[&["ranges"]]),
 ];
 
@@ -375,6 +433,43 @@ impl EditIntent {
                 (Box::new(AddClip::new(track.id, clip)), Some(id))
             }
 
+            Self::InsertClip {
+                clip,
+                track_id,
+                start,
+            } => place_copy(*clip, project.track(track_id)?.id, start),
+
+            Self::DuplicateClip {
+                clip_id,
+                track_id,
+                start,
+            } => {
+                let (origin, clip) = project.clip(clip_id)?;
+                let track = match track_id {
+                    Some(id) => project.track(id)?,
+                    None => origin,
+                };
+
+                let start = start.unwrap_or_else(|| track.free_after(clip.end(), clip.duration()));
+                place_copy(clip.clone(), track.id, start)
+            }
+
+            Self::RemoveMedia {
+                media_id,
+                remove_clips,
+            } => {
+                let media = project.media(media_id)?;
+                let uses = project.uses_of(media_id);
+                if uses > 0 && !remove_clips {
+                    return Err(Error::invalid(format!(
+                        "« {} » sert encore dans {uses} clip(s)",
+                        media.file_name()
+                    )));
+                }
+
+                (Box::new(RemoveMedia::new(media_id)), None)
+            }
+
             Self::RemoveClip { clip_id, ripple } => {
                 (Box::new(RemoveClip::new(clip_id, ripple)), None)
             }
@@ -513,15 +608,59 @@ impl EditIntent {
                 track_id,
                 muted,
                 locked,
+                name,
+                role,
             } => {
-                let track = project.track(track_id)?;
-                let command = SetTrack::new(
-                    track_id,
-                    muted.unwrap_or(track.muted),
-                    locked.unwrap_or(track.locked),
-                );
+                let mut settings = TrackSettings::of(project.track(track_id)?);
+                settings.muted = muted.unwrap_or(settings.muted);
+                settings.locked = locked.unwrap_or(settings.locked);
+                settings.role = role.unwrap_or(settings.role);
+                if let Some(name) = name {
+                    settings.name = name.trim().into();
+                }
 
-                (Box::new(command), None)
+                (Box::new(SetTrack::new(track_id, settings)), None)
+            }
+
+            Self::AddTrack {
+                kind,
+                role,
+                name,
+                index,
+            } => {
+                let role = role.unwrap_or_default();
+                let name = name.unwrap_or_else(|| track_name(project, kind, role));
+                let index = index.unwrap_or_else(|| default_index(project, kind));
+                let track = Track::new(kind, role, name.trim());
+
+                (Box::new(AddTrack::new(track, index)), None)
+            }
+
+            Self::RemoveTrack { track_id } => {
+                project.track(track_id)?;
+                (Box::new(RemoveTrack::new(track_id)), None)
+            }
+
+            Self::MoveTrack { track_id, index } => {
+                project.track(track_id)?;
+                (Box::new(MoveTrack::new(track_id, index)), None)
+            }
+
+            Self::SetProject {
+                name,
+                fps,
+                width,
+                height,
+            } => {
+                let mut settings = ProjectSettings::of(project);
+                settings.fps = fps.unwrap_or(settings.fps);
+                settings.width = width.unwrap_or(settings.width);
+                settings.height = height.unwrap_or(settings.height);
+                if let Some(name) = name {
+                    settings.name = name.trim().into();
+                }
+
+                (Box::new(SetProject::new(settings)), None)
             }
 
             Self::CutRanges { ranges } => {
@@ -532,12 +671,61 @@ impl EditIntent {
     }
 }
 
+fn place_copy(mut clip: Clip, track_id: Uuid, start: f64) -> (Box<dyn EditCommand>, Option<Uuid>) {
+    clip.id = Uuid::new_v4();
+    clip.start = start;
+    let id = clip.id;
+
+    (Box::new(AddClip::new(track_id, clip)), Some(id))
+}
+
+/// La voix pour un son, la piste principale pour une vidéo ou un texte.
 fn default_track(project: &Project, kind: TrackKind) -> Result<&Track> {
-    project
-        .tracks
-        .iter()
-        .find(|t| t.kind == kind)
+    let role = match kind {
+        TrackKind::Audio => TrackRole::Voice,
+        _ => TrackRole::Main,
+    };
+
+    let of_kind = || project.tracks.iter().filter(|t| t.kind == kind);
+
+    // Parmi plusieurs pistes vidéo, la plus basse porte les images principales.
+    let preferred = match kind {
+        TrackKind::Video => of_kind().rfind(|t| t.role == role),
+        _ => of_kind().find(|t| t.role == role),
+    };
+
+    preferred
+        .or_else(|| of_kind().next())
         .ok_or_else(|| Error::invalid("aucune piste ne convient à ce clip"))
+}
+
+/// « Vidéo 2 », pour une deuxième piste vidéo.
+fn track_name(project: &Project, kind: TrackKind, role: TrackRole) -> String {
+    let base = match (kind, role) {
+        (TrackKind::Text, _) => "Texte",
+        (TrackKind::Video, _) => "Vidéo",
+        (TrackKind::Audio, TrackRole::Voice) => "Voix",
+        (TrackKind::Audio, TrackRole::Music) => "Musique",
+        (TrackKind::Audio, _) => "Bruitages",
+    };
+
+    let taken = |name: &str| project.tracks.iter().any(|t| t.name == name);
+    let mut names = std::iter::once(base.to_owned()).chain((2..).map(|n| format!("{base} {n}")));
+
+    names.find(|name| !taken(name)).unwrap_or_default()
+}
+
+/// Une image passe devant celles qui existent, un son se range à la fin.
+fn default_index(project: &Project, kind: TrackKind) -> usize {
+    match kind {
+        TrackKind::Text => 0,
+        TrackKind::Audio => project.tracks.len(),
+        TrackKind::Video => project
+            .tracks
+            .iter()
+            .position(|t| t.kind == TrackKind::Video)
+            .unwrap_or(project.tracks.len()),
+    }
 }
 
 #[cfg(test)]

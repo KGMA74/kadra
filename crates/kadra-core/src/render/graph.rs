@@ -48,7 +48,13 @@ pub fn text_file(index: usize) -> String {
 
 /// Graphe complet de la timeline, sorties `[vout]` et `[aout]`.
 pub fn timeline(project: &Project, size: (u32, u32)) -> Result<Plan> {
+    timeline_with_gain(project, size, None)
+}
+
+/// `gain` : volume ajouté à l'ensemble, en dB.
+pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>) -> Result<Plan> {
     let mut b = Builder::new(project);
+    b.gain = gain;
     let total = b.frame(project.duration());
 
     if total == 0 {
@@ -103,6 +109,35 @@ pub fn timeline(project: &Project, size: (u32, u32)) -> Result<Plan> {
     b.mix(&audio, total);
 
     Ok(b.build(total))
+}
+
+/// Son seul du montage, mesuré, sortie `[aout]`. Rien s'il est muet.
+pub fn sound(project: &Project) -> Result<Option<Plan>> {
+    let mut b = Builder::new(project);
+    let total = b.frame(project.duration());
+    let mut audio = Vec::new();
+
+    for track in project.tracks.iter().rev() {
+        for clip in &track.clips {
+            let span = b.span(clip);
+            if span.0 >= span.1 || !b.is_audible(track, clip)? {
+                continue;
+            }
+
+            if let Some(input) = b.input(clip, 0) {
+                audio.push((track.role, b.audio(clip, input, span)));
+            }
+        }
+    }
+
+    if audio.is_empty() {
+        return Ok(None);
+    }
+
+    b.measure = true;
+    b.mix(&audio, total);
+
+    Ok(Some(b.build(total)))
 }
 
 /// Graphe d'une seule image, sortie `[vout]`.
@@ -206,6 +241,12 @@ struct Builder<'a> {
 
     /// Étiquette du dernier étage vidéo.
     canvas: String,
+
+    /// Volume ajouté à l'ensemble, en dB.
+    gain: Option<f64>,
+
+    /// Mesurer le volume à la sortie.
+    measure: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -218,6 +259,8 @@ impl<'a> Builder<'a> {
             subtitles: None,
             labels: 0,
             canvas: String::new(),
+            gain: None,
+            measure: false,
         }
     }
 
@@ -640,9 +683,21 @@ impl<'a> Builder<'a> {
             return;
         }
 
+        let gain = self
+            .gain
+            .map_or(String::new(), |gain| format!("volume={gain:.2}dB,"));
+
+        let limit = if self.gain.is_some() { 0.89 } else { 0.95 };
+        let measure = if self.measure {
+            ",loudnorm=print_format=json"
+        } else {
+            ""
+        };
+
         let mix = amix(&buses);
-        self.chains
-            .push(format!("{mix}alimiter=limit=0.95:level=false[aout]"));
+        self.chains.push(format!(
+            "{mix}{gain}alimiter=limit={limit}:level=false{measure}[aout]"
+        ));
     }
 
     /// Mixe les clips d'un rôle, complétés par du silence jusqu'à la fin.
@@ -770,6 +825,24 @@ mod tests {
         p.tracks[2].clips.clear();
         p.tracks[3].clips.clear();
         insta::assert_snapshot!(timeline(&p, (1080, 1920)).unwrap().graph);
+    }
+
+    #[test]
+    fn sound_alone_is_measured_then_amplified() {
+        let plan = sound(&sample()).unwrap().unwrap();
+        // Deux clips vidéo, la voix et la musique.
+        assert_eq!(plan.inputs.len(), 4);
+        assert!(!plan.graph.contains("overlay"));
+        assert!(plan.graph.ends_with("loudnorm=print_format=json[aout]"));
+
+        let plan = timeline_with_gain(&sample(), (1080, 1920), Some(3.5)).unwrap();
+        assert!(plan
+            .graph
+            .contains("volume=3.50dB,alimiter=limit=0.89:level=false[aout]"));
+
+        let mut silent = sample();
+        silent.tracks.iter_mut().for_each(|t| t.muted = true);
+        assert!(sound(&silent).unwrap().is_none());
     }
 
     #[test]

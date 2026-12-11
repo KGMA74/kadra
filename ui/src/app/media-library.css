@@ -86,6 +86,10 @@ li .btn {
   background: var(--hover);
 }
 
+li .remove {
+  right: 35px;
+}
+
 li:hover .btn,
 li .btn:focus-visible {
   opacity: 1;

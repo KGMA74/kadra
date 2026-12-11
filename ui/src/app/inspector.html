@@ -314,6 +314,17 @@
       </section>
     </div>
   </fieldset>
+} @else if (store.selectedIds().length > 1) {
+  <header>
+    <h2>{{ store.selectedIds().length }} clips sélectionnés</h2>
+    <span class="muted">Faites-en glisser un pour les déplacer ensemble.</span>
+  </header>
+
+  <div class="many">
+    <button class="btn" (click)="store.copy()">Copier</button>
+    <button class="btn" (click)="store.duplicate()">Dupliquer</button>
+    <button class="btn" (click)="store.removeSelected()">Supprimer</button>
+  </div>
 } @else if (store.state(); as state) {
   <header>
     <h2>{{ state.project.name }}</h2>
@@ -321,9 +332,41 @@
   </header>
 
   <dl>
+    <dt>Nom</dt>
+    <dd>
+      <input
+        type="text"
+        aria-label="Nom du projet"
+        maxlength="80"
+        [value]="state.project.name"
+        (change)="store.edit({ type: 'set_project', name: value($event) })"
+      />
+    </dd>
+
     <dt>Format</dt>
-    <dd class="num">
-      {{ state.project.width }}×{{ state.project.height }} · {{ state.project.fps }} i/s
+    <dd>
+      <select aria-label="Format de l'image" (change)="resizeCanvas($event)">
+        @for (f of formats; track f.size) {
+          <option [value]="f.size" [selected]="f.size === format()">{{ f.label }}</option>
+        }
+        @if (customFormat(); as size) {
+          <option [value]="size" selected>{{ size }}</option>
+        }
+      </select>
+    </dd>
+
+    <dt>Cadence</dt>
+    <dd>
+      <select
+        aria-label="Cadence"
+        (change)="store.edit({ type: 'set_project', fps: +value($event) })"
+      >
+        @for (fps of rates(); track fps) {
+          <option [value]="fps" [selected]="fps === state.project.fps">
+            {{ fps }} images par seconde
+          </option>
+        }
+      </select>
     </dd>
 
     <dt>Durée</dt>

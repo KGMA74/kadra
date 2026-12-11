@@ -42,9 +42,25 @@ export class MediaLibrary {
     return job.status === 'running' ? `${Math.round(job.progress * 100)} %` : 'indisponible';
   }
 
+  protected menu(event: MouseEvent, media: MediaItem): void {
+    this.store.menu.set({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        { label: 'Ajouter à la tête de lecture', action: () => this.add(media) },
+        {
+          label: 'Retirer du projet',
+          action: () => this.store.removeMedia(media),
+          danger: true,
+        },
+      ],
+    });
+  }
+
   protected add(media: MediaItem): void {
     const kind = hasVideo(media) ? 'video' : 'audio';
-    const track = this.store.tracks().find((t) => t.kind === kind);
+    const tracks = this.store.tracks().filter((t) => t.kind === kind && !t.locked);
+    const track = tracks.find((t) => t.role === 'voice') ?? tracks.at(-1);
     if (!track) return;
 
     const start = nearestFree(track.clips, null, this.playback.playhead(), media.duration);

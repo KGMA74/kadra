@@ -11,7 +11,7 @@ use kadra_core::{
     intent::{EditIntent, TextPatch},
     jobs::{JobKind, JobStatus},
     model::MediaItem,
-    render::{Preset, Quality},
+    render::{ExportOptions, Preset, Quality},
     speech::{silences_in, CaptionLimits},
     Engine, Error, Result,
 };
@@ -553,10 +553,51 @@ impl KadraServer {
         self.edit("set_speed", summary, args).await
     }
 
-    #[tool(description = "Mute, hide or lock a track.")]
+    #[tool(description = "Copy a clip with all its settings. Returns the identifier of the copy.")]
+    async fn duplicate_clip(
+        &self,
+        Parameters(args): Parameters<DuplicateClipArgs>,
+    ) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("duplicate_clip", summary, args).await
+    }
+
+    #[tool(description = "Take a media out of the project. Its file stays in the project folder.")]
+    async fn remove_media(&self, Parameters(args): Parameters<RemoveMediaArgs>) -> CallToolResult {
+        let summary = self.media_name(args.media_id);
+        self.edit("remove_media", summary, args).await
+    }
+
+    #[tool(description = "Mute, hide, lock or rename a track.")]
     async fn set_track(&self, Parameters(args): Parameters<SetTrackArgs>) -> CallToolResult {
         let summary = self.track_name(args.track_id);
         self.edit("set_track", summary, args).await
+    }
+
+    #[tool(
+        description = "Add a track, for example one for sound effects or a second video track for \
+                       pictures shown over the main one. Read the project to get its identifier."
+    )]
+    async fn add_track(&self, Parameters(args): Parameters<AddTrackArgs>) -> CallToolResult {
+        let summary = args.name.clone().unwrap_or_default();
+        self.edit("add_track", summary, args).await
+    }
+
+    #[tool(description = "Remove a track and its clips.")]
+    async fn remove_track(&self, Parameters(args): Parameters<TrackArgs>) -> CallToolResult {
+        let summary = self.track_name(args.track_id);
+        self.edit("remove_track", summary, args).await
+    }
+
+    #[tool(description = "Change the order of the tracks.")]
+    async fn move_track(&self, Parameters(args): Parameters<MoveTrackArgs>) -> CallToolResult {
+        let summary = self.track_name(args.track_id);
+        self.edit("move_track", summary, args).await
+    }
+
+    #[tool(description = "Change the name, frame rate or canvas size of the project.")]
+    async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
+        self.edit("set_project", String::new(), args).await
     }
 
     #[tool(
@@ -593,6 +634,12 @@ impl KadraServer {
         let (preset, label) = match args.preset {
             PresetArg::Shorts => (Preset::Shorts, "Shorts 1080×1920"),
             PresetArg::Youtube => (Preset::Youtube, "YouTube 1920×1080"),
+            PresetArg::Project => (Preset::Project, "taille du projet"),
+        };
+
+        let options = ExportOptions {
+            normalize: args.normalize.unwrap_or(true),
+            ..ExportOptions::new(preset)
         };
 
         let work = async {
@@ -601,7 +648,7 @@ impl KadraServer {
                 .await?;
 
             self.engine
-                .start_render(Quality::Export(preset), args.file_name.as_deref())
+                .start_render(Quality::Export(options), args.file_name.as_deref())
         };
 
         self.run("export", label, false, work).await

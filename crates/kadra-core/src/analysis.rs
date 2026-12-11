@@ -88,7 +88,7 @@ pub async fn loudness(ffmpeg: &Ffmpeg, source: &Path) -> Result<Loudness> {
     parse_loudness(&log).ok_or_else(|| Error::Ffmpeg("mesure de loudness illisible".into()))
 }
 
-fn parse_loudness(log: &str) -> Option<Loudness> {
+pub(crate) fn parse_loudness(log: &str) -> Option<Loudness> {
     let start = log.rfind('{')?;
     let end = start + log[start..].find('}')?;
     let json: serde_json::Value = serde_json::from_str(&log[start..=end]).ok()?;

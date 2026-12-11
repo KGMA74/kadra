@@ -4,10 +4,14 @@ export const MIN_CLIP = 0.05;
 const EPSILON = 1e-6;
 
 /** Instants sur lesquels un clip peut s'aimanter. */
-export function snapTargets(tracks: Track[], exceptId: string | null, playhead: number): number[] {
+export function snapTargets(
+  tracks: Track[],
+  except: readonly string[],
+  playhead: number,
+): number[] {
   const edges = tracks
     .flatMap((t) => t.clips)
-    .filter((c) => c.id !== exceptId)
+    .filter((c) => !except.includes(c.id))
     .flatMap((c) => [c.start, clipEnd(c)]);
 
   return [0, playhead, ...edges];
@@ -46,6 +50,54 @@ export function snapMove(
   }
 
   return endMoved ? byEnd : byStart;
+}
+
+/** Décalage possible d'un groupe de clips, le plus proche de celui voulu. */
+export function groupShift(tracks: Track[], ids: readonly string[], wanted: number): number {
+  let min = -Infinity;
+  let max = Infinity;
+
+  for (const { clips } of tracks) {
+    const moving = clips.filter((c) => ids.includes(c.id));
+    const fixed = clips.filter((c) => !ids.includes(c.id));
+
+    for (const clip of moving) {
+      min = Math.max(min, -clip.start);
+
+      for (const other of fixed) {
+        if (other.start < clip.start) min = Math.max(min, clipEnd(other) - clip.start);
+        else max = Math.min(max, other.start - clipEnd(clip));
+      }
+    }
+  }
+
+  return clamp(wanted, min, Math.max(min, max));
+}
+
+/** Plus petit instant, à partir de `from`, où poser ces clips sans en recouvrir d'autres. */
+export function pasteTime(
+  items: readonly { offset: number; duration: number; clips: Clip[] }[],
+  from: number,
+): number {
+  let time = from;
+
+  for (let moved = true; moved;) {
+    moved = false;
+
+    for (const { offset, duration, clips } of items) {
+      const start = time + offset;
+      const hit = clips.find(
+        (c) => c.start < start + duration - EPSILON && clipEnd(c) > start + EPSILON,
+      );
+
+      if (hit) {
+        time = clipEnd(hit) - offset;
+        moved = true;
+      }
+    }
+  }
+
+  return time;
 }
 
 /** Position libre la plus proche de `start` pour un clip de cette durée. */

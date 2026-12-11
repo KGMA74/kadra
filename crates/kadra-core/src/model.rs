@@ -12,6 +12,7 @@ use crate::{paths, Error, Result};
 pub const EPSILON: f64 = 1e-6;
 pub const MIN_CLIP_DURATION: f64 = 0.05;
 pub const MAX_PROJECT_DURATION: f64 = 3600.0;
+pub const MAX_TRACKS: usize = 24;
 pub const VOLUME_RANGE: std::ops::RangeInclusive<f64> = -60.0..=12.0;
 pub const SPEED_RANGE: std::ops::RangeInclusive<f64> = 0.25..=4.0;
 pub const ZOOM_RANGE: std::ops::RangeInclusive<f64> = 1.0..=5.0;
@@ -435,6 +436,20 @@ impl Track {
         self.clips.iter().map(Clip::end).fold(0.0, f64::max)
     }
 
+    /// Première place libre pour un clip de cette durée, à partir de `from`.
+    pub fn free_after(&self, from: f64, duration: f64) -> f64 {
+        let mut start = from.max(0.0);
+        for clip in self.clips.iter().filter(|c| c.end() > from + EPSILON) {
+            if clip.start >= start + duration - EPSILON {
+                break;
+            }
+
+            start = start.max(clip.end());
+        }
+
+        start
+    }
+
     pub fn sort(&mut self) {
         self.clips.sort_by(|a, b| a.start.total_cmp(&b.start));
     }
@@ -500,6 +515,39 @@ impl Project {
             .ok_or(Error::MediaNotFound(id))
     }
 
+    pub fn media_index(&self, id: Uuid) -> Result<usize> {
+        self.media
+            .iter()
+            .position(|m| m.id == id)
+            .ok_or(Error::MediaNotFound(id))
+    }
+
+    pub fn track_index(&self, id: Uuid) -> Result<usize> {
+        self.tracks
+            .iter()
+            .position(|t| t.id == id)
+            .ok_or(Error::TrackNotFound(id))
+    }
+
+    /// Pistes où ce média est utilisé.
+    pub fn tracks_using(&self, media_id: Uuid) -> Vec<Uuid> {
+        let uses = |clip: &Clip| clip.media_id == Some(media_id);
+        self.tracks
+            .iter()
+            .filter(|t| t.clips.iter().any(uses))
+            .map(|t| t.id)
+            .collect()
+    }
+
+    /// Nombre de clips tirés de ce média.
+    pub fn uses_of(&self, media_id: Uuid) -> usize {
+        self.tracks
+            .iter()
+            .flat_map(|t| &t.clips)
+            .filter(|c| c.media_id == Some(media_id))
+            .count()
+    }
+
     /// Vérifie tous les invariants. Appelé au chargement et après chaque commande.
     pub fn validate(&self) -> Result<()> {
         if !(1..=120).contains(&self.fps) {
@@ -512,6 +560,10 @@ impl Project {
                     "les dimensions doivent être paires, entre 16 et 7680",
                 ));
             }
+        }
+
+        if self.name.trim().is_empty() || self.name.chars().count() > 80 {
+            return Err(Error::invalid("le nom du projet fait de 1 à 80 caractères"));
         }
 
         for item in &self.media {
@@ -537,6 +589,22 @@ impl Project {
     }
 
     fn validate_track(&self, track: &Track) -> Result<()> {
+        if track.name.trim().is_empty() || track.name.chars().count() > 40 {
+            return Err(Error::invalid(
+                "le nom d'une piste fait de 1 à 40 caractères",
+            ));
+        }
+
+        let role_fits = match track.role {
+            TrackRole::Main => true,
+            TrackRole::Voice | TrackRole::Music => track.kind == TrackKind::Audio,
+            TrackRole::Captions => track.kind == TrackKind::Text,
+        };
+
+        if !role_fits {
+            return Err(Error::invalid("ce rôle ne convient pas à cette piste"));
+        }
+
         for clip in &track.clips {
             self.validate_clip(track, clip)?;
         }

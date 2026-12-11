@@ -18,6 +18,8 @@ pub enum Error {
     Invalid(String),
     #[error("accès refusé hors du dossier du projet : {0}")]
     PathForbidden(String),
+    #[error("ce projet est déjà ouvert dans une autre fenêtre de Kadra")]
+    AlreadyOpen,
     #[error("rien à annuler")]
     NothingToUndo,
     #[error("rien à rétablir")]

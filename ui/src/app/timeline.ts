@@ -24,11 +24,12 @@ import {
   Track,
 } from './core/models';
 import { Playback } from './core/playback';
-import { EditorStore } from './core/store';
+import { EditorStore, MenuItem } from './core/store';
 import {
   clamp,
   clipToSplit,
   ellipsis,
+  groupShift,
   nearestFree,
   rulerStep,
   snap,
@@ -86,6 +87,8 @@ interface Target {
 type Drag =
   | { kind: 'scrub' }
   | { kind: 'move'; clip: Clip; grab: number; x: number; target: Target | null }
+  | { kind: 'group'; clip: Clip; grab: number; x: number; shift: number; moved: boolean }
+  | { kind: 'marquee'; time: number; from: number; x: number; y: number; kept: readonly string[] }
   | { kind: 'trim'; clip: Clip; edge: 'start' | 'end'; start: number; end: number }
   | { kind: 'drop'; media: MediaItem; target: Target | null };
 
@@ -169,13 +172,19 @@ export class Timeline {
   protected thumbGrab: { x: number; scroll: number } | null = null;
 
   protected readonly splittable = computed(() =>
-    clipToSplit(this.store.tracks(), this.store.selectedId(), this.playback.playhead()),
+    clipToSplit(
+      this.store.tracks(),
+      this.store.selection()?.clip.id ?? null,
+      this.playback.playhead(),
+    ),
   );
 
-  protected readonly removable = computed(() => {
-    const s = this.store.selection();
-    return s && !s.track.locked ? s.clip : null;
-  });
+  protected readonly removable = computed(() =>
+    this.store.selections().some(({ track }) => !track.locked),
+  );
+
+  /** Piste en train d'être renommée. */
+  protected readonly renaming = signal<string | null>(null);
 
   protected readonly captionsLabel = computed(() => {
     if (this.store.busy() !== 'captions') return 'Sous-titres';
@@ -256,11 +265,6 @@ export class Timeline {
     void this.store.edit({ type: 'split_clip', clip_id: clip.id, at });
   }
 
-  remove(): void {
-    const clip = this.removable();
-    if (clip) void this.store.edit({ type: 'remove_clip', clip_id: clip.id });
-  }
-
   protected async addText(): Promise<void> {
     const track = this.textTrack();
     if (!track) return;
@@ -277,7 +281,7 @@ export class Timeline {
     });
 
     if (outcome?.clip_id) {
-      this.store.selectedId.set(outcome.clip_id);
+      this.store.select(outcome.clip_id);
       this.playback.pause();
       this.playback.seek(start);
     }
@@ -299,6 +303,140 @@ export class Timeline {
 
     this.zoom.set(clamp((this.width() - 48) / duration, MIN_ZOOM, MAX_ZOOM));
     this.setScroll(0);
+  }
+
+  protected rename(track: Track, event: Event): void {
+    const name = (event.target as HTMLInputElement).value.trim();
+    this.renaming.set(null);
+
+    if (name && name !== track.name) {
+      void this.store.edit({ type: 'set_track', track_id: track.id, name });
+    }
+  }
+
+  /** Le champ qui apparaît prend le focus, texte sélectionné. */
+  protected focus(input: HTMLInputElement): void {
+    queueMicrotask(() => input.select());
+  }
+
+  protected trackMenu(event: MouseEvent, track: Track): void {
+    const index = this.store.tracks().indexOf(track);
+    const last = this.store.tracks().length - 1;
+    const move = (to: number) => () =>
+      void this.store.edit({ type: 'move_track', track_id: track.id, index: to });
+
+    const role = (label: string, value: Track['role']): MenuItem => ({
+      label,
+      disabled: track.role === value,
+      action: () => void this.store.edit({ type: 'set_track', track_id: track.id, role: value }),
+    });
+
+    const roles =
+      track.kind === 'audio'
+        ? [
+            role('Utiliser pour la voix', 'voice'),
+            role('Utiliser pour la musique', 'music'),
+            role('Utiliser pour les bruitages', 'main'),
+          ]
+        : [];
+
+    this.store.menu.set({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        { label: 'Renommer', action: () => this.renaming.set(track.id) },
+        { label: 'Monter', action: move(index - 1), disabled: index === 0 },
+        { label: 'Descendre', action: move(index + 1), disabled: index === last },
+        ...roles,
+        {
+          label: 'Supprimer la piste',
+          danger: true,
+          disabled: track.locked,
+          action: () => this.removeTrack(track),
+        },
+      ],
+    });
+  }
+
+  private removeTrack(track: Track): void {
+    const remove = () => void this.store.edit({ type: 'remove_track', track_id: track.id });
+    const count = track.clips.length;
+    if (count === 0) return remove();
+
+    this.store.question.set({
+      title: `Supprimer la piste « ${track.name} » ?`,
+      detail: count === 1 ? 'Son clip sera supprimé.' : `Ses ${count} clips seront supprimés.`,
+      ok: 'Supprimer',
+      action: remove,
+    });
+  }
+
+  protected addTrackMenu(event: MouseEvent): void {
+    const add = (label: string, kind: Track['kind'], role: Track['role']): MenuItem => ({
+      label,
+      action: () => void this.store.edit({ type: 'add_track', kind, role }),
+    });
+
+    this.store.menu.set({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        add('Texte', 'text', 'main'),
+        add('Vidéo ou image', 'video', 'main'),
+        add('Voix', 'audio', 'voice'),
+        add('Musique', 'audio', 'music'),
+        add('Bruitages', 'audio', 'main'),
+      ],
+    });
+  }
+
+  /** Clic droit sur la timeline. */
+  protected clipMenu(event: MouseEvent): void {
+    const hit = this.hit(event.offsetX, event.offsetY);
+    if (hit && !this.store.selectedIds().includes(hit.clip.id)) this.store.select(hit.clip.id);
+
+    const none = !hit;
+    const locked = !this.removable();
+
+    this.store.menu.set({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        {
+          label: 'Couper',
+          keys: 'Ctrl+X',
+          disabled: none || locked,
+          action: () => void this.store.cut(),
+        },
+        { label: 'Copier', keys: 'Ctrl+C', disabled: none, action: () => this.store.copy() },
+        {
+          label: 'Coller',
+          keys: 'Ctrl+V',
+          disabled: this.store.clipboard().length === 0,
+          action: () => void this.store.paste(this.playback.playhead()),
+        },
+        {
+          label: 'Dupliquer',
+          keys: 'Ctrl+D',
+          disabled: none,
+          action: () => void this.store.duplicate(),
+        },
+        {
+          label: 'Supprimer',
+          keys: 'Suppr',
+          danger: true,
+          disabled: none || locked,
+          action: () => void this.store.removeSelected(),
+        },
+        {
+          label: 'Supprimer et resserrer',
+          keys: 'Maj+Suppr',
+          danger: true,
+          disabled: none || locked,
+          action: () => void this.store.removeSelected(true),
+        },
+      ],
+    });
   }
 
   protected muteLabel(track: Track): string {
@@ -356,10 +494,10 @@ export class Timeline {
     return { track, clip, edge: track.locked ? null : edge };
   }
 
-  private targets(exceptId: string | null): number[] {
+  private targets(...except: readonly string[]): number[] {
     if (!this.magnet()) return [];
 
-    return snapTargets(this.store.tracks(), exceptId, this.playback.playhead());
+    return snapTargets(this.store.tracks(), except, this.playback.playhead());
   }
 
   /** Destination d'un clip posé sur la ligne `y`, ou `null` si elle ne convient pas. */
@@ -375,7 +513,8 @@ export class Timeline {
     const track = under && fits(under) ? under : fallback;
     if (!track) return null;
 
-    const snapped = snapMove(start, duration, this.targets(exceptId), SNAP_PX / this.zoom());
+    const targets = exceptId ? this.targets(exceptId) : this.targets();
+    const snapped = snapMove(start, duration, targets, SNAP_PX / this.zoom());
 
     return {
       trackId: track.id,
@@ -391,16 +530,36 @@ export class Timeline {
     const { offsetX: x, offsetY: y } = event;
     this.canvas().nativeElement.setPointerCapture(event.pointerId);
     const hit = this.hit(x, y);
+    const adding = event.ctrlKey || event.metaKey || event.shiftKey;
 
     if (!hit) {
-      if (y >= RULER) this.store.selectedId.set(null);
-      this.drag.set({ kind: 'scrub' });
       this.scrub(x);
+
+      if (y < RULER) {
+        this.drag.set({ kind: 'scrub' });
+        return;
+      }
+
+      const kept = adding ? this.store.selectedIds() : [];
+      this.store.selectedIds.set(kept);
+      this.drag.set({ kind: 'marquee', time: this.timeAt(x), from: y, x, y, kept });
       return;
     }
 
     const { clip, track, edge } = hit;
-    this.store.selectedId.set(clip.id);
+    if (adding) {
+      this.store.toggle(clip.id);
+      return;
+    }
+
+    const ids = this.store.selectedIds();
+    if (ids.length > 1 && ids.includes(clip.id)) {
+      const grab = this.timeAt(x) - clip.start;
+      this.drag.set({ kind: 'group', clip, grab, x, shift: 0, moved: false });
+      return;
+    }
+
+    this.store.select(clip.id);
     if (track.locked) return;
 
     this.drag.set(
@@ -447,6 +606,15 @@ export class Timeline {
         break;
       }
 
+      case 'group':
+        this.moveGroup(drag, x);
+        break;
+
+      case 'marquee':
+        this.drag.set({ ...drag, x, y });
+        this.selectInside(drag.time, this.timeAt(x), drag.from, y, drag.kept);
+        break;
+
       case 'drop':
         break;
 
@@ -457,9 +625,60 @@ export class Timeline {
     }
   }
 
+  private moveGroup(drag: Extract<Drag, { kind: 'group' }>, x: number): void {
+    if (!drag.moved && Math.abs(x - drag.x) < 4) return;
+
+    const { clip } = drag;
+    const ids = this.store.selections().map((s) => s.clip.id);
+    const wanted = this.timeAt(x) - drag.grab;
+    const tolerance = SNAP_PX / this.zoom();
+    const snapped = snapMove(wanted, clipDuration(clip), this.targets(...ids), tolerance);
+    const shift = groupShift(this.store.tracks(), ids, snapped - clip.start);
+
+    this.drag.set({ ...drag, shift, moved: true });
+  }
+
+  /** Sélectionne les clips touchés par le rectangle tracé à la souris. */
+  private selectInside(
+    time: number,
+    toTime: number,
+    top: number,
+    bottom: number,
+    kept: readonly string[],
+  ): void {
+    const [from, to] = [Math.min(time, toTime), Math.max(time, toTime)];
+    const [high, low] = [Math.min(top, bottom), Math.max(top, bottom)];
+
+    const inside = this.rows()
+      .filter((row) => row.top < low && row.top + row.height > high)
+      .flatMap((row) => row.track.clips)
+      .filter((clip) => clip.start < to && clipEnd(clip) > from)
+      .map((clip) => clip.id);
+
+    this.store.selectedIds.set([...new Set([...kept, ...inside])]);
+  }
+
+  private dropGroup({ clip, shift, moved }: Extract<Drag, { kind: 'group' }>): void {
+    if (!moved) {
+      this.store.select(clip.id);
+      return;
+    }
+
+    if (shift === 0) return;
+
+    const actions = this.store.selections().map(({ clip: c }) => ({
+      type: 'move_clip' as const,
+      clip_id: c.id,
+      start: c.start + shift,
+    }));
+
+    void this.store.editBatch(actions, `Déplacer ${actions.length} clips`);
+  }
+
   protected up(): void {
     const drag = this.drag();
     this.drag.set(null);
+    if (drag?.kind === 'group') this.dropGroup(drag);
 
     if (drag?.kind === 'move' && drag.target) {
       const { trackId: track_id, start } = drag.target;
@@ -587,6 +806,7 @@ export class Timeline {
     ctx.font = `11px ${FONT}`;
 
     const drag = this.drag();
+    const selected = this.store.selectedIds();
     const empty = this.store.tracks().every((t) => t.clips.length === 0);
 
     for (const row of this.rows()) {
@@ -606,7 +826,14 @@ export class Timeline {
         if (drag?.kind === 'move' && drag.clip.id === clip.id && drag.target) continue;
         if (drag?.kind === 'trim' && drag.clip.id === clip.id) ({ start, end } = drag);
 
-        this.drawClip(ctx, row, clip, start, end, clip.start);
+        let origin = clip.start;
+        if (drag?.kind === 'group' && selected.includes(clip.id)) {
+          start += drag.shift;
+          end += drag.shift;
+          origin = start;
+        }
+
+        this.drawClip(ctx, row, clip, start, end, origin);
       }
 
       if (drag?.kind === 'move' && drag.target?.trackId === track.id) {
@@ -622,6 +849,15 @@ export class Timeline {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
+    }
+
+    if (drag?.kind === 'marquee') {
+      const left = this.xOf(drag.time);
+      ctx.fillStyle = 'rgb(242 194 26 / 0.12)';
+      ctx.strokeStyle = '#f2c21a';
+      ctx.lineWidth = 1;
+      ctx.fillRect(left, drag.from, drag.x - left, drag.y - drag.from);
+      ctx.strokeRect(left + 0.5, drag.from + 0.5, drag.x - left, drag.y - drag.from);
     }
   }
 
@@ -679,7 +915,7 @@ export class Timeline {
 
     const { track, look } = row;
     const media = this.store.mediaById().get(clip.media_id ?? '');
-    const selected = clip.id === this.store.selectedId();
+    const selected = this.store.selectedIds().includes(clip.id);
 
     ctx.save();
     ctx.globalAlpha = track.muted || track.locked ? 0.4 : 1;

@@ -8,6 +8,7 @@ import { ExportDialog } from './export-dialog';
 import { Inspector } from './inspector';
 import { McpDialog } from './mcp-dialog';
 import { McpJournal } from './mcp-journal';
+import { MenuPopup } from './menu-popup';
 import { MediaLibrary } from './media-library';
 import { Modal } from './modal';
 import { Preview } from './preview';
@@ -23,6 +24,7 @@ import { TopBar } from './top-bar';
     McpDialog,
     McpJournal,
     MediaLibrary,
+    MenuPopup,
     Modal,
     Preview,
     Timeline,
@@ -55,7 +57,7 @@ export class App {
 
     // Sélectionner un clip, c'est vouloir le régler.
     effect(() => {
-      if (this.store.selectedId()) untracked(() => this.panel.set('clip'));
+      if (this.store.selectedIds().length > 0) untracked(() => this.panel.set('clip'));
     });
   }
 
@@ -77,6 +79,11 @@ export class App {
     if (key === 'z') return () => void (shift ? this.store.redo() : this.store.undo());
     if (key === 'y') return () => void this.store.redo();
     if (key === 's') return () => void this.store.save();
+    if (key === 'a') return () => this.store.selectAll();
+    if (key === 'c') return () => this.store.copy();
+    if (key === 'x') return () => void this.store.cut();
+    if (key === 'v') return () => void this.store.paste(this.playback.playhead());
+    if (key === 'd') return () => void this.store.duplicate();
 
     return undefined;
   }
@@ -88,7 +95,10 @@ export class App {
       case 's':
         return () => this.timeline()?.split();
       case 'delete':
-        return () => this.timeline()?.remove();
+      case 'backspace':
+        return () => void this.store.removeSelected(shift);
+      case 'escape':
+        return () => this.store.select(null);
       case 'arrowleft':
         return () => this.playback.step(shift ? -10 : -1);
       case 'arrowright':
@@ -98,6 +108,11 @@ export class App {
       default:
         return undefined;
     }
+  }
+
+  protected confirm(action: () => void): void {
+    this.store.question.set(null);
+    action();
   }
 
   /** Après un clic, un bouton garde le focus et Espace le réactiverait au lieu de lire. */

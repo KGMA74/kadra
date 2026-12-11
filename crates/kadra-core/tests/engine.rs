@@ -15,8 +15,8 @@ use kadra_core::{
     ffmpeg::Ffmpeg,
     intent::EditIntent,
     jobs::{Job, JobStatus},
-    render::{Preset, Quality},
-    Engine, Error,
+    render::{ExportOptions, Preset, Quality},
+    storage, Engine, Error,
 };
 
 use serde_json::json;
@@ -510,7 +510,8 @@ async fn import_edit_export() {
         (Preset::Youtube, (1920, 1080)),
     ] {
         let mut events = engine.subscribe();
-        let job = engine.start_render(Quality::Export(preset), None).unwrap();
+        let export = Quality::Export(ExportOptions::new(preset));
+        let job = engine.start_render(export, None).unwrap();
         let job = wait(&engine, job.id).await;
         assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
         let output = job.output.unwrap();
@@ -540,8 +541,12 @@ async fn import_edit_export() {
     // Sauvegarde puis réouverture.
     engine.save().await.unwrap();
     assert!(!engine.state().dirty);
-    let reopened = open(ffmpeg, &dir);
-    assert_eq!(reopened.state().project, engine.state().project);
+    let reopened = storage::load(&dir).unwrap();
+    assert_eq!(reopened, engine.state().project);
+
+    // Une autre fenêtre ne peut pas l'ouvrir en même temps.
+    let again = Engine::new(ffmpeg, &[], &dir);
+    assert!(matches!(again, Err(Error::AlreadyOpen)));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -588,7 +593,7 @@ async fn cancelling_an_export_leaves_nothing() {
         edit(&engine, json!({"type": "add_clip", "media_id": media.id}));
     }
 
-    let export = Quality::Export(Preset::Shorts);
+    let export = Quality::Export(ExportOptions::new(Preset::Shorts));
     let job = engine.start_render(export, None).unwrap();
     assert!(engine.start_render(export, None).is_err(), "déjà en cours");
     tokio::time::sleep(Duration::from_millis(300)).await;

@@ -3,16 +3,20 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Backend } from './backend';
 import {
   Clip,
+  clipDuration,
+  clipEnd,
   ConfirmRequest,
   EditIntent,
+  ExportOptions,
+  fileName,
   Job,
   JournalEntry,
   McpInfo,
   MediaItem,
-  Preset,
   ProjectState,
   Track,
 } from './models';
+import { pasteTime } from './timeline-math';
 
 const CLAUDE_KNOWN = 'kadra.claude-known';
 
@@ -29,6 +33,30 @@ export interface MediaDrag {
   phase: 'move' | 'drop';
 }
 
+export interface MenuItem {
+  label: string;
+  action: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+
+  /** Raccourci clavier, pour rappel. */
+  keys?: string;
+}
+
+export interface Menu {
+  x: number;
+  y: number;
+  items: MenuItem[];
+}
+
+/** Question posée avant une action lourde. */
+export interface Question {
+  title: string;
+  detail: string;
+  ok: string;
+  action: () => void;
+}
+
 export interface Selection {
   track: Track;
   clip: Clip;
@@ -41,7 +69,9 @@ export class EditorStore {
   private readonly backend = inject(Backend);
 
   readonly state = signal<ProjectState | null>(null);
-  readonly selectedId = signal<string | null>(null);
+  readonly selectedIds = signal<readonly string[]>([]);
+  readonly menu = signal<Menu | null>(null);
+  readonly question = signal<Question | null>(null);
   readonly jobs = signal<Job[]>([]);
   readonly journal = signal<JournalEntry[]>([]);
   readonly confirmations = signal<ConfirmRequest[]>([]);
@@ -62,20 +92,25 @@ export class EditorStore {
   readonly duration = computed(() => this.state()?.duration ?? 0);
   readonly mediaById = computed(() => new Map(this.media().map((m) => [m.id, m])));
 
-  readonly selection = computed<Selection | null>(() => {
-    const id = this.selectedId();
-    if (!id) return null;
+  readonly selections = computed<Selection[]>(() => {
+    const ids = this.selectedIds();
+    if (ids.length === 0) return [];
 
-    for (const track of this.tracks()) {
-      const clip = track.clips.find((c) => c.id === id);
-      if (clip) {
-        const media = clip.media_id ? this.mediaById().get(clip.media_id) : undefined;
-        return { track, clip, media };
-      }
-    }
-
-    return null;
+    return this.tracks().flatMap((track) =>
+      track.clips
+        .filter((clip) => ids.includes(clip.id))
+        .map((clip) => ({ track, clip, media: this.mediaById().get(clip.media_id ?? '') })),
+    );
   });
+
+  /** Le clip sélectionné, s'il n'y en a qu'un. */
+  readonly selection = computed<Selection | null>(() => {
+    const all = this.selections();
+    return all.length === 1 ? all[0] : null;
+  });
+
+  /** Clips copiés, avec leur piste. */
+  readonly clipboard = signal<{ clip: Clip; track: Track }[]>([]);
 
   private toastId = 0;
   private activityTimer: ReturnType<typeof setTimeout> | undefined;
@@ -114,7 +149,8 @@ export class EditorStore {
     if (sameProject && state.revision < current.revision) return;
 
     if (current && !sameProject) {
-      this.selectedId.set(null);
+      this.selectedIds.set([]);
+      this.clipboard.set([]);
       this.journal.set([]);
     }
 
@@ -150,10 +186,143 @@ export class EditorStore {
     this.activityTimer = setTimeout(() => this.mcpActive.set(false), 5 * 60_000);
   }
 
+  // --- Sélection ----------------------------------------------------------
+
+  select(id: string | null): void {
+    this.selectedIds.set(id ? [id] : []);
+  }
+
+  toggle(id: string): void {
+    this.selectedIds.update((ids) =>
+      ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id],
+    );
+  }
+
+  selectAll(): void {
+    this.selectedIds.set(this.tracks().flatMap((t) => t.clips.map((c) => c.id)));
+  }
+
+  copy(): void {
+    const copied = this.selections().map(({ clip, track }) => ({ clip, track }));
+    if (copied.length > 0) this.clipboard.set(copied);
+  }
+
+  async cut(): Promise<void> {
+    this.copy();
+    await this.removeSelected();
+  }
+
+  paste(at: number): Promise<void> {
+    return this.placeCopies(this.clipboard(), at, 'Coller');
+  }
+
+  /** Pose une copie de la sélection juste après elle. */
+  duplicate(): Promise<void> {
+    const copies = this.selections();
+    const end = Math.max(0, ...copies.map(({ clip }) => clipEnd(clip)));
+
+    return this.placeCopies(copies, end, 'Dupliquer');
+  }
+
+  private async placeCopies(
+    copies: readonly { clip: Clip; track: Track }[],
+    at: number,
+    label: string,
+  ): Promise<void> {
+    if (copies.length === 0) return;
+
+    const first = Math.min(...copies.map(({ clip }) => clip.start));
+    const placed = copies.map(({ clip, track }) => ({
+      clip,
+      offset: clip.start - first,
+      duration: clipDuration(clip),
+      target: this.hostOf(track),
+    }));
+
+    if (placed.some(({ target }) => !target)) {
+      this.toast('Aucune piste libre pour coller : déverrouillez-en une.', true);
+      return;
+    }
+
+    const items = placed.map(({ offset, duration, target }) => ({
+      offset,
+      duration,
+      clips: target?.clips ?? [],
+    }));
+
+    const start = pasteTime(items, at);
+    const actions = placed.map(({ clip, offset, target }): EditIntent => ({
+      type: 'insert_clip',
+      clip,
+      track_id: target?.id ?? '',
+      start: start + offset,
+    }));
+
+    const outcome = await this.editBatch(actions, label);
+    if (outcome) this.selectedIds.set(outcome.clip_ids.filter((id) => id !== null));
+  }
+
+  /** Piste où coller un clip venu de `track` : la même, sinon une semblable. */
+  private hostOf(track: Track): Track | undefined {
+    const free = this.tracks().filter((t) => t.kind === track.kind && !t.locked);
+
+    return (
+      free.find((t) => t.id === track.id) ?? free.find((t) => t.role === track.role) ?? free[0]
+    );
+  }
+
+  /** `ripple` : les clips suivants avancent pour combler le trou. */
+  async removeSelected(ripple = false): Promise<void> {
+    const actions = this.selections()
+      .filter(({ track }) => !track.locked)
+      .map(({ clip }): EditIntent =>
+        ripple
+          ? { type: 'remove_clip', clip_id: clip.id, ripple }
+          : { type: 'remove_clip', clip_id: clip.id },
+      );
+
+    // Les derniers d'abord : resserrer ne déplace que ce qui suit.
+    if (ripple) actions.reverse();
+
+    await this.editAll(actions, `Supprimer ${actions.length} clips`);
+  }
+
   // --- Actions ------------------------------------------------------------
 
   edit(intent: EditIntent) {
     return this.attempt(() => this.backend.edit(intent));
+  }
+
+  editBatch(actions: EditIntent[], label: string) {
+    return this.attempt(() => this.backend.editBatch(actions, label));
+  }
+
+  /** Une modification, ou plusieurs annulées ensemble. */
+  async editAll(actions: EditIntent[], label: string): Promise<void> {
+    if (actions.length === 1) await this.edit(actions[0]);
+    else if (actions.length > 1) await this.editBatch(actions, label);
+  }
+
+  removeMedia(media: MediaItem): void {
+    const uses = this.tracks()
+      .flatMap((t) => t.clips)
+      .filter((c) => c.media_id === media.id).length;
+
+    const remove = () =>
+      void this.edit({ type: 'remove_media', media_id: media.id, remove_clips: true });
+
+    if (uses === 0) return remove();
+
+    const name = fileName(media.path);
+    this.question.set({
+      title: 'Retirer ce média ?',
+      detail:
+        uses === 1
+          ? `Le clip tiré de « ${name} » sera aussi supprimé.`
+          : `Les ${uses} clips tirés de « ${name} » seront aussi supprimés.`,
+      ok: 'Retirer',
+      action: remove,
+    });
   }
 
   async undo(): Promise<void> {
@@ -225,8 +394,8 @@ export class EditorStore {
     return result;
   }
 
-  export(preset: Preset, name: string) {
-    return this.attempt(() => this.backend.export(preset, name || null));
+  export(options: ExportOptions, name: string) {
+    return this.attempt(() => this.backend.export(options, name || null));
   }
 
   cancelJob(id: string) {

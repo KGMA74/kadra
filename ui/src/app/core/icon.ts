@@ -25,6 +25,8 @@ const PATHS = {
   unlock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 5.8-1',
   folder: 'M3 5h5l2 2h7v9H3z',
   close: 'M5 5l10 10M15 5L5 15',
+  more: 'M4.5 10h.01M10 10h.01M15.5 10h.01',
+  track: 'M3 5h14M3 10h7M3 15h7M15 10v7M11.5 13.5h7',
   frame: 'M6 3h8v14H6zM6 6h8M6 13h8',
 } as const;
 

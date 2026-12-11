@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { App } from './app';
 import { Backend, Events } from './core/backend';
-import { EditIntent, ProjectState } from './core/models';
+import { EditIntent, MediaItem, ProjectState } from './core/models';
 import { EditorStore } from './core/store';
 
 function state(revision: number, start = 0): ProjectState {
@@ -60,6 +60,7 @@ function state(revision: number, start = 0): ProjectState {
 class FakeBackend {
   readonly handlers = new Map<string, (payload: never) => void>();
   readonly edits: EditIntent[] = [];
+  readonly batches: EditIntent[][] = [];
   readonly answers: [string, boolean][] = [];
   undone = 0;
 
@@ -88,6 +89,11 @@ class FakeBackend {
   edit = (intent: EditIntent) => {
     this.edits.push(intent);
     return Promise.resolve({ label: '', clip_id: null, revision: 2 });
+  };
+
+  editBatch = (actions: EditIntent[]) => {
+    this.batches.push(actions);
+    return Promise.resolve({ label: '', clip_ids: ['c9'], revision: 2 });
   };
 
   undo = () => {
@@ -152,7 +158,8 @@ describe('App', () => {
 
   it('affiche le projet reçu du backend', () => {
     expect(element.querySelector('k-top-bar')?.textContent).toContain('Mon short');
-    expect(element.querySelector('k-inspector')?.textContent).toContain('1080×1920 · 30 i/s');
+    const format = element.querySelector('select[aria-label="Format de l\'image"]');
+    expect((format as HTMLSelectElement).value).toBe('1080×1920');
     expect(element.querySelector('.text')?.textContent).toBe('Bonjour');
   });
 
@@ -188,11 +195,63 @@ describe('App', () => {
   });
 
   it('supprime la sélection avec Suppr, sans toucher à l’état local', async () => {
-    store.selectedId.set('c1');
+    store.select('c1');
     await settle();
     key('Delete');
     expect(backend.edits).toEqual([{ type: 'remove_clip', clip_id: 'c1' }]);
     expect(store.tracks()[0].clips.length).toBe(1);
+  });
+
+  it('colle une copie sans recouvrir l’original', async () => {
+    store.select('c1');
+    key('c', { ctrlKey: true });
+    key('v', { ctrlKey: true });
+    await settle();
+
+    const [[action]] = backend.batches;
+    expect(action).toMatchObject({ type: 'insert_clip', track_id: 't1', start: 2 });
+    expect(store.selectedIds()).toEqual(['c9']);
+  });
+
+  it('supprime plusieurs clips en une seule fois', async () => {
+    const two = state(2);
+    const [clip] = two.project.tracks[0].clips;
+    two.project.tracks[0].clips.push({ ...clip, id: 'c2', start: 4 });
+    backend.emit('project-changed', two);
+
+    key('a', { ctrlKey: true });
+    await settle();
+    expect(element.querySelector('k-inspector')?.textContent).toContain('2 clips sélectionnés');
+
+    key('Delete', { shiftKey: true });
+    expect(backend.batches).toEqual([
+      [
+        { type: 'remove_clip', clip_id: 'c2', ripple: true },
+        { type: 'remove_clip', clip_id: 'c1', ripple: true },
+      ],
+    ]);
+  });
+
+  it('règle la cadence du projet', async () => {
+    const select = element.querySelector('select[aria-label="Cadence"]') as HTMLSelectElement;
+    expect(select.value).toBe('30');
+    select.value = '60';
+    select.dispatchEvent(new Event('change'));
+    expect(backend.edits).toEqual([{ type: 'set_project', fps: 60 }]);
+  });
+
+  it('demande avant de retirer un média utilisé', async () => {
+    const media = { id: 'm1', path: 'media/a.mp4' } as MediaItem;
+    const used = state(2);
+    used.project.tracks[0].clips[0].media_id = 'm1';
+    backend.emit('project-changed', used);
+
+    store.removeMedia(media);
+    expect(backend.edits).toEqual([]);
+
+    await settle();
+    (element.querySelector('dialog .primary') as HTMLButtonElement).click();
+    expect(backend.edits).toEqual([{ type: 'remove_media', media_id: 'm1', remove_clips: true }]);
   });
 
   it('n’annule que s’il y a quelque chose à annuler', async () => {
@@ -204,7 +263,7 @@ describe('App', () => {
   });
 
   it('ne réagit pas aux raccourcis pendant la saisie', async () => {
-    store.selectedId.set('c1');
+    store.select('c1');
     await settle();
     element
       .querySelector('textarea')
@@ -213,7 +272,7 @@ describe('App', () => {
   });
 
   it('modifie un texte depuis l’inspecteur', async () => {
-    store.selectedId.set('c1');
+    store.select('c1');
     await settle();
     const area = element.querySelector('textarea') as HTMLTextAreaElement;
     area.value = 'Salut';
@@ -225,7 +284,7 @@ describe('App', () => {
     element.querySelector('input[aria-label="Taille du texte"]') as HTMLInputElement;
 
   it('règle un nombre en le faisant glisser, en une seule modification', async () => {
-    store.selectedId.set('c1');
+    store.select('c1');
     await settle();
 
     const field = sizeField();
@@ -243,7 +302,7 @@ describe('App', () => {
   });
 
   it('borne un nombre saisi et refuse ce qui n’en est pas un', async () => {
-    store.selectedId.set('c1');
+    store.select('c1');
     await settle();
 
     const type = (text: string) => {
@@ -270,7 +329,7 @@ describe('App', () => {
     await settle();
     expect(element.querySelector('k-mcp-journal')).not.toBeNull();
 
-    store.selectedId.set('c1');
+    store.select('c1');
     await settle();
     expect(element.querySelector('k-inspector')).not.toBeNull();
   });

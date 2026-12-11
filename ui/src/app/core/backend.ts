@@ -4,15 +4,16 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 import {
+  BatchOutcome,
   ConfirmRequest,
   EditIntent,
   EditOutcome,
+  ExportOptions,
   Filmstrip,
   Job,
   JournalEntry,
   McpInfo,
   MediaItem,
-  Preset,
   ProjectState,
   Startup,
 } from './models';
@@ -51,6 +52,8 @@ export class Backend {
 
   getState = () => invoke<Startup>('get_state');
   edit = (intent: EditIntent) => invoke<EditOutcome>('edit', { intent });
+  editBatch = (actions: EditIntent[], label: string) =>
+    invoke<BatchOutcome>('edit_batch', { actions, label });
   undo = () => invoke<string>('undo');
   redo = () => invoke<string>('redo');
   undoMcp = () => invoke<{ undone: number; remaining: number }>('undo_mcp');
@@ -61,7 +64,8 @@ export class Backend {
   captionTimeline = () => invoke<number>('caption_timeline');
   cleanTimeline = () => invoke<number>('clean_timeline');
   cutSilences = () => invoke<number>('cut_silences');
-  export = (preset: Preset, name: string | null) => invoke<Job>('export', { preset, name });
+  export = (options: ExportOptions, name: string | null) =>
+    invoke<Job>('export', { options, name });
   listJobs = () => invoke<Job[]>('list_jobs');
   cancelJob = (id: string) => invoke<void>('cancel_job', { id });
   reveal = (id: string) => invoke<void>('reveal', { id });

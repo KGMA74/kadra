@@ -4,12 +4,14 @@ use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
 };
 
 use serde::{Deserialize, Serialize};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::Command,
+    sync::OnceCell,
 };
 
 use tokio_util::sync::CancellationToken;
@@ -27,6 +29,45 @@ const LOCAL_ONLY: [&str; 2] = ["-protocol_whitelist", "file,pipe"];
 pub struct Ffmpeg {
     ffmpeg: PathBuf,
     ffprobe: PathBuf,
+
+    /// Encodeur de la carte graphique, cherché une seule fois.
+    hardware: Arc<OnceCell<Option<Encoder>>>,
+}
+
+/// Encodeur H.264 et ses réglages, à qualité comparable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Encoder {
+    pub name: &'static str,
+    pub options: &'static [&'static str],
+}
+
+impl Encoder {
+    /// Par le processeur : toujours disponible.
+    pub const SOFTWARE: Self = Self {
+        name: "libx264",
+        options: &["-preset", "medium", "-crf", "18"],
+    };
+
+    const HARDWARE: [Self; 4] = [
+        Self {
+            name: "h264_nvenc",
+            options: &["-preset", "p5", "-rc", "vbr", "-cq", "19", "-b:v", "0"],
+        },
+        Self {
+            name: "h264_qsv",
+            options: &["-preset", "slow", "-global_quality", "19"],
+        },
+        Self {
+            name: "h264_amf",
+            options: &[
+                "-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "20",
+            ],
+        },
+        Self {
+            name: "h264_videotoolbox",
+            options: &["-q:v", "65"],
+        },
+    ];
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -61,7 +102,28 @@ impl Ffmpeg {
         Ok(Self {
             ffmpeg: find("ffmpeg")?,
             ffprobe: find("ffprobe")?,
+            hardware: Arc::default(),
         })
+    }
+
+    /// Encodeur de la carte graphique, s'il y en a un qui marche sur cette machine.
+    pub async fn hardware_encoder(&self) -> Option<Encoder> {
+        let find = || async {
+            for encoder in Encoder::HARDWARE {
+                let source = "color=black:s=640x360:r=30";
+                let args = ["-f", "lavfi", "-i", source, "-frames:v", "5", "-c:v"];
+                let output = ["-f", "null", "-"];
+                let args = args.iter().chain([&encoder.name]).chain(encoder.options);
+
+                if self.run(args.chain(&output)).await.is_ok() {
+                    return Some(encoder);
+                }
+            }
+
+            None
+        };
+
+        *self.hardware.get_or_init(find).await
     }
 
     fn command(program: &Path) -> Command {

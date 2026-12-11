@@ -43,7 +43,7 @@ impl Engine {
 
         let (kind, label) = match quality {
             Quality::Preview => (JobKind::Preview, "Aperçu 540p".to_owned()),
-            Quality::Export(preset) => {
+            Quality::Export(ExportOptions { preset, .. }) => {
                 let name = name
                     .filter(|n| !n.trim().is_empty())
                     .unwrap_or(&project.name);

@@ -80,6 +80,22 @@
   </dialog>
 }
 
+@if (store.question(); as q) {
+  <dialog kModal aria-labelledby="question-title" (closed)="store.question.set(null)">
+    <h2 id="question-title">{{ q.title }}</h2>
+    <p>{{ q.detail }}</p>
+
+    <div class="actions">
+      <button class="btn" (click)="store.question.set(null)">Annuler</button>
+      <button class="btn primary" (click)="confirm(q.action)">{{ q.ok }}</button>
+    </div>
+  </dialog>
+}
+
+@if (store.menu(); as menu) {
+  <k-menu-popup [menu]="menu" />
+}
+
 <div class="toasts" aria-live="polite">
   @for (toast of store.toasts(); track toast.id) {
     <div class="toast" [class.error]="toast.error">

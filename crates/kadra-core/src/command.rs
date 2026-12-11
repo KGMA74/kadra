@@ -4,10 +4,16 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+mod project;
+mod tracks;
+
+pub use project::{ImportMedia, ProjectSettings, RemoveMedia, SetProject};
+pub use tracks::{AddTrack, MoveTrack, RemoveTrack, SetTrack, TrackSettings};
+
 use crate::{
     model::{
         Clip, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, Transition,
-        EPSILON, MIN_CLIP_DURATION, SPEED_RANGE,
+        EPSILON, MAX_TRACKS, MIN_CLIP_DURATION, SPEED_RANGE,
     },
     Error, Result,
 };
@@ -398,14 +404,7 @@ clip_command!(
     ReplaceMedia { from: Uuid, to: Uuid },
     "Remplacer un média",
     |this, saved, project| {
-        let uses = |c: &Clip| c.media_id == Some(this.from);
-        let tracks: Vec<Uuid> = project
-            .tracks
-            .iter()
-            .filter(|t| t.clips.iter().any(uses))
-            .map(|t| t.id)
-            .collect();
-
+        let tracks = project.tracks_using(this.from);
         saved.edit(project, &tracks, |p| {
             for clip in p.tracks.iter_mut().flat_map(|t| &mut t.clips) {
                 if clip.media_id == Some(this.from) {
@@ -486,86 +485,6 @@ clip_command!(
         })
     }
 );
-
-pub struct ImportMedia {
-    item: MediaItem,
-}
-
-impl ImportMedia {
-    pub fn new(item: MediaItem) -> Self {
-        Self { item }
-    }
-}
-
-impl EditCommand for ImportMedia {
-    fn apply(&mut self, project: &mut Project) -> Result<()> {
-        if project.media.iter().any(|m| m.path == self.item.path) {
-            return Err(Error::invalid(format!(
-                "« {} » est déjà importé",
-                self.item.file_name()
-            )));
-        }
-
-        project.media.push(self.item.clone());
-        Ok(())
-    }
-
-    fn undo(&mut self, project: &mut Project) -> Result<()> {
-        let index = project
-            .media
-            .iter()
-            .position(|m| m.id == self.item.id)
-            .ok_or(Error::MediaNotFound(self.item.id))?;
-
-        // Garde le proxy calculé entre-temps pour un éventuel rétablissement.
-        self.item = project.media.remove(index);
-        Ok(())
-    }
-
-    fn label(&self) -> String {
-        format!("Importer {}", self.item.file_name())
-    }
-}
-
-/// Muet / verrou d'une piste.
-pub struct SetTrack {
-    track_id: Uuid,
-    muted: bool,
-    locked: bool,
-    before: (bool, bool),
-}
-
-impl SetTrack {
-    pub fn new(track_id: Uuid, muted: bool, locked: bool) -> Self {
-        Self {
-            track_id,
-            muted,
-            locked,
-            before: (muted, locked),
-        }
-    }
-}
-
-impl EditCommand for SetTrack {
-    fn apply(&mut self, project: &mut Project) -> Result<()> {
-        let track = project.track_mut(self.track_id)?;
-        self.before = (track.muted, track.locked);
-        (track.muted, track.locked) = (self.muted, self.locked);
-
-        Ok(())
-    }
-
-    fn undo(&mut self, project: &mut Project) -> Result<()> {
-        let track = project.track_mut(self.track_id)?;
-        (track.muted, track.locked) = self.before;
-
-        Ok(())
-    }
-
-    fn label(&self) -> String {
-        "Régler une piste".into()
-    }
-}
 
 /// Retire des passages de la timeline, sur toutes les pistes, et resserre la suite.
 /// La musique n'est pas hachée : elle est seulement écourtée si elle s'arrêtait

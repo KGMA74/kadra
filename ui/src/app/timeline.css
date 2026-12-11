@@ -31,7 +31,7 @@
 
 .body {
   display: grid;
-  grid-template-columns: 136px 1fr;
+  grid-template-columns: 160px 1fr;
   min-width: 0;
 }
 
@@ -52,6 +52,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.head input {
+  flex: 1;
+  min-width: 0;
+  margin-left: -8px;
 }
 
 .name.off {

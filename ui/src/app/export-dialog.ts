@@ -16,7 +16,11 @@ export class ExportDialog {
   protected readonly presets: { id: Preset; name: string; detail: string }[] = [
     { id: 'shorts_9x16', name: 'Shorts', detail: '1080×1920' },
     { id: 'youtube_16x9', name: 'YouTube', detail: '1920×1080, bandes noires' },
+    { id: 'project', name: 'Projet', detail: this.projectSize() },
   ];
+
+  protected readonly hardware = signal(true);
+  protected readonly normalize = signal(true);
 
   protected readonly preset = signal<Preset>('shorts_9x16');
   protected readonly name = signal(this.store.project()?.name ?? '');
@@ -30,9 +34,20 @@ export class ExportDialog {
 
   protected async start(): Promise<void> {
     this.starting.set(true);
-    const job = await this.store.export(this.preset(), this.name());
+    const options = {
+      preset: this.preset(),
+      hardware: this.hardware(),
+      normalize: this.normalize(),
+    };
+
+    const job = await this.store.export(options, this.name());
     this.starting.set(false);
     if (job) this.jobId.set(job.id);
+  }
+
+  private projectSize(): string {
+    const p = this.store.project();
+    return p ? `${p.width}×${p.height}` : '';
   }
 
   protected percent(progress: number): string {

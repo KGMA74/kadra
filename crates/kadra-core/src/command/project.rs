@@ -1,0 +1,149 @@
+//! Commandes sur le projet et ses médias.
+
+use super::*;
+
+pub struct ImportMedia {
+    item: MediaItem,
+}
+
+impl ImportMedia {
+    pub fn new(item: MediaItem) -> Self {
+        Self { item }
+    }
+}
+
+impl EditCommand for ImportMedia {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        if project.media.iter().any(|m| m.path == self.item.path) {
+            return Err(Error::invalid(format!(
+                "« {} » est déjà importé",
+                self.item.file_name()
+            )));
+        }
+
+        project.media.push(self.item.clone());
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        let index = project.media_index(self.item.id)?;
+        // Garde le proxy calculé entre-temps pour un éventuel rétablissement.
+        self.item = project.media.remove(index);
+
+        Ok(())
+    }
+
+    fn label(&self) -> String {
+        format!("Importer {}", self.item.file_name())
+    }
+}
+
+/// Retire un média du projet, avec les clips qui l'utilisent. Le fichier reste sur le disque.
+pub struct RemoveMedia {
+    media_id: Uuid,
+    removed: Option<(usize, MediaItem)>,
+    saved: Saved,
+}
+
+impl RemoveMedia {
+    pub fn new(media_id: Uuid) -> Self {
+        Self {
+            media_id,
+            removed: None,
+            saved: Saved::default(),
+        }
+    }
+}
+
+impl EditCommand for RemoveMedia {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        let index = project.media_index(self.media_id)?;
+        let tracks = project.tracks_using(self.media_id);
+
+        self.saved.edit(project, &tracks, |p| {
+            for track in &mut p.tracks {
+                track.clips.retain(|c| c.media_id != Some(self.media_id));
+            }
+
+            Ok(())
+        })?;
+
+        self.removed = Some((index, project.media.remove(index)));
+
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        if let Some((index, item)) = self.removed.take() {
+            project.media.insert(index.min(project.media.len()), item);
+        }
+
+        self.saved.restore(project)
+    }
+
+    fn label(&self) -> String {
+        "Retirer un média".into()
+    }
+}
+
+/// Nom, cadence et taille de l'image.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectSettings {
+    pub name: String,
+    pub fps: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ProjectSettings {
+    pub fn of(project: &Project) -> Self {
+        Self {
+            name: project.name.clone(),
+            fps: project.fps,
+            width: project.width,
+            height: project.height,
+        }
+    }
+
+    fn set(&self, project: &mut Project) {
+        project.name.clone_from(&self.name);
+        project.fps = self.fps;
+        project.width = self.width;
+        project.height = self.height;
+    }
+}
+
+pub struct SetProject {
+    settings: ProjectSettings,
+    before: Option<ProjectSettings>,
+}
+
+impl SetProject {
+    pub fn new(settings: ProjectSettings) -> Self {
+        Self {
+            settings,
+            before: None,
+        }
+    }
+}
+
+impl EditCommand for SetProject {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        self.before = Some(ProjectSettings::of(project));
+        self.settings.set(project);
+
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        if let Some(before) = &self.before {
+            before.set(project);
+        }
+
+        Ok(())
+    }
+
+    fn label(&self) -> String {
+        "Régler le projet".into()
+    }
+}

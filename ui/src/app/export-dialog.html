@@ -56,6 +56,16 @@
       </label>
     }
 
+    <label class="option" title="YouTube et TikTok ramènent toutes les vidéos à −14 LUFS">
+      <input type="checkbox" [checked]="normalize()" (change)="normalize.set(!normalize())" />
+      Régler le volume pour YouTube et TikTok
+    </label>
+
+    <label class="option" title="Décochez si l'image exportée a des défauts">
+      <input type="checkbox" [checked]="hardware()" (change)="hardware.set(!hardware())" />
+      Accélérer avec la carte graphique
+    </label>
+
     <label class="name">
       Nom du fichier
       <input

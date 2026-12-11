@@ -42,6 +42,75 @@ fn add_clip() {
 }
 
 #[test]
+fn remove_media_takes_its_clips_away() {
+    let p = sample();
+    let id = p.media[0].id;
+    let after = check(p, RemoveMedia::new(id));
+    assert!(after.tracks[1].clips.is_empty());
+    assert!(after.media(id).is_err());
+}
+
+#[test]
+fn remove_media_respects_locked_tracks() {
+    let mut p = sample();
+    p.tracks[1].locked = true;
+    let id = p.media[0].id;
+    check_refused(p, RemoveMedia::new(id));
+}
+
+#[test]
+fn tracks_come_and_go() {
+    let p = sample();
+    let text = p.tracks[0].id;
+    let sounds = Track::new(TrackKind::Audio, TrackRole::Main, "Bruitages");
+    let after = check(p.clone(), AddTrack::new(sounds, 99));
+    assert_eq!(after.tracks[4].name, "Bruitages");
+
+    let after = check(p.clone(), RemoveTrack::new(text));
+    assert!(after.track(text).is_err());
+
+    let after = check(p.clone(), MoveTrack::new(text, 2));
+    assert_eq!(after.tracks[2].id, text);
+
+    let mut locked = p;
+    locked.tracks[0].locked = true;
+    check_refused(locked, RemoveTrack::new(text));
+}
+
+#[test]
+fn a_role_must_suit_its_track() {
+    let p = sample();
+    let id = p.tracks[1].id;
+    let settings = TrackSettings {
+        role: TrackRole::Music,
+        ..TrackSettings::of(&p.tracks[1])
+    };
+
+    check_refused(p, SetTrack::new(id, settings));
+}
+
+#[test]
+fn project_settings() {
+    let p = sample();
+    let settings = ProjectSettings {
+        fps: 60,
+        width: 1080,
+        height: 1080,
+        ..ProjectSettings::of(&p)
+    };
+
+    let after = check(p.clone(), SetProject::new(settings.clone()));
+    assert_eq!((after.fps, after.height), (60, 1080));
+
+    let odd = ProjectSettings {
+        width: 1081,
+        ..settings
+    };
+
+    check_refused(p, SetProject::new(odd));
+}
+
+#[test]
 fn replace_media() {
     let mut p = sample();
     let from = p.media[0].id;
@@ -310,7 +379,14 @@ fn import_media() {
 fn set_track() {
     let p = sample();
     let id = p.tracks[0].id;
-    let after = check(p, SetTrack::new(id, true, true));
+    let settings = TrackSettings {
+        name: "Fond".into(),
+        role: TrackRole::Main,
+        muted: true,
+        locked: true,
+    };
+
+    let after = check(p, SetTrack::new(id, settings));
     assert!(after.tracks[0].muted && after.tracks[0].locked);
 }
 
@@ -403,7 +479,12 @@ fn locked_track_refuses_edits_but_can_be_unlocked() {
     let error = check_refused(p.clone(), RemoveClip::new(id, false));
     assert!(matches!(error, Error::TrackLocked(_)));
     let track = p.tracks[1].id;
-    check(p, SetTrack::new(track, false, false));
+    let settings = TrackSettings {
+        locked: false,
+        ..TrackSettings::of(p.track(track).unwrap())
+    };
+
+    check(p, SetTrack::new(track, settings));
 }
 
 #[test]

@@ -266,7 +266,7 @@ export class Preview {
 
   protected grabText(event: PointerEvent, clip: Clip): void {
     event.stopPropagation();
-    this.store.selectedId.set(clip.id);
+    this.store.select(clip.id);
     const locked = this.store.tracks().find((t) => t.clips.includes(clip))?.locked;
     if (event.button !== 0 || locked) return;
 

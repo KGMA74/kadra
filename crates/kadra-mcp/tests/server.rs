@@ -174,6 +174,12 @@ async fn lists_everything_from_the_spec() {
         "render_preview",
         "export",
         "get_job",
+        "duplicate_clip",
+        "remove_media",
+        "add_track",
+        "remove_track",
+        "move_track",
+        "set_project",
     ];
 
     expected.sort_unstable();

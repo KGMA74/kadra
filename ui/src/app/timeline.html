@@ -13,7 +13,7 @@
     title="Supprimer (Suppr)"
     aria-label="Supprimer"
     [disabled]="!removable()"
-    (click)="remove()"
+    (click)="store.removeSelected()"
   >
     <k-icon name="trash" />
   </button>
@@ -35,6 +35,15 @@
     (click)="addText()"
   >
     <k-icon name="text" />
+  </button>
+
+  <button
+    class="btn ghost icon"
+    title="Ajouter une piste"
+    aria-label="Ajouter une piste"
+    (click)="addTrackMenu($event)"
+  >
+    <k-icon name="track" />
   </button>
 
   <span class="rule"></span>
@@ -106,8 +115,28 @@
 <div class="body">
   <div class="heads">
     @for (row of rows(); track row.track.id) {
-      <div class="head" [style.height.px]="row.height">
-        <span class="name" [class.off]="row.track.muted">{{ row.track.name }}</span>
+      <div class="head" [style.height.px]="row.height" (contextmenu)="trackMenu($event, row.track)">
+        @if (renaming() === row.track.id) {
+          <input
+            #field
+            type="text"
+            aria-label="Nom de la piste"
+            maxlength="40"
+            [value]="row.track.name"
+            [attr.data-ready]="focus(field)"
+            (keydown.enter)="field.blur()"
+            (keydown.escape)="field.value = row.track.name; field.blur()"
+            (blur)="rename(row.track, $event)"
+          />
+        } @else {
+          <span
+            class="name"
+            title="Double-clic pour renommer, clic droit pour plus d'options"
+            [class.off]="row.track.muted"
+            (dblclick)="renaming.set(row.track.id)"
+            >{{ row.track.name }}</span
+          >
+        }
 
         <button
           class="btn ghost"
@@ -136,6 +165,15 @@
         >
           <k-icon [name]="row.track.locked ? 'lock' : 'unlock'" [size]="14" />
         </button>
+
+        <button
+          class="btn ghost"
+          title="Options de la piste"
+          [attr.aria-label]="'Options de la piste ' + row.track.name"
+          (click)="trackMenu($event, row.track)"
+        >
+          <k-icon name="more" [size]="14" />
+        </button>
       </div>
     }
   </div>
@@ -150,6 +188,7 @@
       (pointerup)="up()"
       (pointercancel)="drag.set(null)"
       (lostpointercapture)="drag.set(null)"
+      (contextmenu)="clipMenu($event)"
     ></canvas>
 
     <div class="playhead" [style.translate]="playheadX() + 'px'"></div>

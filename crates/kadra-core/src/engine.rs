@@ -34,7 +34,7 @@ use crate::{
     jobs::{Job, JobKind, JobStatus, Jobs},
     model::{file_name, MediaItem, Project, TextStyle, TrackRole},
     paths,
-    render::{self, Quality},
+    render::{self, ExportOptions, Quality},
     speech::{self, CaptionLimits, Finding},
     storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR, TRANSCRIPTS_DIR},
     styles,
@@ -118,6 +118,9 @@ pub struct UndoMcp {
 struct Editor {
     /// Change à chaque ouverture de projet, pour ignorer les tâches périmées.
     session: u64,
+
+    /// Empêche une autre fenêtre d'ouvrir le même projet.
+    _lock: std::fs::File,
     dir: PathBuf,
     project: Project,
     history: History,
@@ -200,6 +203,11 @@ impl Engine {
     /// Ouvre le projet d'un dossier, ou l'y crée.
     pub async fn open_project(self: &Arc<Self>, dir: &Path) -> Result<()> {
         self.save().await?;
+        std::fs::create_dir_all(dir)?;
+        if dunce::canonicalize(dir)? == self.dir() {
+            return Ok(());
+        }
+
         let session = lock(&self.editor).session + 1;
         let editor = Editor::open(dir, session)?;
         self.jobs.cancel_all();
@@ -372,6 +380,7 @@ impl Editor {
     fn open(dir: &Path, session: u64) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
         let dir = dunce::canonicalize(dir)?;
+        let lock = storage::lock(&dir)?;
         let mut project = storage::load_or_create(&dir)?;
         // Le cache a pu être vidé.
         for media in &mut project.media {
@@ -386,6 +395,7 @@ impl Editor {
         let _ = std::fs::remove_dir_all(dir.join(CACHE_DIR).join("tmp"));
         Ok(Self {
             session,
+            _lock: lock,
             dir,
             project,
             history: History::default(),

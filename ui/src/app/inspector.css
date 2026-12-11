@@ -106,6 +106,17 @@ dd {
   user-select: text;
 }
 
+dt {
+  align-self: center;
+}
+
+.many {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
 .path .btn {
   display: flex;
   margin-top: 8px;

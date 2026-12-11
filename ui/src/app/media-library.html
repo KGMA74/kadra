@@ -19,6 +19,7 @@
       (pointercancel)="cancel()"
       (lostpointercapture)="cancel()"
       (dblclick)="add(media)"
+      (contextmenu)="menu($event, media)"
     >
       <div class="thumb">
         @if (store.fileUrl(media.thumbnail_path); as url) {
@@ -37,6 +38,17 @@
           {{ media.still ? 'Image' : time(media.duration) }}
         }
       </span>
+
+      <button
+        class="btn icon remove"
+        title="Retirer du projet"
+        [attr.aria-label]="'Retirer ' + name(media) + ' du projet'"
+        (pointerdown)="$event.stopPropagation()"
+        (dblclick)="$event.stopPropagation()"
+        (click)="store.removeMedia(media)"
+      >
+        <k-icon name="trash" [size]="14" />
+      </button>
 
       <button
         class="btn icon"
