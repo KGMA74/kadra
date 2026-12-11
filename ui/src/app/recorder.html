@@ -1,6 +1,6 @@
 <dialog kModal aria-labelledby="recorder-title" (cancel)="$event.preventDefault(); cancel()">
   <header>
-    <h2 id="recorder-title">Enregistrer la voix</h2>
+    <h2 id="recorder-title">{{ 'Enregistrer la voix' | t }}</h2>
 
     @if (phase() === 'recording') {
       <span class="live num">● {{ time(elapsed()) }}</span>
@@ -9,10 +9,12 @@
 
   @if (phase() === 'ready') {
     <label class="field">
-      <span class="muted">Texte à lire au prompteur (une ligne vide entre deux paragraphes)</span>
+      <span class="muted">{{
+        'Texte à lire au prompteur (une ligne vide entre deux paragraphes)' | t
+      }}</span>
       <textarea
         rows="9"
-        placeholder="Écrivez votre texte, ou demandez-le à Claude."
+        [placeholder]="'Écrivez votre texte, ou demandez-le à Claude.' | t"
         [value]="script()"
         (input)="script.set($any($event.target).value)"
         (blur)="saveScript()"
@@ -21,17 +23,17 @@
 
     <div class="options">
       <label>
-        <span>Vitesse</span>
+        <span>{{ 'Vitesse' | t }}</span>
         <input
           type="range"
           min="80"
           max="220"
           step="10"
-          aria-label="Vitesse de défilement"
+          [attr.aria-label]="'Vitesse de défilement' | t"
           [value]="speed()"
           (input)="setSpeed($any($event.target).valueAsNumber)"
         />
-        <span class="num muted">{{ speed() }} mots/min</span>
+        <span class="num muted">{{ '{n} mots/min' | t: { n: speed() } }}</span>
       </label>
 
       <label>
@@ -41,7 +43,7 @@
           [disabled]="store.duration() === 0"
           (change)="withVideo.set($any($event.target).checked)"
         />
-        Lire le montage pendant l'enregistrement (avec un casque)
+        {{ "Lire le montage pendant l'enregistrement (avec un casque)" | t }}
       </label>
     </div>
   } @else {
@@ -53,7 +55,7 @@
       @for (paragraph of paragraphs(); track $index) {
         <p>{{ paragraph }}</p>
       } @empty {
-        <p class="muted">Parlez quand vous êtes prêt.</p>
+        <p class="muted">{{ 'Parlez quand vous êtes prêt.' | t }}</p>
       }
     </div>
   }
@@ -67,17 +69,19 @@
   }
 
   <div class="actions">
-    <button class="btn" [disabled]="phase() === 'saving'" (click)="cancel()">Annuler</button>
+    <button class="btn" [disabled]="phase() === 'saving'" (click)="cancel()">
+      {{ 'Annuler' | t }}
+    </button>
 
     @switch (phase()) {
       @case ('ready') {
-        <button class="btn primary" (click)="begin()">Enregistrer</button>
+        <button class="btn primary" (click)="begin()">{{ 'Enregistrer' | t }}</button>
       }
       @case ('recording') {
-        <button class="btn primary" (click)="stop()">Terminer</button>
+        <button class="btn primary" (click)="stop()">{{ 'Terminer' | t }}</button>
       }
       @case ('saving') {
-        <button class="btn primary" disabled>Ajout au montage…</button>
+        <button class="btn primary" disabled>{{ 'Ajout au montage…' | t }}</button>
       }
     }
   </div>

@@ -37,6 +37,7 @@ import {
   snapTargets,
   trimBounds,
 } from './core/timeline-math';
+import { engineText, t, T } from './core/i18n';
 
 const RULER = 24;
 const LABEL = 15;
@@ -108,12 +109,13 @@ interface Box {
 
 @Component({
   selector: 'k-timeline',
-  imports: [Icon],
+  imports: [T, Icon],
   templateUrl: './timeline.html',
   styleUrl: './timeline.css',
 })
 export class Timeline {
   protected readonly store = inject(EditorStore);
+  protected readonly engineText = engineText;
   private readonly playback = inject(Playback);
   private readonly art = inject(ClipArt);
 
@@ -188,19 +190,21 @@ export class Timeline {
   protected readonly renaming = signal<string | null>(null);
 
   protected readonly captionsLabel = computed(() => {
-    if (this.store.busy() !== 'captions') return 'Sous-titres';
+    if (this.store.busy() !== 'captions') return t('Sous-titres');
 
     const job = this.store.jobs().find((j) => j.kind === 'transcribe' && j.status === 'running');
 
-    return job ? `Transcription ${Math.round(job.progress * 100)} %` : 'Transcription…';
+    return job
+      ? t('Transcription {p} %', { p: Math.round(job.progress * 100) })
+      : t('Transcription…');
   });
 
   protected readonly cleanLabel = computed(() => {
-    if (this.store.busy() !== 'clean') return 'Nettoyer la voix';
+    if (this.store.busy() !== 'clean') return t('Nettoyer la voix');
 
     const job = this.store.jobs().find((j) => j.kind === 'clean' && j.status === 'running');
 
-    return `Nettoyage ${Math.round((job?.progress ?? 0) * 100)} %`;
+    return t('Nettoyage {p} %', { p: Math.round((job?.progress ?? 0) * 100) });
   });
 
   private readonly textTrack = computed(() =>
@@ -278,7 +282,7 @@ export class Timeline {
       track_id: track.id,
       start,
       duration,
-      content: 'Votre texte',
+      content: t('Votre texte'),
     });
 
     if (outcome?.clip_id) {
@@ -365,9 +369,12 @@ export class Timeline {
     if (count === 0) return remove();
 
     this.store.question.set({
-      title: `Supprimer la piste « ${track.name} » ?`,
-      detail: count === 1 ? 'Son clip sera supprimé.' : `Ses ${count} clips seront supprimés.`,
-      ok: 'Supprimer',
+      title: t('Supprimer la piste « {name} » ?', { name: engineText(track.name) }),
+      detail:
+        count === 1
+          ? t('Son clip sera supprimé.')
+          : t('Ses {n} clips seront supprimés.', { n: count }),
+      ok: t('Supprimer'),
       action: remove,
     });
   }
@@ -441,9 +448,9 @@ export class Timeline {
   }
 
   protected muteLabel(track: Track): string {
-    if (track.kind === 'text') return track.muted ? 'Afficher' : 'Masquer';
+    if (track.kind === 'text') return t(track.muted ? 'Afficher' : 'Masquer');
 
-    return track.muted ? 'Rétablir le son' : 'Couper le son';
+    return t(track.muted ? 'Rétablir le son' : 'Couper le son');
   }
 
   protected muteIcon(track: Track): IconName {
@@ -673,7 +680,7 @@ export class Timeline {
       start: c.start + shift,
     }));
 
-    void this.store.editBatch(actions, `Déplacer ${actions.length} clips`);
+    void this.store.editBatch(actions, t('Déplacer {n} clips', { n: actions.length }));
   }
 
   protected up(): void {

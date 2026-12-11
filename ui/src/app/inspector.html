@@ -1,38 +1,44 @@
 @if (store.selection(); as s) {
   <header>
     <h2 [title]="name()">{{ name() }}</h2>
-    <span class="muted">{{ s.track.name }}{{ s.track.locked ? ', piste verrouillée' : '' }}</span>
+    <span class="muted"
+      >{{ engineText(s.track.name) }}{{ s.track.locked ? (', piste verrouillée' | t) : '' }}</span
+    >
   </header>
 
   <fieldset [disabled]="s.track.locked">
     <div class="sections">
       @if (s.clip.text; as text) {
         <section>
-          <h3>Texte</h3>
+          <h3>{{ 'Texte' | t }}</h3>
 
           <textarea
             rows="2"
-            aria-label="Texte"
+            [attr.aria-label]="'Texte' | t"
             [value]="text.content"
             (change)="style(s.clip, { content: value($event) })"
           ></textarea>
 
-          <p class="muted hint">Entourez un mot d'astérisques pour le colorer : *mot*.</p>
+          <p class="muted hint">
+            {{ "Entourez un mot d'astérisques pour le colorer : *mot*." | t }}
+          </p>
 
           <div class="presets">
             @for (p of presets; track p.name) {
-              <button class="btn" (click)="style(s.clip, { preset: p.name })">{{ p.label }}</button>
+              <button class="btn" (click)="style(s.clip, { preset: p.name })">
+                {{ p.label | t }}
+              </button>
             }
           </div>
         </section>
 
         <section>
-          <h3>Style</h3>
+          <h3>{{ 'Style' | t }}</h3>
 
           <div class="row">
-            <span>Police</span>
+            <span>{{ 'Police' | t }}</span>
             <select
-              aria-label="Police"
+              [attr.aria-label]="'Police' | t"
               [style.font-family]="text.font"
               (change)="style(s.clip, { font: value($event) })"
             >
@@ -45,7 +51,7 @@
           </div>
 
           <div class="row">
-            <span>Taille</span>
+            <span>{{ 'Taille' | t }}</span>
             <k-number
               label="Taille du texte"
               [min]="8"
@@ -55,14 +61,14 @@
             />
             <input
               type="color"
-              aria-label="Couleur du texte"
+              [attr.aria-label]="'Couleur du texte' | t"
               [value]="text.color.slice(0, 7)"
               (change)="style(s.clip, { color: value($event) })"
             />
           </div>
 
           <div class="row">
-            <span>Contour</span>
+            <span>{{ 'Contour' | t }}</span>
             <k-number
               label="Épaisseur du contour"
               [min]="0"
@@ -72,24 +78,24 @@
             />
             <input
               type="color"
-              aria-label="Couleur du contour"
+              [attr.aria-label]="'Couleur du contour' | t"
               [value]="text.outline_color.slice(0, 7)"
               (change)="style(s.clip, { outline_color: value($event) })"
             />
           </div>
 
           <div class="row">
-            <span>Fond</span>
+            <span>{{ 'Fond' | t }}</span>
             <input
               type="checkbox"
-              aria-label="Fond derrière le texte"
+              [attr.aria-label]="'Fond derrière le texte' | t"
               [checked]="text.background !== null"
               (change)="style(s.clip, { background: text.background ? '' : '#000000AA' })"
             />
             <span class="space"></span>
             <input
               type="color"
-              aria-label="Couleur du fond"
+              [attr.aria-label]="'Couleur du fond' | t"
               [disabled]="text.background === null"
               [value]="(text.background ?? '#000000').slice(0, 7)"
               (change)="style(s.clip, { background: value($event) + alpha(text) })"
@@ -97,31 +103,31 @@
           </div>
 
           <div class="row">
-            <span>Animation</span>
+            <span>{{ 'Animation' | t }}</span>
             <select
-              aria-label="Animation"
+              [attr.aria-label]="'Animation' | t"
               [value]="text.animation"
               (change)="style(s.clip, { animation: animation($event) })"
             >
-              <option value="none">Aucune</option>
-              <option value="pop">Rebond</option>
-              <option value="slide">Glissement</option>
-              <option value="highlight">Mot coloré</option>
-              <option value="word">Mot par mot</option>
-              <option value="reveal">Mots ajoutés</option>
+              <option value="none">{{ 'Aucune' | t }}</option>
+              <option value="pop">{{ 'Rebond' | t }}</option>
+              <option value="slide">{{ 'Glissement' | t }}</option>
+              <option value="highlight">{{ 'Mot coloré' | t }}</option>
+              <option value="word">{{ 'Mot par mot' | t }}</option>
+              <option value="reveal">{{ 'Mots ajoutés' | t }}</option>
             </select>
 
             <input
               type="color"
-              aria-label="Couleur des mots mis en avant"
-              title="Couleur des mots mis en avant"
+              [attr.aria-label]="'Couleur des mots mis en avant' | t"
+              [title]="'Couleur des mots mis en avant' | t"
               [value]="text.highlight_color.slice(0, 7)"
               (change)="style(s.clip, { highlight_color: value($event) })"
             />
           </div>
 
           <div class="row">
-            <span>Ombre</span>
+            <span>{{ 'Ombre' | t }}</span>
             <k-number
               label="Ombre"
               [min]="0"
@@ -133,7 +139,7 @@
           </div>
 
           <div class="row">
-            <span>Position</span>
+            <span>{{ 'Position' | t }}</span>
             <k-number
               label="Position horizontale"
               unit="%"
@@ -156,24 +162,24 @@
 
       @if (s.track.kind === 'video') {
         <section>
-          <h3>Cadrage</h3>
+          <h3>{{ 'Cadrage' | t }}</h3>
 
           <div class="row">
-            <span>Format</span>
+            <span>{{ 'Format' | t }}</span>
             <select
-              aria-label="Cadrage"
+              [attr.aria-label]="'Cadrage' | t"
               [value]="s.clip.framing.fit"
               (change)="frame(s.clip, { fit: fit($event) })"
             >
-              <option value="cover">Remplir (rogne les bords)</option>
-              <option value="contain">Image entière, fond noir</option>
-              <option value="blur">Image entière, fond flouté</option>
-              <option value="overlay">Image entière, par-dessus</option>
+              <option value="cover">{{ 'Remplir (rogne les bords)' | t }}</option>
+              <option value="contain">{{ 'Image entière, fond noir' | t }}</option>
+              <option value="blur">{{ 'Image entière, fond flouté' | t }}</option>
+              <option value="overlay">{{ 'Image entière, par-dessus' | t }}</option>
             </select>
           </div>
 
           <div class="row">
-            <span>Zoom</span>
+            <span>{{ 'Zoom' | t }}</span>
             <k-number
               label="Zoom au début"
               unit="×"
@@ -196,7 +202,7 @@
           </div>
 
           <div class="row">
-            <span>Centre</span>
+            <span>{{ 'Centre' | t }}</span>
             <k-number
               label="Centre horizontal"
               unit="%"
@@ -216,12 +222,15 @@
           </div>
 
           <div class="row">
-            <span>Transition</span>
-            <select aria-label="Transition" (change)="transition(s.clip, { kind: kind($event) })">
-              <option value="">Aucune</option>
+            <span>{{ 'Transition' | t }}</span>
+            <select
+              [attr.aria-label]="'Transition' | t"
+              (change)="transition(s.clip, { kind: kind($event) })"
+            >
+              <option value="">{{ 'Aucune' | t }}</option>
               @for (t of transitions; track t.kind) {
                 <option [value]="t.kind" [selected]="t.kind === s.clip.transition?.kind">
-                  {{ t.label }}
+                  {{ t.label | t }}
                 </option>
               }
             </select>
@@ -250,10 +259,10 @@
       }
 
       <section>
-        <h3>Temps</h3>
+        <h3>{{ 'Temps' | t }}</h3>
 
         <div class="row">
-          <span>Début</span>
+          <span>{{ 'Début' | t }}</span>
           <k-number
             label="Début"
             unit="s"
@@ -265,7 +274,7 @@
         </div>
 
         <div class="row">
-          <span>Durée</span>
+          <span>{{ 'Durée' | t }}</span>
           <k-number
             label="Durée"
             unit="s"
@@ -278,7 +287,7 @@
 
         @if (s.media && !s.media.still) {
           <div class="row">
-            <span>Vitesse</span>
+            <span>{{ 'Vitesse' | t }}</span>
             <k-number
               label="Vitesse"
               unit="×"
@@ -293,14 +302,14 @@
       </section>
 
       <section>
-        <h3>{{ s.media?.has_audio ? 'Son et fondus' : 'Fondus' }}</h3>
+        <h3>{{ (s.media?.has_audio ? 'Son et fondus' : 'Fondus') | t }}</h3>
 
         @if (s.media?.has_audio) {
           <div class="row">
-            <span>Volume</span>
+            <span>{{ 'Volume' | t }}</span>
             <input
               type="range"
-              aria-label="Volume"
+              [attr.aria-label]="'Volume' | t"
               min="-60"
               max="12"
               step="0.5"
@@ -322,7 +331,7 @@
         }
 
         <div class="row">
-          <span>Entrée</span>
+          <span>{{ 'Entrée' | t }}</span>
           <k-number
             label="Fondu entrant"
             unit="s"
@@ -334,7 +343,7 @@
         </div>
 
         <div class="row">
-          <span>Sortie</span>
+          <span>{{ 'Sortie' | t }}</span>
           <k-number
             label="Fondu sortant"
             unit="s"
@@ -349,38 +358,38 @@
   </fieldset>
 } @else if (store.selectedIds().length > 1) {
   <header>
-    <h2>{{ store.selectedIds().length }} clips sélectionnés</h2>
-    <span class="muted">Faites-en glisser un pour les déplacer ensemble.</span>
+    <h2>{{ '{n} clips sélectionnés' | t: { n: store.selectedIds().length } }}</h2>
+    <span class="muted">{{ 'Faites-en glisser un pour les déplacer ensemble.' | t }}</span>
   </header>
 
   <div class="many">
-    <button class="btn" (click)="store.copy()">Copier</button>
-    <button class="btn" (click)="store.duplicate()">Dupliquer</button>
-    <button class="btn" (click)="store.removeSelected()">Supprimer</button>
+    <button class="btn" (click)="store.copy()">{{ 'Copier' | t }}</button>
+    <button class="btn" (click)="store.duplicate()">{{ 'Dupliquer' | t }}</button>
+    <button class="btn" (click)="store.removeSelected()">{{ 'Supprimer' | t }}</button>
   </div>
 } @else if (store.state(); as state) {
   <header>
     <h2>{{ state.project.name }}</h2>
-    <span class="muted">Sélectionnez un clip pour le régler.</span>
+    <span class="muted">{{ 'Sélectionnez un clip pour le régler.' | t }}</span>
   </header>
 
   <dl>
-    <dt>Nom</dt>
+    <dt>{{ 'Nom' | t }}</dt>
     <dd>
       <input
         type="text"
-        aria-label="Nom du projet"
+        [attr.aria-label]="'Nom du projet' | t"
         maxlength="80"
         [value]="state.project.name"
         (change)="store.edit({ type: 'set_project', name: value($event) })"
       />
     </dd>
 
-    <dt>Format</dt>
+    <dt>{{ 'Format' | t }}</dt>
     <dd>
-      <select aria-label="Format de l'image" (change)="resizeCanvas($event)">
+      <select [attr.aria-label]="'Format de l\'image' | t" (change)="resizeCanvas($event)">
         @for (f of formats; track f.size) {
-          <option [value]="f.size" [selected]="f.size === format()">{{ f.label }}</option>
+          <option [value]="f.size" [selected]="f.size === format()">{{ f.label | t }}</option>
         }
         @if (customFormat(); as size) {
           <option [value]="size" selected>{{ size }}</option>
@@ -388,27 +397,35 @@
       </select>
     </dd>
 
-    <dt>Cadence</dt>
+    <dt>{{ 'Cadence' | t }}</dt>
     <dd>
       <select
-        aria-label="Cadence"
+        [attr.aria-label]="'Cadence' | t"
         (change)="store.edit({ type: 'set_project', fps: +value($event) })"
       >
         @for (fps of rates(); track fps) {
           <option [value]="fps" [selected]="fps === state.project.fps">
-            {{ fps }} images par seconde
+            {{ '{n} images par seconde' | t: { n: fps } }}
           </option>
         }
       </select>
     </dd>
 
-    <dt>Durée</dt>
+    <dt>{{ 'Durée' | t }}</dt>
     <dd class="num">{{ time(state.duration) }}</dd>
 
-    <dt>Dossier</dt>
+    <dt>{{ 'Dossier' | t }}</dt>
     <dd class="path">
       {{ state.dir }}
-      <button class="btn" (click)="store.openFolder()">Ouvrir le dossier</button>
+      <button class="btn" (click)="store.openFolder()">{{ 'Ouvrir le dossier' | t }}</button>
+    </dd>
+
+    <dt>{{ 'Langue' | t }}</dt>
+    <dd>
+      <select aria-label="Langue / Language" (change)="setLang($any(value($event)))">
+        <option value="en" [selected]="lang() === 'en'">English</option>
+        <option value="fr" [selected]="lang() === 'fr'">Français</option>
+      </select>
     </dd>
   </dl>
 }

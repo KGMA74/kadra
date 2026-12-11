@@ -1,18 +1,18 @@
 @if (words().length > 0) {
   <header>
-    <button class="btn" title="Suppr" [disabled]="!selected()" (click)="remove()">
-      Couper les mots choisis
+    <button class="btn" [title]="'Suppr' | t" [disabled]="!selected()" (click)="remove()">
+      {{ 'Couper les mots choisis' | t }}
     </button>
 
     @if (stumbleCount(); as count) {
-      <button class="btn" title="« euh », mots répétés…" (click)="removeStumbles()">
-        Retirer {{ count }} hésitation{{ count > 1 ? 's' : '' }}
+      <button class="btn" [title]="'« euh », mots répétés…' | t" (click)="removeStumbles()">
+        {{ (count > 1 ? 'Retirer {n} hésitations' : 'Retirer 1 hésitation') | t: { n: count } }}
       </button>
     }
 
     @if (incomplete()) {
       <button class="btn" [disabled]="store.busy() !== null" (click)="transcribe()">
-        {{ store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire le reste' }}
+        {{ (store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire le reste') | t }}
       </button>
     }
   </header>
@@ -21,7 +21,7 @@
     #page
     class="page"
     tabindex="0"
-    aria-label="Paroles du montage"
+    [attr.aria-label]="'Paroles du montage' | t"
     (pointerdown)="down($event)"
     (pointermove)="move($event)"
     (pointerup)="up()"
@@ -34,7 +34,7 @@
 
         @for (index of paragraph; track index) {
           @if (pause(index); as silence) {
-            <button class="pause num" title="Couper ce silence" (click)="cut([silence])">
+            <button class="pause num" [title]="'Couper ce silence' | t" (click)="cut([silence])">
               {{ seconds(silence) }}
             </button>
           }
@@ -52,14 +52,14 @@
   </div>
 } @else if (loaded()) {
   <div class="empty">
-    <p>Montez comme dans un document : effacez des mots, la vidéo est coupée.</p>
+    <p>{{ 'Montez comme dans un document : effacez des mots, la vidéo est coupée.' | t }}</p>
 
     <button
       class="btn primary"
       [disabled]="store.duration() === 0 || store.busy() !== null"
       (click)="transcribe()"
     >
-      {{ store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire la voix' }}
+      {{ (store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire la voix') | t }}
     </button>
   </div>
 }

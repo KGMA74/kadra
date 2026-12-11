@@ -5,10 +5,12 @@ import { formatTime, Speech } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { cutOf, paragraphs, pauseBefore, Range, wordAt } from './core/transcript';
+import { decimal, T } from './core/i18n';
 
 /** Paroles du montage : en retirer des mots, c'est couper la vidéo. */
 @Component({
   selector: 'k-transcript',
+  imports: [T],
   templateUrl: './transcript-panel.html',
   styleUrl: './transcript-panel.css',
 })
@@ -92,7 +94,7 @@ export class TranscriptPanel {
   }
 
   protected seconds({ start, end }: Range): string {
-    return `${(end - start).toFixed(1).replace('.', ',')} s`;
+    return `${decimal(end - start)} s`;
   }
 
   // --- Choix des mots ------------------------------------------------------

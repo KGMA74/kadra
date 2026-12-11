@@ -3,15 +3,17 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Preset } from './core/models';
 import { EditorStore } from './core/store';
 import { Modal } from './modal';
+import { engineText, T } from './core/i18n';
 
 @Component({
   selector: 'k-export-dialog',
-  imports: [Modal],
+  imports: [T, Modal],
   templateUrl: './export-dialog.html',
   styleUrl: './export-dialog.css',
 })
 export class ExportDialog {
   protected readonly store = inject(EditorStore);
+  protected readonly engineText = engineText;
 
   protected readonly presets: { id: Preset; name: string; detail: string }[] = [
     { id: 'shorts_9x16', name: 'Shorts', detail: '1080×1920' },

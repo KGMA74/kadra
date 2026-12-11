@@ -1,10 +1,12 @@
 import { afterRenderEffect, Component, ElementRef, inject, input, signal } from '@angular/core';
 
 import { EditorStore, Menu, MenuItem } from './core/store';
+import { T } from './core/i18n';
 
 /** Menu qui s'ouvre sous la souris. */
 @Component({
   selector: 'k-menu-popup',
+  imports: [T],
   template: `
     @for (item of menu().items; track $index) {
       <button
@@ -13,9 +15,9 @@ import { EditorStore, Menu, MenuItem } from './core/store';
         [disabled]="item.disabled"
         (click)="run(item)"
       >
-        {{ item.label }}
+        {{ item.label | t }}
         @if (item.keys) {
-          <span class="muted">{{ item.keys }}</span>
+          <span class="muted">{{ item.keys | t }}</span>
         }
       </button>
     }

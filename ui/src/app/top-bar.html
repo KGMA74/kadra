@@ -1,10 +1,14 @@
-<button class="btn ghost" title="Ouvrir ou créer un projet" (click)="store.openProject()">
+<button class="btn ghost" [title]="'Ouvrir ou créer un projet' | t" (click)="store.openProject()">
   <strong>{{ store.project()?.name }}</strong>
   <k-icon name="down" [size]="12" />
 </button>
 
 @if (store.shorts().parent; as parent) {
-  <button class="btn ghost" title="Revenir à la vidéo longue" (click)="store.openShort(null)">
+  <button
+    class="btn ghost"
+    [title]="'Revenir à la vidéo longue' | t"
+    (click)="store.openShort(null)"
+  >
     ← {{ parent }}
   </button>
 }
@@ -17,7 +21,7 @@
       [attr.aria-expanded]="menu()"
       (click)="menu.set(!menu())"
     >
-      Shorts <span class="count num">{{ store.shorts().shorts.length }}</span>
+      {{ 'Shorts' | t }} <span class="count num">{{ store.shorts().shorts.length }}</span>
       <k-icon name="down" [size]="12" />
     </button>
 
@@ -36,7 +40,7 @@
   </div>
 }
 
-<span class="muted">{{ store.state()?.dirty ? 'Enregistrement…' : 'Enregistré' }}</span>
+<span class="muted">{{ (store.state()?.dirty ? 'Enregistrement…' : 'Enregistré') | t }}</span>
 
 <span class="space"></span>
 
@@ -68,5 +72,5 @@
   [disabled]="store.duration() === 0"
   (click)="store.dialog.set('export')"
 >
-  Exporter
+  {{ 'Exporter' | t }}
 </button>

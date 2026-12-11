@@ -92,7 +92,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Long vers shorts
 
 ## 17. Diffusion
-- [ ] Interface en anglais
+- [x] Interface en anglais : langue du système par défaut, choix dans les réglages du projet
 - [ ] README en anglais par défaut
 - [ ] Modèles de projets
 - [ ] Publication sur YouTube et TikTok

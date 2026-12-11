@@ -5,6 +5,7 @@ import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { nearestFree } from './core/timeline-math';
 import { Modal } from './modal';
+import { t, T } from './core/i18n';
 
 const EFFECTS: { id: SoundEffect; name: string; hint: string }[] = [
   { id: 'whoosh', name: 'Souffle', hint: 'Une coupe, un glissement' },
@@ -29,7 +30,7 @@ const EFFECTS_TRACK = 'Bruitages';
 /** Bruitages et musiques fabriqués sur l'ordinateur : originaux et libres de droits. */
 @Component({
   selector: 'k-sound-dialog',
-  imports: [Modal],
+  imports: [T, Modal],
   templateUrl: './sound-dialog.html',
   styleUrl: './sound-dialog.css',
 })
@@ -121,7 +122,7 @@ export class SoundDialog {
         { type: 'add_clip', media_id: media.id, track_id: track.id, start },
         { type: 'set_audio', clip_id: `$${index}`, volume_db: -18, fade_out: 2 },
       ],
-      'Ajouter une musique',
+      t('Ajouter une musique'),
     );
 
     const id = outcome?.clip_ids[index];

@@ -22,15 +22,19 @@ import { clamp } from './core/timeline-math';
 import { EffectsSection } from './effects-section';
 import { KeyframeButton } from './keyframe-button';
 import { MotionSection } from './motion-section';
+import { engineText, lang, setLang, T } from './core/i18n';
 
 @Component({
   selector: 'k-inspector',
-  imports: [EffectsSection, KeyframeButton, MotionSection, NumberField],
+  imports: [T, EffectsSection, KeyframeButton, MotionSection, NumberField],
   templateUrl: './inspector.html',
   styleUrl: './inspector.css',
 })
 export class Inspector {
   protected readonly store = inject(EditorStore);
+  protected readonly engineText = engineText;
+  protected readonly lang = lang;
+  protected readonly setLang = setLang;
   private readonly playback = inject(Playback);
 
   protected readonly transitions: { kind: TransitionKind; label: string }[] = [

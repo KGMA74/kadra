@@ -7,6 +7,7 @@ import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { clamp } from './core/timeline-math';
 import { KeyframeButton } from './keyframe-button';
+import { t, T } from './core/i18n';
 
 interface Field {
   property: Property;
@@ -22,14 +23,14 @@ interface Field {
 /** Place, taille et mouvement d'un clip, dans l'inspecteur. */
 @Component({
   selector: 'k-motion',
-  imports: [KeyframeButton, NumberField],
+  imports: [T, KeyframeButton, NumberField],
   template: `
     <section>
-      <h3>Place et mouvement</h3>
+      <h3>{{ 'Place et mouvement' | t }}</h3>
 
       @for (f of fields; track f.property) {
         <div class="row">
-          <span>{{ f.label }}</span>
+          <span>{{ f.label | t }}</span>
           <k-number
             [label]="f.label"
             [unit]="f.unit"
@@ -44,17 +45,17 @@ interface Field {
 
       @if (animated()) {
         <div class="row">
-          <span>Allure</span>
-          <select aria-label="Allure du mouvement" (change)="setEasing($event)">
+          <span>{{ 'Allure' | t }}</span>
+          <select [attr.aria-label]="'Allure du mouvement' | t" (change)="setEasing($event)">
             @for (e of easings; track e.name) {
-              <option [value]="e.name" [selected]="e.name === easing()">{{ e.label }}</option>
+              <option [value]="e.name" [selected]="e.name === easing()">{{ e.label | t }}</option>
             }
           </select>
         </div>
       }
 
       @if (moved()) {
-        <button class="btn" (click)="reset()">Remettre en place</button>
+        <button class="btn" (click)="reset()">{{ 'Remettre en place' | t }}</button>
       }
     </section>
   `,
@@ -120,7 +121,7 @@ export class MotionSection {
       keyframes: keysOf(clip, property).map(({ time, value }) => ({ time, value, easing })),
     }));
 
-    void this.store.editAll(actions, 'Changer l’allure');
+    void this.store.editAll(actions, t('Changer l’allure'));
   }
 
   protected reset(): void {
@@ -134,7 +135,7 @@ export class MotionSection {
 
     void this.store.editAll(
       [...cleared, { type: 'set_transform', clip_id: clip.id, ...NO_TRANSFORM }],
-      'Remettre en place',
+      t('Remettre en place'),
     );
   }
 }

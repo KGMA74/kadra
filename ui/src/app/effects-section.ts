@@ -3,6 +3,7 @@ import { Component, inject, input } from '@angular/core';
 import { Clip, Effects } from './core/models';
 import { hasEffects, NO_EFFECTS } from './core/motion';
 import { EditorStore } from './core/store';
+import { T } from './core/i18n';
 
 interface Slider {
   name: keyof Effects;
@@ -14,19 +15,20 @@ interface Slider {
 /** Retouche de l'image d'un clip, dans l'inspecteur. */
 @Component({
   selector: 'k-effects',
+  imports: [T],
   template: `
     <section>
-      <h3>Couleurs</h3>
+      <h3>{{ 'Couleurs' | t }}</h3>
 
       <div class="presets">
         @for (p of presets; track p.label) {
-          <button class="btn" (click)="apply(p.effects)">{{ p.label }}</button>
+          <button class="btn" (click)="apply(p.effects)">{{ p.label | t }}</button>
         }
       </div>
 
       @for (s of sliders; track s.name) {
         <div class="row">
-          <span>{{ s.label }}</span>
+          <span>{{ s.label | t }}</span>
           <input
             type="range"
             step="0.01"
@@ -41,7 +43,7 @@ interface Slider {
       }
 
       @if (changed(clip())) {
-        <button class="btn" (click)="apply(none)">Image d'origine</button>
+        <button class="btn" (click)="apply(none)">{{ "Image d'origine" | t }}</button>
       }
     </section>
   `,

@@ -2,6 +2,7 @@ import { afterRenderEffect, Component, ElementRef, inject, signal } from '@angul
 
 import { EditorStore } from './core/store';
 import { Stickers } from './core/stickers';
+import { T } from './core/i18n';
 
 const EMOJIS =
   '😂 🤣 😍 🥰 😎 🤩 🤯 😱 😭 😡 🤔 🙄 😴 🤫 🥳 😇 ' +
@@ -12,6 +13,7 @@ const EMOJIS =
 /** Choix d'un emoji à poser sur la vidéo. */
 @Component({
   selector: 'k-emoji-picker',
+  imports: [T],
   template: `
     <div class="grid">
       @for (emoji of emojis; track emoji) {
@@ -22,8 +24,8 @@ const EMOJIS =
     <input
       #field
       type="text"
-      aria-label="Un autre emoji"
-      placeholder="Un autre emoji (Windows + .)"
+      [attr.aria-label]="'Un autre emoji' | t"
+      [placeholder]="'Un autre emoji (Windows + .)' | t"
       maxlength="16"
       (keydown.enter)="add(field.value)"
     />

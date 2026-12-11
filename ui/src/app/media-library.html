@@ -1,12 +1,12 @@
 <header>
-  <h2>Médias</h2>
+  <h2>{{ 'Médias' | t }}</h2>
   <button class="btn ghost" (click)="store.pickMedia()">
-    <k-icon name="plus" [size]="14" />Importer
+    <k-icon name="plus" [size]="14" />{{ 'Importer' | t }}
   </button>
 </header>
 
 @for (job of copies(); track job.id) {
-  <p class="muted copy">Copie de {{ job.label }}…</p>
+  <p class="muted copy">{{ 'Copie de {name}…' | t: { name: job.label } }}</p>
 }
 
 <ul>
@@ -35,14 +35,14 @@
         @if (proxyProgress(media); as progress) {
           proxy {{ progress }}
         } @else {
-          {{ media.still ? 'Image' : time(media.duration) }}
+          {{ media.still ? ('Image' | t) : time(media.duration) }}
         }
       </span>
 
       <button
         class="btn icon remove"
-        title="Retirer du projet"
-        [attr.aria-label]="'Retirer ' + name(media) + ' du projet'"
+        [title]="'Retirer du projet' | t"
+        [attr.aria-label]="'Retirer {name} du projet' | t: { name: name(media) }"
         (pointerdown)="$event.stopPropagation()"
         (dblclick)="$event.stopPropagation()"
         (click)="store.removeMedia(media)"
@@ -52,8 +52,8 @@
 
       <button
         class="btn icon"
-        title="Ajouter à la tête de lecture"
-        [attr.aria-label]="'Ajouter ' + name(media) + ' à la timeline'"
+        [title]="'Ajouter à la tête de lecture' | t"
+        [attr.aria-label]="'Ajouter {name} à la timeline' | t: { name: name(media) }"
         (pointerdown)="$event.stopPropagation()"
         (dblclick)="$event.stopPropagation()"
         (click)="add(media)"
@@ -63,7 +63,9 @@
     </li>
   } @empty {
     <li class="empty muted">
-      Glissez ici vos vidéos, voix, musiques et images. Elles seront copiées dans le projet.
+      {{
+        'Glissez ici vos vidéos, voix, musiques et images. Elles seront copiées dans le projet.' | t
+      }}
     </li>
   }
 </ul>

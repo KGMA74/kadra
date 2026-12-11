@@ -2,15 +2,17 @@ import { Component, computed, inject, signal } from '@angular/core';
 
 import { EditorStore } from './core/store';
 import { Modal } from './modal';
+import { engineText, t, T } from './core/i18n';
 
 @Component({
   selector: 'k-mcp-dialog',
-  imports: [Modal],
+  imports: [T, Modal],
   templateUrl: './mcp-dialog.html',
   styleUrl: './mcp-dialog.css',
 })
 export class McpDialog {
   protected readonly store = inject(EditorStore);
+  protected readonly engineText = engineText;
   protected readonly copied = signal<string | null>(null);
 
   protected readonly snippets = computed(() => {
@@ -52,7 +54,7 @@ export class McpDialog {
       this.copied.set(id);
       setTimeout(() => this.copied.set(null), 2000);
     } catch {
-      this.store.toast('Copie impossible : sélectionnez le texte à la main.', true);
+      this.store.toast(t('Copie impossible : sélectionnez le texte à la main.'), true);
     }
   }
 }

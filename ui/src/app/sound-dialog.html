@@ -1,34 +1,36 @@
 <dialog kModal aria-labelledby="sound-title" (cancel)="close()">
   <header>
-    <h2 id="sound-title">Sons</h2>
-    <span class="muted">Fabriqués sur cet ordinateur : originaux, libres de droits.</span>
+    <h2 id="sound-title">{{ 'Sons' | t }}</h2>
+    <span class="muted">{{
+      'Fabriqués sur cet ordinateur : originaux, libres de droits.' | t
+    }}</span>
   </header>
 
-  <h3>Bruitages</h3>
-  <p class="muted">Écoutez, puis posez-le à la tête de lecture.</p>
+  <h3>{{ 'Bruitages' | t }}</h3>
+  <p class="muted">{{ 'Écoutez, puis posez-le à la tête de lecture.' | t }}</p>
 
   <ul class="effects">
     @for (effect of effects; track effect.id) {
       <li>
         <button
           class="btn ghost icon"
-          [attr.aria-label]="'Écouter ' + effect.name"
+          [attr.aria-label]="'Écouter {name}' | t: { name: effect.name | t }"
           [disabled]="busy()"
           (click)="listen(effect.id)"
         >
           ▶
         </button>
         <button class="effect" [disabled]="busy()" (click)="place(effect.id)">
-          <strong>{{ effect.name }}</strong>
-          <span class="muted">{{ effect.hint }}</span>
+          <strong>{{ effect.name | t }}</strong>
+          <span class="muted">{{ effect.hint | t }}</span>
         </button>
       </li>
     }
   </ul>
 
-  <h3>Musique</h3>
+  <h3>{{ 'Musique' | t }}</h3>
 
-  <div class="styles" role="radiogroup" aria-label="Style de musique">
+  <div class="styles" role="radiogroup" [attr.aria-label]="'Style de musique' | t">
     @for (item of styles; track item.id) {
       <button
         role="radio"
@@ -36,20 +38,20 @@
         [class.on]="style() === item.id"
         (click)="style.set(item.id); music.set(null)"
       >
-        <strong>{{ item.name }}</strong>
-        <span class="muted">{{ item.hint }}</span>
+        <strong>{{ item.name | t }}</strong>
+        <span class="muted">{{ item.hint | t }}</span>
       </button>
     }
   </div>
 
   <label class="length">
-    <span>Durée</span>
+    <span>{{ 'Durée' | t }}</span>
     <input
       type="range"
       min="5"
       max="300"
       step="1"
-      aria-label="Durée de la musique"
+      [attr.aria-label]="'Durée de la musique' | t"
       [value]="length()"
       (input)="length.set($any($event.target).valueAsNumber); music.set(null)"
     />
@@ -59,7 +61,7 @@
   @if (musicUrl(); as url) {
     <audio controls autoplay [src]="url"></audio>
   } @else if (music()) {
-    <p class="muted wait">Préparation de l'écoute…</p>
+    <p class="muted wait">{{ "Préparation de l'écoute…" | t }}</p>
   }
 
   @if (music() && current().length > 0) {
@@ -69,21 +71,21 @@
         [checked]="replace()"
         (change)="replace.set($any($event.target).checked)"
       />
-      Remplacer la musique déjà dans le montage
+      {{ 'Remplacer la musique déjà dans le montage' | t }}
     </label>
   }
 
   <div class="actions">
-    <button class="btn" (click)="close()">Fermer</button>
+    <button class="btn" (click)="close()">{{ 'Fermer' | t }}</button>
 
     @if (music()) {
-      <button class="btn" [disabled]="busy()" (click)="compose()">Une autre</button>
+      <button class="btn" [disabled]="busy()" (click)="compose()">{{ 'Une autre' | t }}</button>
       <button class="btn primary" [disabled]="busy()" (click)="addMusic()">
-        Ajouter au montage
+        {{ 'Ajouter au montage' | t }}
       </button>
     } @else {
       <button class="btn primary" [disabled]="busy()" (click)="compose()">
-        {{ busy() ? 'Composition…' : 'Composer' }}
+        {{ (busy() ? 'Composition…' : 'Composer') | t }}
       </button>
     }
   </div>

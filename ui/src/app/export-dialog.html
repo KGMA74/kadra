@@ -1,24 +1,24 @@
 <dialog kModal aria-labelledby="export-title" (closed)="close()">
-  <h2 id="export-title">Exporter la vidéo</h2>
+  <h2 id="export-title">{{ 'Exporter la vidéo' | t }}</h2>
 
   @if (job(); as j) {
     @switch (j.status) {
       @case ('running') {
         <p>
-          {{ j.label }} : <span class="num">{{ percent(j.progress) }}</span>
+          {{ engineText(j.label) }} : <span class="num">{{ percent(j.progress) }}</span>
         </p>
 
         <progress [value]="j.progress" max="1"></progress>
-        <p class="muted hint">Vous pouvez fermer cette fenêtre, l'export continue.</p>
+        <p class="muted hint">{{ "Vous pouvez fermer cette fenêtre, l'export continue." | t }}</p>
       }
 
       @case ('done') {
-        <p>Export terminé.</p>
+        <p>{{ 'Export terminé.' | t }}</p>
         <p class="muted path">{{ j.output }}</p>
       }
 
       @case ('cancelled') {
-        <p>Export annulé.</p>
+        <p>{{ 'Export annulé.' | t }}</p>
       }
 
       @default {
@@ -28,16 +28,18 @@
 
     <div class="actions">
       @if (j.status === 'running') {
-        <button class="btn" (click)="store.cancelJob(j.id)">Annuler l'export</button>
+        <button class="btn" (click)="store.cancelJob(j.id)">{{ "Annuler l'export" | t }}</button>
       } @else {
-        <button class="btn" (click)="jobId.set(null)">Nouvel export</button>
+        <button class="btn" (click)="jobId.set(null)">{{ 'Nouvel export' | t }}</button>
       }
 
       @if (j.status === 'done') {
-        <button class="btn" (click)="store.reveal(j.id)">Afficher dans le dossier</button>
+        <button class="btn" (click)="store.reveal(j.id)">
+          {{ 'Afficher dans le dossier' | t }}
+        </button>
       }
 
-      <button class="btn primary" (click)="close()">Fermer</button>
+      <button class="btn primary" (click)="close()">{{ 'Fermer' | t }}</button>
     </div>
   } @else {
     @for (option of presets; track option.id) {
@@ -50,24 +52,24 @@
         />
 
         <span>
-          {{ option.name }}
-          <span class="muted">{{ option.detail }}</span>
+          {{ option.name | t }}
+          <span class="muted">{{ option.detail | t }}</span>
         </span>
       </label>
     }
 
-    <label class="option" title="YouTube et TikTok ramènent toutes les vidéos à −14 LUFS">
+    <label class="option" [title]="'YouTube et TikTok ramènent toutes les vidéos à −14 LUFS' | t">
       <input type="checkbox" [checked]="normalize()" (change)="normalize.set(!normalize())" />
-      Régler le volume pour YouTube et TikTok
+      {{ 'Régler le volume pour YouTube et TikTok' | t }}
     </label>
 
-    <label class="option" title="Décochez si l'image exportée a des défauts">
+    <label class="option" [title]="'Décochez si l\'image exportée a des défauts' | t">
       <input type="checkbox" [checked]="hardware()" (change)="hardware.set(!hardware())" />
-      Accélérer avec la carte graphique
+      {{ 'Accélérer avec la carte graphique' | t }}
     </label>
 
     <label class="name">
-      Nom du fichier
+      {{ 'Nom du fichier' | t }}
       <input
         type="text"
         maxlength="60"
@@ -77,8 +79,10 @@
     </label>
 
     <div class="actions">
-      <button class="btn" (click)="close()">Annuler</button>
-      <button class="btn primary" [disabled]="starting()" (click)="start()">Exporter</button>
+      <button class="btn" (click)="close()">{{ 'Annuler' | t }}</button>
+      <button class="btn primary" [disabled]="starting()" (click)="start()">
+        {{ 'Exporter' | t }}
+      </button>
     </div>
   }
 </dialog>

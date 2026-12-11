@@ -5,14 +5,16 @@ import { keyAt, keysOf } from './core/motion';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { clamp } from './core/timeline-math';
+import { T } from './core/i18n';
 
 /** Losange : pose ou retire une image clé à la tête de lecture. */
 @Component({
   selector: 'k-key',
+  imports: [T],
   template: `
     <button
       type="button"
-      title="Image clé à la tête de lecture"
+      [title]="'Image clé à la tête de lecture' | t"
       [attr.aria-label]="'Image clé : ' + label()"
       [attr.aria-pressed]="current() !== undefined"
       [class.some]="count() > 0"

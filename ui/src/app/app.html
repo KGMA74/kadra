@@ -12,7 +12,7 @@
           [attr.aria-selected]="panel() === 'clip'"
           (click)="panel.set('clip')"
         >
-          Réglages
+          {{ 'Réglages' | t }}
         </button>
 
         <button
@@ -21,7 +21,7 @@
           [attr.aria-selected]="panel() === 'text'"
           (click)="panel.set('text')"
         >
-          Paroles
+          {{ 'Paroles' | t }}
         </button>
 
         <button
@@ -30,7 +30,7 @@
           [attr.aria-selected]="panel() === 'mcp'"
           (click)="panel.set('mcp')"
         >
-          Journal MCP
+          {{ 'Journal MCP' | t }}
           @if (store.state()?.mcp_edits; as edits) {
             <span class="count num">{{ edits }}</span>
           }
@@ -42,7 +42,7 @@
           [attr.aria-selected]="panel() === 'chat'"
           (click)="panel.set('chat')"
         >
-          Claude
+          {{ 'Claude' | t }}
         </button>
       </div>
 
@@ -64,7 +64,7 @@
 </main>
 
 @if (store.fileOver()) {
-  <div class="drop">Déposez pour importer dans le projet</div>
+  <div class="drop">{{ 'Déposez pour importer dans le projet' | t }}</div>
 }
 
 @if (store.mediaDrag(); as drag) {
@@ -90,20 +90,22 @@
 
 @for (request of store.confirmations(); track request.id) {
   <dialog kModal aria-labelledby="confirm-title" (cancel)="store.answer(request.id, false)">
-    <h2 id="confirm-title">{{ request.title }}</h2>
-    <p class="detail">{{ request.detail }}</p>
-    <p class="muted">Demandé par Claude.</p>
+    <h2 id="confirm-title">{{ engineText(request.title) }}</h2>
+    <p class="detail">{{ engineText(request.detail) }}</p>
+    <p class="muted">{{ 'Demandé par Claude.' | t }}</p>
 
     <div class="actions">
-      <button class="btn" (click)="store.answer(request.id, false)">Refuser</button>
+      <button class="btn" (click)="store.answer(request.id, false)">{{ 'Refuser' | t }}</button>
       <button
         class="btn"
-        title="Réglable dans « Connexion MCP »"
+        [title]="'Réglable dans « Connexion MCP »' | t"
         (click)="store.acceptAlways(request.id)"
       >
-        Toujours accepter
+        {{ 'Toujours accepter' | t }}
       </button>
-      <button class="btn primary" (click)="store.answer(request.id, true)">Accepter</button>
+      <button class="btn primary" (click)="store.answer(request.id, true)">
+        {{ 'Accepter' | t }}
+      </button>
     </div>
   </dialog>
 }
@@ -114,7 +116,7 @@
     <p>{{ q.detail }}</p>
 
     <div class="actions">
-      <button class="btn" (click)="store.question.set(null)">Annuler</button>
+      <button class="btn" (click)="store.question.set(null)">{{ 'Annuler' | t }}</button>
       <button class="btn primary" (click)="confirm(q.action)">{{ q.ok }}</button>
     </div>
   </dialog>
@@ -132,7 +134,11 @@
   @for (toast of store.toasts(); track toast.id) {
     <div class="toast" [class.error]="toast.error">
       <span>{{ toast.message }}</span>
-      <button class="btn ghost icon" aria-label="Fermer" (click)="store.dismiss(toast.id)">
+      <button
+        class="btn ghost icon"
+        [attr.aria-label]="'Fermer' | t"
+        (click)="store.dismiss(toast.id)"
+      >
         <k-icon name="close" [size]="14" />
       </button>
     </div>

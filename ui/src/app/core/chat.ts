@@ -1,6 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 
 import { Backend } from './backend';
+import { engineText } from './i18n';
 
 /** Ce que Claude Code envoie pendant qu'il répond. */
 export type ChatEvent =
@@ -40,7 +41,10 @@ export class Chat {
       return true;
     } catch (error) {
       this.busy.set(false);
-      this.push({ from: 'error', text: error instanceof Error ? error.message : String(error) });
+      this.push({
+        from: 'error',
+        text: engineText(error instanceof Error ? error.message : String(error)),
+      });
       return false;
     }
   }
@@ -77,7 +81,7 @@ export class Chat {
 
       case 'done':
         this.busy.set(false);
-        if (event.error) this.push({ from: 'error', text: event.error });
+        if (event.error) this.push({ from: 'error', text: engineText(event.error) });
         break;
     }
   }

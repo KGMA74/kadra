@@ -19,10 +19,12 @@ import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
 import { ChatPanel } from './chat-panel';
 import { TranscriptPanel } from './transcript-panel';
+import { engineText, T } from './core/i18n';
 
 @Component({
   selector: 'app-root',
   imports: [
+    T,
     EmojiPicker,
     ExportDialog,
     Icon,
@@ -50,6 +52,7 @@ import { TranscriptPanel } from './transcript-panel';
 })
 export class App {
   protected readonly store = inject(EditorStore);
+  protected readonly engineText = engineText;
   private readonly playback = inject(Playback);
   private readonly timeline = viewChild(Timeline);
   protected readonly fileName = fileName;

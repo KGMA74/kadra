@@ -44,6 +44,7 @@ import {
   wordAt,
   wordStarts,
 } from './core/timeline-math';
+import { t, T } from './core/i18n';
 
 interface Source {
   clip: Clip;
@@ -66,7 +67,7 @@ const DUCKING = 0.35;
 
 @Component({
   selector: 'k-preview',
-  imports: [Icon],
+  imports: [T, Icon],
   templateUrl: './preview.html',
   styleUrl: './preview.css',
 })
@@ -160,7 +161,7 @@ export class Preview {
           now < clipEnd(c) &&
           !this.store.mediaById().get(c.media_id ?? '')?.proxy_path,
       );
-    return missing ? 'Préparation de l’aperçu…' : null;
+    return missing ? t('Préparation de l’aperçu…') : null;
   });
 
   constructor() {

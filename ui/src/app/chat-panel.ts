@@ -1,6 +1,7 @@
 import { afterRenderEffect, Component, ElementRef, inject, viewChild } from '@angular/core';
 
 import { Chat, spans, toolSummary } from './core/chat';
+import { T, t } from './core/i18n';
 
 const IDEAS = [
   'Ajoute des sous-titres et coupe les silences',
@@ -12,6 +13,7 @@ const IDEAS = [
 /** Discuter avec Claude, qui monte avec les mêmes outils que l'interface. */
 @Component({
   selector: 'k-chat',
+  imports: [T],
   template: `
     <div #list class="list" aria-live="polite">
       @for (line of chat.lines(); track $index) {
@@ -46,19 +48,23 @@ const IDEAS = [
       } @empty {
         <div class="intro">
           <p>
-            Demandez à Claude de monter avec vous. Il voit le projet, regarde les images et modifie
-            la timeline ; chaque action s'annule depuis le journal MCP.
+            {{
+              "Demandez à Claude de monter avec vous. Il voit le projet, regarde les images et modifie la timeline ; chaque action s'annule depuis le journal MCP."
+                | t
+            }}
           </p>
-          <p class="muted">Il passe par Claude Code et votre abonnement Claude.</p>
+          <p class="muted">{{ 'Il passe par Claude Code et votre abonnement Claude.' | t }}</p>
 
           @for (idea of ideas; track idea) {
-            <button class="idea" (click)="field.value = idea; field.focus()">{{ idea }}</button>
+            <button class="idea" (click)="field.value = t(idea); field.focus()">
+              {{ idea | t }}
+            </button>
           }
         </div>
       }
 
       @if (chat.busy()) {
-        <p class="thinking muted">Claude travaille…</p>
+        <p class="thinking muted">{{ 'Claude travaille…' | t }}</p>
       }
     </div>
 
@@ -66,20 +72,20 @@ const IDEAS = [
       <textarea
         #field
         rows="2"
-        aria-label="Message pour Claude"
-        placeholder="Écrire à Claude…"
+        [attr.aria-label]="'Message pour Claude' | t"
+        [placeholder]="'Écrire à Claude…' | t"
         (keydown.enter)="enter($event, field)"
       ></textarea>
 
       <div class="actions">
         <button type="button" class="btn ghost" (click)="chat.reset()">
-          Nouvelle conversation
+          {{ 'Nouvelle conversation' | t }}
         </button>
 
         @if (chat.busy()) {
-          <button type="button" class="btn" (click)="chat.stop()">Arrêter</button>
+          <button type="button" class="btn" (click)="chat.stop()">{{ 'Arrêter' | t }}</button>
         } @else {
-          <button type="submit" class="btn primary">Envoyer</button>
+          <button type="submit" class="btn primary">{{ 'Envoyer' | t }}</button>
         }
       </div>
     </form>
@@ -176,6 +182,7 @@ export class ChatPanel {
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
 
   protected readonly ideas = IDEAS;
+  protected readonly t = t;
   protected readonly summary = toolSummary;
   protected readonly spans = spans;
 

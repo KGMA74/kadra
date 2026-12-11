@@ -113,8 +113,8 @@
     @if (safeZones()) {
       <div class="zones" aria-hidden="true">
         <div class="safe"></div>
-        <span class="right">Boutons</span>
-        <span class="bottom">Titre et chaîne</span>
+        <span class="right">{{ 'Boutons' | t }}</span>
+        <span class="bottom">{{ 'Titre et chaîne' | t }}</span>
       </div>
     }
   </div>
@@ -133,16 +133,16 @@
   <div class="buttons">
     <button
       class="btn ghost icon"
-      title="Image précédente (←)"
-      aria-label="Image précédente"
+      [title]="'Image précédente (←)' | t"
+      [attr.aria-label]="'Image précédente' | t"
       (click)="playback.step(-1)"
     >
       <k-icon name="back" />
     </button>
     <button
       class="btn ghost icon"
-      title="Revenir au début"
-      aria-label="Revenir au début"
+      [title]="'Revenir au début' | t"
+      [attr.aria-label]="'Revenir au début' | t"
       (click)="playback.seek(0)"
     >
       <k-icon name="start" />
@@ -150,8 +150,8 @@
 
     <button
       class="btn icon"
-      title="Lecture / pause (Espace)"
-      [attr.aria-label]="playback.playing() ? 'Pause' : 'Lecture'"
+      [title]="'Lecture / pause (Espace)' | t"
+      [attr.aria-label]="(playback.playing() ? 'Pause' : 'Lecture') | t"
       [disabled]="store.duration() === 0"
       (click)="playback.toggle()"
     >
@@ -159,8 +159,8 @@
     </button>
     <button
       class="btn ghost icon"
-      title="Image suivante (→)"
-      aria-label="Image suivante"
+      [title]="'Image suivante (→)' | t"
+      [attr.aria-label]="'Image suivante' | t"
       (click)="playback.step(1)"
     >
       <k-icon name="next" />
@@ -169,10 +169,10 @@
 
   <button
     class="btn ghost icon"
-    aria-label="Zones sûres"
+    [attr.aria-label]="'Zones sûres' | t"
     [class.on]="safeZones()"
     [attr.aria-pressed]="safeZones()"
-    title="Zones sûres : ce que couvre l'interface de YouTube Shorts"
+    [title]="'Zones sûres : ce que couvre l\'interface de YouTube Shorts' | t"
     (click)="safeZones.set(!safeZones())"
   >
     <k-icon name="frame" />

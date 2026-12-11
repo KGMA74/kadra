@@ -3,10 +3,11 @@ import { Component, computed, effect, ElementRef, inject, signal } from '@angula
 import { Icon } from './core/icon';
 import { formatTime } from './core/models';
 import { EditorStore } from './core/store';
+import { engineText, t, T } from './core/i18n';
 
 @Component({
   selector: 'k-top-bar',
-  imports: [Icon],
+  imports: [T, Icon],
   templateUrl: './top-bar.html',
   styleUrl: './top-bar.css',
   host: {
@@ -41,18 +42,18 @@ export class TopBar {
   }
 
   protected readonly mcp = computed(() => {
-    if (this.store.mcp()?.error) return { state: 'error', label: 'MCP arrêté' };
-    if (this.store.mcpActive()) return { state: 'active', label: 'Claude connecté' };
-    if (this.store.claudeKnown()) return { state: 'ready', label: 'Claude au repos' };
+    if (this.store.mcp()?.error) return { state: 'error', label: t('MCP arrêté') };
+    if (this.store.mcpActive()) return { state: 'active', label: t('Claude connecté') };
+    if (this.store.claudeKnown()) return { state: 'ready', label: t('Claude au repos') };
 
-    return { state: 'ready', label: 'Connecter Claude' };
+    return { state: 'ready', label: t('Connecter Claude') };
   });
 
   protected readonly undoTitle = computed(() =>
-    ['Annuler', this.store.state()?.undo_label].filter(Boolean).join(' : '),
+    [t('Annuler'), engineText(this.store.state()?.undo_label ?? '')].filter(Boolean).join(' : '),
   );
 
   protected readonly redoTitle = computed(() =>
-    ['Rétablir', this.store.state()?.redo_label].filter(Boolean).join(' : '),
+    [t('Rétablir'), engineText(this.store.state()?.redo_label ?? '')].filter(Boolean).join(' : '),
   );
 }

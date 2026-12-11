@@ -5,10 +5,11 @@ import { fileName, formatTime, hasVideo, MediaItem } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { nearestFree } from './core/timeline-math';
+import { t, T } from './core/i18n';
 
 @Component({
   selector: 'k-media-library',
-  imports: [Icon],
+  imports: [T, Icon],
   templateUrl: './media-library.html',
   styleUrl: './media-library.css',
 })
@@ -37,9 +38,9 @@ export class MediaLibrary {
       .filter((j) => j.kind === 'proxy' && j.label === this.name(media));
 
     const job = jobs.at(-1);
-    if (!job) return 'en attente';
+    if (!job) return t('en attente');
 
-    return job.status === 'running' ? `${Math.round(job.progress * 100)} %` : 'indisponible';
+    return job.status === 'running' ? `${Math.round(job.progress * 100)} %` : t('indisponible');
   }
 
   protected menu(event: MouseEvent, media: MediaItem): void {

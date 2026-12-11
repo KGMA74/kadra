@@ -1,14 +1,14 @@
 @if (entries().length > 0) {
   <header>
-    <span class="muted">Ce que Claude a fait dans ce montage</span>
+    <span class="muted">{{ 'Ce que Claude a fait dans ce montage' | t }}</span>
 
     <button
       class="btn"
-      title="Annule les modifications de Claude faites depuis votre dernière modification"
+      [title]="'Annule les modifications de Claude faites depuis votre dernière modification' | t"
       [disabled]="edits() === 0"
       (click)="store.undoMcp()"
     >
-      Annuler tout{{ edits() > 0 ? ' (' + edits() + ')' : '' }}
+      {{ 'Annuler tout' | t }}{{ edits() > 0 ? ' (' + edits() + ')' : '' }}
     </button>
   </header>
 }
@@ -18,7 +18,7 @@
     <li [class.failed]="!entry.ok">
       <time class="muted num">{{ clock(entry.time) }}</time>
 
-      <span class="summary">{{ entry.summary || entry.tool }}</span>
+      <span class="summary">{{ engineText(entry.summary) || entry.tool }}</span>
 
       @if (entry.summary) {
         <span class="tool">{{ entry.tool }}</span>
@@ -27,10 +27,12 @@
   } @empty {
     <li class="empty muted">
       @if (store.claudeKnown()) {
-        Claude est déjà connecté. Ses actions apparaîtront ici, avec de quoi les annuler.
+        {{
+          'Claude est déjà connecté. Ses actions apparaîtront ici, avec de quoi les annuler.' | t
+        }}
       } @else {
-        Les actions de Claude apparaîtront ici, avec de quoi les annuler.
-        <button class="btn" (click)="store.dialog.set('mcp')">Connecter Claude</button>
+        {{ 'Les actions de Claude apparaîtront ici, avec de quoi les annuler.' | t }}
+        <button class="btn" (click)="store.dialog.set('mcp')">{{ 'Connecter Claude' | t }}</button>
       }
     </li>
   }

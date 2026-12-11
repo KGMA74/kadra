@@ -1,8 +1,8 @@
 <div class="tools">
   <button
     class="btn ghost icon"
-    title="Couper à la tête de lecture (S)"
-    aria-label="Couper"
+    [title]="'Couper à la tête de lecture (S)' | t"
+    [attr.aria-label]="'Couper' | t"
     [disabled]="!splittable()"
     (click)="split()"
   >
@@ -10,8 +10,8 @@
   </button>
   <button
     class="btn ghost icon"
-    title="Supprimer (Suppr)"
-    aria-label="Supprimer"
+    [title]="'Supprimer (Suppr)' | t"
+    [attr.aria-label]="'Supprimer' | t"
     [disabled]="!removable()"
     (click)="store.removeSelected()"
   >
@@ -19,8 +19,8 @@
   </button>
   <button
     class="btn ghost icon"
-    title="Magnétisme : aimanter les clips entre eux et à la tête de lecture"
-    aria-label="Magnétisme"
+    [title]="'Magnétisme : aimanter les clips entre eux et à la tête de lecture' | t"
+    [attr.aria-label]="'Magnétisme' | t"
     [class.on]="magnet()"
     [attr.aria-pressed]="magnet()"
     (click)="magnet.set(!magnet())"
@@ -29,8 +29,8 @@
   </button>
   <button
     class="btn ghost icon"
-    title="Ajouter un texte à la tête de lecture"
-    aria-label="Ajouter un texte"
+    [title]="'Ajouter un texte à la tête de lecture' | t"
+    [attr.aria-label]="'Ajouter un texte' | t"
     [disabled]="textLocked()"
     (click)="addText()"
   >
@@ -38,24 +38,24 @@
   </button>
   <button
     class="btn ghost icon"
-    title="Ajouter un emoji à la tête de lecture"
-    aria-label="Ajouter un emoji"
+    [title]="'Ajouter un emoji à la tête de lecture' | t"
+    [attr.aria-label]="'Ajouter un emoji' | t"
     (click)="store.emojiPicker.set({ x: $event.clientX, y: $event.clientY })"
   >
     <k-icon name="emoji" />
   </button>
   <button
     class="btn ghost icon"
-    title="Enregistrer sa voix, avec un prompteur"
-    aria-label="Enregistrer la voix"
+    [title]="'Enregistrer sa voix, avec un prompteur' | t"
+    [attr.aria-label]="'Enregistrer la voix' | t"
     (click)="store.dialog.set('record')"
   >
     <k-icon name="mic" />
   </button>
   <button
     class="btn ghost icon"
-    title="Bruitages et musiques, fabriqués sur l'ordinateur"
-    aria-label="Sons"
+    [title]="'Bruitages et musiques, fabriqués sur l\'ordinateur' | t"
+    [attr.aria-label]="'Sons' | t"
     (click)="store.dialog.set('sounds')"
   >
     <k-icon name="note" />
@@ -63,8 +63,8 @@
 
   <button
     class="btn ghost icon"
-    title="Ajouter une piste"
-    aria-label="Ajouter une piste"
+    [title]="'Ajouter une piste' | t"
+    [attr.aria-label]="'Ajouter une piste' | t"
     (click)="addTrackMenu($event)"
   >
     <k-icon name="track" />
@@ -74,7 +74,7 @@
 
   <button
     class="btn ghost"
-    title="Transcrire la voix et sous-titrer tout le montage"
+    [title]="'Transcrire la voix et sous-titrer tout le montage' | t"
     [disabled]="store.duration() === 0 || store.busy() !== null"
     (click)="store.captionTimeline()"
   >
@@ -82,7 +82,7 @@
   </button>
   <button
     class="btn ghost"
-    title="Retirer le bruit de fond et rendre la voix plus nette"
+    [title]="'Retirer le bruit de fond et rendre la voix plus nette' | t"
     [disabled]="store.duration() === 0 || store.busy() !== null"
     (click)="store.cleanTimeline()"
   >
@@ -90,19 +90,19 @@
   </button>
   <button
     class="btn ghost"
-    title="Retirer les silences de la voix et resserrer le montage"
+    [title]="'Retirer les silences de la voix et resserrer le montage' | t"
     [disabled]="store.duration() === 0 || store.busy() !== null"
     (click)="store.cutSilences()"
   >
-    {{ store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences' }}
+    {{ (store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences') | t }}
   </button>
 
   <span class="space"></span>
 
   <button
     class="btn ghost icon"
-    title="Dézoomer (Ctrl + molette)"
-    aria-label="Dézoomer"
+    [title]="'Dézoomer (Ctrl + molette)' | t"
+    [attr.aria-label]="'Dézoomer' | t"
     (click)="zoomBy(1 / 1.4)"
   >
     <k-icon name="minus" [size]="14" />
@@ -110,7 +110,7 @@
   <input
     #zoomer
     type="range"
-    aria-label="Zoom de la timeline"
+    [attr.aria-label]="'Zoom de la timeline' | t"
     step="0.01"
     [min]="zoomRange.min"
     [max]="zoomRange.max"
@@ -119,16 +119,16 @@
   />
   <button
     class="btn ghost icon"
-    title="Zoomer (Ctrl + molette)"
-    aria-label="Zoomer"
+    [title]="'Zoomer (Ctrl + molette)' | t"
+    [attr.aria-label]="'Zoomer' | t"
     (click)="zoomBy(1.4)"
   >
     <k-icon name="plus" [size]="14" />
   </button>
   <button
     class="btn ghost icon"
-    title="Tout afficher"
-    aria-label="Tout afficher"
+    [title]="'Tout afficher' | t"
+    [attr.aria-label]="'Tout afficher' | t"
     [disabled]="store.duration() === 0"
     (click)="fit()"
   >
@@ -144,7 +144,7 @@
           <input
             #field
             type="text"
-            aria-label="Nom de la piste"
+            [attr.aria-label]="'Nom de la piste' | t"
             maxlength="40"
             [value]="row.track.name"
             [attr.data-ready]="focus(field)"
@@ -155,17 +155,17 @@
         } @else {
           <span
             class="name"
-            title="Double-clic pour renommer, clic droit pour plus d'options"
+            [title]="'Double-clic pour renommer, clic droit pour plus d\'options' | t"
             [class.off]="row.track.muted"
             (dblclick)="renaming.set(row.track.id)"
-            >{{ row.track.name }}</span
+            >{{ engineText(row.track.name) }}</span
           >
         }
 
         <button
           class="btn ghost"
           [title]="muteLabel(row.track)"
-          [attr.aria-label]="muteLabel(row.track) + ' : ' + row.track.name"
+          [attr.aria-label]="muteLabel(row.track) + ' : ' + engineText(row.track.name)"
           [attr.aria-pressed]="row.track.muted"
           [class.on]="row.track.muted"
           (click)="
@@ -177,9 +177,11 @@
 
         <button
           class="btn ghost"
-          [title]="row.track.locked ? 'Déverrouiller' : 'Verrouiller'"
+          [title]="(row.track.locked ? 'Déverrouiller' : 'Verrouiller') | t"
           [attr.aria-label]="
-            (row.track.locked ? 'Déverrouiller ' : 'Verrouiller ') + row.track.name
+            ((row.track.locked ? 'Déverrouiller' : 'Verrouiller') | t) +
+            ' ' +
+            engineText(row.track.name)
           "
           [attr.aria-pressed]="row.track.locked"
           [class.on]="row.track.locked"
@@ -192,8 +194,8 @@
 
         <button
           class="btn ghost"
-          title="Options de la piste"
-          [attr.aria-label]="'Options de la piste ' + row.track.name"
+          [title]="'Options de la piste' | t"
+          [attr.aria-label]="'Options de la piste {name}' | t: { name: engineText(row.track.name) }"
           (click)="trackMenu($event, row.track)"
         >
           <k-icon name="more" [size]="14" />
@@ -205,7 +207,7 @@
   <div #viewport class="viewport">
     <canvas
       #canvas
-      aria-label="Timeline"
+      [attr.aria-label]="'Timeline' | t"
       [style.cursor]="cursor()"
       (pointerdown)="down($event)"
       (pointermove)="move($event)"

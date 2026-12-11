@@ -159,6 +159,8 @@ describe('App', () => {
     };
 
     localStorage.clear();
+    // Les tests lisent l'interface en français.
+    localStorage.setItem('kadra.lang', 'fr');
     backend = new FakeBackend();
     TestBed.configureTestingModule({
       imports: [App],

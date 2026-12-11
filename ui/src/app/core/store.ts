@@ -19,6 +19,7 @@ import {
   Property,
   Track,
 } from './models';
+import { decimal, engineText, t } from './i18n';
 import { keyAt, keysOf, valueAt, withKey } from './motion';
 import { pasteTime } from './timeline-math';
 
@@ -146,7 +147,7 @@ export class EditorStore {
     await this.attempt(async () => {
       const startup = await this.backend.getState();
       this.applyState(startup.state);
-      if (startup.error) this.toast(startup.error, true);
+      if (startup.error) this.toast(engineText(startup.error), true);
       this.jobs.set(await this.backend.listJobs());
       this.journal.set(await this.backend.mcpJournal());
       await this.refreshMcp();
@@ -181,11 +182,12 @@ export class EditorStore {
       (job.kind === 'transcribe' && ['captions', 'transcript'].includes(this.busy() ?? '')) ||
       (job.kind === 'clean' && this.busy() === 'clean');
     if (job.status === 'failed' && !awaited) {
-      this.toast(`${job.label} : ${job.error ?? 'échec'}`, true);
+      const label = engineText(job.label);
+      this.toast(`${label} : ${job.error ? engineText(job.error) : t('échec')}`, true);
     }
 
     if (job.status === 'done' && job.kind === 'export' && this.dialog() !== 'export') {
-      this.toast(`Export terminé : ${job.label}`);
+      this.toast(t('Export terminé : {name}', { name: engineText(job.label) }));
     }
   }
 
@@ -224,7 +226,7 @@ export class EditorStore {
   }
 
   paste(at: number): Promise<void> {
-    return this.placeCopies(this.clipboard(), at, 'Coller');
+    return this.placeCopies(this.clipboard(), at, t('Coller'));
   }
 
   /** Pose une copie de la sélection juste après elle. */
@@ -232,7 +234,7 @@ export class EditorStore {
     const copies = this.selections();
     const end = Math.max(0, ...copies.map(({ clip }) => clipEnd(clip)));
 
-    return this.placeCopies(copies, end, 'Dupliquer');
+    return this.placeCopies(copies, end, t('Dupliquer'));
   }
 
   private async placeCopies(
@@ -251,7 +253,7 @@ export class EditorStore {
     }));
 
     if (placed.some(({ target }) => !target)) {
-      this.toast('Aucune piste libre pour coller : déverrouillez-en une.', true);
+      this.toast(t('Aucune piste libre pour coller : déverrouillez-en une.'), true);
       return;
     }
 
@@ -295,7 +297,7 @@ export class EditorStore {
     // Les derniers d'abord : resserrer ne déplace que ce qui suit.
     if (ripple) actions.reverse();
 
-    await this.editAll(actions, `Supprimer ${actions.length} clips`);
+    await this.editAll(actions, t('Supprimer {n} clips', { n: actions.length }));
   }
 
   // --- Actions ------------------------------------------------------------
@@ -347,7 +349,7 @@ export class EditorStore {
       actions.push({ type: 'set_transform', clip_id: clip.id, ...fixed });
     }
 
-    await this.editAll(actions, 'Placer un clip');
+    await this.editAll(actions, t('Placer un clip'));
   }
 
   /** Pose ou retire une image clé à cet instant du clip. */
@@ -373,7 +375,7 @@ export class EditorStore {
           ? { type: 'set_audio', clip_id: clip.id, volume_db: here.value }
           : { type: 'set_transform', clip_id: clip.id, [property]: here.value };
 
-      void this.editBatch([intent, base], 'Retirer une image clé');
+      void this.editBatch([intent, base], t('Retirer une image clé'));
     } else {
       void this.edit(intent);
     }
@@ -391,12 +393,12 @@ export class EditorStore {
 
     const name = fileName(media.path);
     this.question.set({
-      title: 'Retirer ce média ?',
+      title: t('Retirer ce média ?'),
       detail:
         uses === 1
-          ? `Le clip tiré de « ${name} » sera aussi supprimé.`
-          : `Les ${uses} clips tirés de « ${name} » seront aussi supprimés.`,
-      ok: 'Retirer',
+          ? t('Le clip tiré de « {name} » sera aussi supprimé.', { name })
+          : t('Les {n} clips tirés de « {name} » seront aussi supprimés.', { n: uses, name }),
+      ok: t('Retirer'),
       action: remove,
     });
   }
@@ -417,11 +419,16 @@ export class EditorStore {
 
     if (remaining > 0) {
       this.toast(
-        `${undone} annulée(s). ${remaining} autre(s) précèdent vos propres modifications : ` +
-          'utilisez Annuler pour remonter plus loin.',
+        t(
+          '{undone} annulée(s). {remaining} autre(s) précèdent vos propres modifications : ' +
+            'utilisez Annuler pour remonter plus loin.',
+          { undone, remaining },
+        ),
       );
     } else {
-      this.toast(undone === 1 ? '1 modification annulée' : `${undone} modifications annulées`);
+      this.toast(
+        undone === 1 ? t('1 modification annulée') : t('{n} modifications annulées', { n: undone }),
+      );
     }
   }
 
@@ -467,17 +474,21 @@ export class EditorStore {
 
   async captionTimeline(): Promise<void> {
     const count = await this.whileBusy('captions', () => this.backend.captionTimeline());
-    if (count) this.toast(count === 1 ? '1 sous-titre ajouté' : `${count} sous-titres ajoutés`);
+    if (count) {
+      this.toast(
+        count === 1 ? t('1 sous-titre ajouté') : t('{n} sous-titres ajoutés', { n: count }),
+      );
+    }
   }
 
   async cleanTimeline(): Promise<void> {
     const count = await this.whileBusy('clean', () => this.backend.cleanTimeline());
-    if (count) this.toast('Voix nettoyée');
+    if (count) this.toast(t('Voix nettoyée'));
   }
 
   async cutSilences(): Promise<void> {
     const saved = await this.whileBusy('silences', () => this.backend.cutSilences());
-    if (saved) this.toast(`${saved.toFixed(1).replace('.', ',')} s de silence retirées`);
+    if (saved) this.toast(t('{s} s de silence retirées', { s: decimal(saved) }));
   }
 
   async transcribeTimeline(): Promise<void> {
@@ -565,7 +576,7 @@ export class EditorStore {
     try {
       return await action();
     } catch (error) {
-      this.toast(error instanceof Error ? error.message : String(error), true);
+      this.toast(engineText(error instanceof Error ? error.message : String(error)), true);
       return null;
     }
   }

@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 
+import { t } from './i18n';
 import { fileName, MediaItem, Track } from './models';
 import { Playback } from './playback';
 import { EditorStore } from './store';
@@ -41,7 +42,7 @@ export class Stickers {
         { type: 'set_framing', clip_id: '$0', fit: 'overlay' },
         { type: 'set_transform', clip_id: '$0', scale: SCALE, y: -0.15 },
       ],
-      `Ajouter ${emoji}`,
+      t('Ajouter {emoji}', { emoji }),
     );
 
     const id = outcome?.clip_ids[0];

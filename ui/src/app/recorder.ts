@@ -13,6 +13,7 @@ import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { nearestFree } from './core/timeline-math';
 import { Modal } from './modal';
+import { t, T } from './core/i18n';
 
 const SPEED = 'kadra.prompter-speed';
 
@@ -21,7 +22,7 @@ type Phase = 'ready' | 'count' | 'recording' | 'saving';
 /** Enregistrement de la voix, texte au prompteur. */
 @Component({
   selector: 'k-recorder',
-  imports: [Modal],
+  imports: [T, Modal],
   templateUrl: './recorder.html',
   styleUrl: './recorder.css',
 })
@@ -84,7 +85,7 @@ export class Recorder {
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       });
     } catch {
-      this.error.set('Micro introuvable ou refusé : vérifiez les réglages de confidentialité.');
+      this.error.set(t('Micro introuvable ou refusé : vérifiez les réglages de confidentialité.'));
       return;
     }
 

@@ -1,5 +1,6 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 
+import { lang } from './i18n';
 import { clamp } from './timeline-math';
 
 /** Déplacement du pointeur qui fait avancer la valeur d'un pas. */
@@ -83,7 +84,7 @@ export class NumberField {
 
   protected readonly shown = computed(() => {
     const rounded = Math.round((this.draft() ?? this.value()) * 100) / 100;
-    return String(rounded).replace('.', ',');
+    return lang() === 'fr' ? String(rounded).replace('.', ',') : String(rounded);
   });
 
   constructor() {
