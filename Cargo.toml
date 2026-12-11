@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kadra-core"]
+members = ["crates/kadra-core", "crates/kadra-mcp"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,12 +10,14 @@ publish = false
 
 [workspace.dependencies]
 kadra-core = { path = "crates/kadra-core" }
+kadra-mcp = { path = "crates/kadra-mcp" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-schemars = "1"
+schemars = { version = "1", features = ["uuid1"] }
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7"
 tracing = "0.1"
 uuid = { version = "1", features = ["serde", "v4"] }
 insta = "1"

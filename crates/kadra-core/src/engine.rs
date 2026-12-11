@@ -74,8 +74,8 @@ pub enum Event {
     Confirm(ConfirmRequest),
     /// La demande n'attend plus de réponse.
     ConfirmClosed(Uuid),
-    /// Un client MCP s'est connecté.
-    McpClient(String),
+    /// Un client MCP authentifié vient d'appeler le serveur.
+    McpActivity,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -589,8 +589,8 @@ impl Engine {
         lock(&self.journal).clone()
     }
 
-    pub fn mcp_client_connected(&self, name: String) {
-        self.emit(Event::McpClient(name));
+    pub fn mcp_activity(&self) {
+        self.emit(Event::McpActivity);
     }
 
     /// Demande l'accord de l'utilisateur dans l'UI. Sans réponse, c'est un refus.
