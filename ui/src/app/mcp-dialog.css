@@ -55,3 +55,7 @@ pre {
 .error {
   color: var(--danger);
 }
+
+.known {
+  font-weight: 600;
+}

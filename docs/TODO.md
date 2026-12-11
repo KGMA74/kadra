@@ -65,6 +65,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Aperçu vertical en pleine hauteur, réglages en colonnes
 - [x] Formes d'onde et images dans les clips, timecode, barre de défilement
 - [x] Nombres réglables en glissant, dossier du projet visible
+- [x] Plus de « Connecter Claude » une fois Claude connecté
 - [ ] Panneaux redimensionnables
 
 ## À décider

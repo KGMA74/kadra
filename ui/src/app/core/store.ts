@@ -14,6 +14,8 @@ import {
   Track,
 } from './models';
 
+const CLAUDE_KNOWN = 'kadra.claude-known';
+
 export interface Toast {
   id: number;
   message: string;
@@ -45,6 +47,8 @@ export class EditorStore {
   readonly confirmations = signal<ConfirmRequest[]>([]);
   readonly mcp = signal<McpInfo | null>(null);
   readonly mcpActive = signal(false);
+  /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
+  readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
   readonly dialog = signal<'export' | 'mcp' | null>(null);
   readonly fileOver = signal(false);
@@ -139,6 +143,8 @@ export class EditorStore {
 
   private markMcpActive(): void {
     this.mcpActive.set(true);
+    this.claudeKnown.set(true);
+    localStorage.setItem(CLAUDE_KNOWN, '1');
     clearTimeout(this.activityTimer);
     this.activityTimer = setTimeout(() => this.mcpActive.set(false), 5 * 60_000);
   }
@@ -245,7 +251,12 @@ export class EditorStore {
 
   async regenerateMcpToken(): Promise<void> {
     const info = await this.attempt(() => this.backend.regenerateMcpToken());
-    if (info) this.mcp.set(info);
+    if (info) {
+      this.mcp.set(info);
+      this.mcpActive.set(false);
+      this.claudeKnown.set(false);
+      localStorage.removeItem(CLAUDE_KNOWN);
+    }
   }
 
   async setAutoAccept(enabled: boolean): Promise<void> {

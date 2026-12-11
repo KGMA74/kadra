@@ -14,9 +14,10 @@ export class TopBar {
 
   protected readonly mcp = computed(() => {
     if (this.store.mcp()?.error) return { state: 'error', label: 'MCP arrêté' };
-    if (this.store.mcpActive()) return { state: 'active', label: 'MCP connecté' };
+    if (this.store.mcpActive()) return { state: 'active', label: 'Claude connecté' };
+    if (this.store.claudeKnown()) return { state: 'ready', label: 'Claude au repos' };
 
-    return { state: 'ready', label: 'MCP en attente' };
+    return { state: 'ready', label: 'Connecter Claude' };
   });
 
   protected readonly undoTitle = computed(() =>

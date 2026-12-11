@@ -26,8 +26,12 @@
     </li>
   } @empty {
     <li class="empty muted">
-      Les actions de Claude apparaîtront ici, avec de quoi les annuler.
-      <button class="btn" (click)="store.dialog.set('mcp')">Connecter Claude</button>
+      @if (store.claudeKnown()) {
+        Claude est déjà connecté. Ses actions apparaîtront ici, avec de quoi les annuler.
+      } @else {
+        Les actions de Claude apparaîtront ici, avec de quoi les annuler.
+        <button class="btn" (click)="store.dialog.set('mcp')">Connecter Claude</button>
+      }
     </li>
   }
 </ol>

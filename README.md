@@ -45,7 +45,7 @@ npm run build -- --config src-tauri/tauri.whisper.conf.json   # avec whisper
 
 ## Connecter Claude
 
-Dans Kadra, cliquez sur **MCP en attente**, en haut à droite : la configuration pour Claude
+Dans Kadra, cliquez sur **Connecter Claude**, en haut à droite : la configuration pour Claude
 Desktop et Claude Code est prête à copier. Demandez ensuite, par exemple :
 
 > Regarde mes rushes et fais-en un short de 45 secondes, avec une accroche et des sous-titres.

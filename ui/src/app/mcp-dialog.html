@@ -33,6 +33,12 @@
     </label>
 
     @if (!mcp.error) {
+      @if (store.claudeKnown()) {
+        <p class="known">Claude est déjà connecté : vous n'avez rien à recopier.</p>
+      } @else {
+        <p>À faire une seule fois, dans l'application que vous utilisez :</p>
+      }
+
       @for (snippet of snippets(); track snippet.id) {
         <section>
           <header>

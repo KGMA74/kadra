@@ -126,6 +126,7 @@ describe('App', () => {
       this.open = true;
     };
 
+    localStorage.clear();
     backend = new FakeBackend();
     TestBed.configureTestingModule({
       imports: [App],
@@ -160,6 +161,18 @@ describe('App', () => {
     expect(store.duration()).toBe(5);
     backend.emit('project-changed', state(4, 0));
     expect(store.duration()).toBe(5);
+  });
+
+  it('ne propose plus de connecter Claude une fois qu’il s’est connecté', async () => {
+    const pill = () => element.querySelector('k-top-bar .pill')?.textContent?.trim();
+    expect(pill()).toBe('Connecter Claude');
+    backend.emit('mcp-activity', null as never);
+    await settle();
+    expect(pill()).toBe('Claude connecté');
+
+    store.mcpActive.set(false);
+    await settle();
+    expect(pill()).toBe('Claude au repos');
   });
 
   it('supprime la sélection avec Suppr, sans toucher à l’état local', async () => {
