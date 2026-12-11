@@ -10,10 +10,12 @@ use axum::{
     response::{IntoResponse, Response},
     Router,
 };
+
 use kadra_core::Engine;
 use rmcp::transport::streamable_http_server::{
     session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
 };
+
 use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -77,15 +79,18 @@ pub async fn serve(engine: Arc<Engine>, port: u16, token: String) -> std::io::Re
     let config = StreamableHttpServerConfig::default()
         .enforce_origin_validation()
         .with_cancellation_token(cancel.child_token());
+
     let guard = Arc::new(Guard {
         engine: Arc::clone(&engine),
         token: RwLock::new(token),
     });
+
     let service = StreamableHttpService::new(
         move || Ok(KadraServer::new(Arc::clone(&engine))),
         Arc::new(LocalSessionManager::default()),
         config,
     );
+
     let app = Router::new()
         .nest_service("/mcp", service)
         .layer(middleware::from_fn_with_state(
@@ -100,6 +105,7 @@ pub async fn serve(engine: Arc<Engine>, port: u16, token: String) -> std::io::Re
             tracing::error!(%error, "le serveur MCP s'est arrêté");
         }
     });
+
     Ok(ServerHandle {
         port,
         cancel,
@@ -114,6 +120,7 @@ async fn authorize(State(guard): State<Arc<Guard>>, request: Request, next: Next
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .is_some_and(|token| guard.accepts(token));
+
     if !authorized {
         return (
             StatusCode::UNAUTHORIZED,
@@ -121,6 +128,7 @@ async fn authorize(State(guard): State<Arc<Guard>>, request: Request, next: Next
         )
             .into_response();
     }
+
     guard.engine.mcp_activity();
     next.run(request).await
 }

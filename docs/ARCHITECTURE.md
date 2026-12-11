@@ -14,7 +14,7 @@
 | `src-tauri` | fenêtre, commandes, relais des events, réglages |
 | `ui` | Angular : affiche l'état reçu de Rust et envoie des intentions |
 
-- `Engine` (`engine.rs`) détient le projet et publie des `Event` (projet, tâche,
+- `Engine` (`engine.rs` et `engine/` : médias, voix, sorties, Claude) détient le projet et publie des `Event` (projet, tâche,
   journal, confirmation) que `src-tauri/src/events.rs` relaie à l'UI.
 - UI et MCP envoient un `EditIntent` (`intent.rs`) à `Engine::edit`, qui en fait un
   `EditCommand` (`command.rs`) exécuté par `History`.

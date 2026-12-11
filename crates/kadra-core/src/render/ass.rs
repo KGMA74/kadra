@@ -26,6 +26,7 @@ pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
          BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, \
          BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
     );
+
     for (index, cue) in cues.iter().enumerate() {
         let style = cue.style;
         // Bordure 4 : fond plein, dont l'ombre donne la marge.
@@ -33,6 +34,7 @@ pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
             Some(color) => (4, style.size * 0.3, full_color(color)),
             None => (1, 0.0, "&HFF000000".into()),
         };
+
         out += &format!(
             "Style: S{index},Arial,{size:.1},{color},{color},{outline_color},{back},\
              -1,0,0,0,100,100,0,0,{border},{outline:.1},{shadow:.1},5,0,0,0,1\n",
@@ -42,6 +44,7 @@ pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
             outline = style.outline,
         );
     }
+
     out += "\n[Events]\n\
             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
     for (index, cue) in cues.iter().enumerate() {
@@ -55,6 +58,7 @@ pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
             );
         }
     }
+
     out
 }
 
@@ -71,6 +75,7 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
     let at = format!("\\pos({x:.1},{y:.1})");
     let (fade_in, fade_out) = (millis(cue.clip.fade_in), millis(cue.clip.fade_out));
     let words = style.words();
+
     let one = |tags: String| {
         vec![Line {
             start: cue.start,
@@ -82,22 +87,26 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
                 .collect(),
         }]
     };
+
     match style.animation {
         Animation::None => one(format!("{at}\\fad({fade_in},{fade_out})")),
         Animation::Pop => one(format!("{at}\\fad({fade_in},{fade_out}){POP}")),
         Animation::Slide => {
             let from = y + height * SLIDE;
             let fade_in = fade_in.max(150);
+
             one(format!(
                 "\\move({x:.1},{from:.1},{x:.1},{y:.1},0,220)\\fad({fade_in},{fade_out})"
             ))
         }
+
         Animation::Highlight | Animation::Word | Animation::Reveal => {
             let mut starts = style.word_starts(cue.end - cue.start);
             // Rien ne doit manquer avant le premier mot.
             if let Some(first) = starts.first_mut() {
                 *first = 0.0;
             }
+
             let last = words.len().saturating_sub(1);
             (0..words.len())
                 .map(|current| {
@@ -105,16 +114,19 @@ fn lines(cue: &Cue, width: f64, height: f64) -> Vec<Line> {
                         Some(next) => (cue.start + next).min(cue.end),
                         None => cue.end,
                     };
+
                     let fade = format!(
                         "\\fad({},{})",
                         if current == 0 { fade_in } else { 0 },
                         if current == last { fade_out } else { 0 }
                     );
+
                     let pop = if style.animation == Animation::Word {
                         POP
                     } else {
                         ""
                     };
+
                     Line {
                         start: (cue.start + starts[current]).min(end),
                         end,
@@ -135,6 +147,7 @@ fn spoken(style: &TextStyle, words: &[crate::model::TextWord], current: usize) -
     if style.animation == Animation::Word {
         return escape(words[current].text);
     }
+
     words
         .iter()
         .enumerate()
@@ -150,8 +163,10 @@ fn spoken(style: &TextStyle, words: &[crate::model::TextWord], current: usize) -
                 Animation::Reveal if i == current + 1 => {
                     format!("{{\\1a&HFF&\\3a&HFF&}}{text}")
                 }
+
                 _ => text,
             };
+
             word.separator() + &text
         })
         .collect()
@@ -173,6 +188,7 @@ fn full_color(hex: &str) -> String {
         9 => u8::from_str_radix(part(7), 16).unwrap_or(255),
         _ => 255,
     };
+
     format!("&H{:02X}{}{}{}", 255 - opacity, part(5), part(3), part(1)).to_uppercase()
 }
 
@@ -189,6 +205,7 @@ fn millis(seconds: f64) -> u64 {
 fn timestamp(seconds: f64) -> String {
     let hundredths = (seconds.max(0.0) * 100.0 + 1e-6).floor() as u64;
     let (total, hundredths) = (hundredths / 100, hundredths % 100);
+
     format!(
         "{}:{:02}:{:02}.{hundredths:02}",
         total / 3600,
@@ -205,16 +222,19 @@ mod tests {
     fn render(content: &str, animation: Animation) -> String {
         let mut clip = text_clip(content, 1.0, 2.0);
         clip.fade_in = 0.1;
+
         if let Some(style) = clip.text.as_mut() {
             style.animation = animation;
             style.background = Some("#11223380".into());
         }
+
         let cue = Cue {
             style: clip.text.as_ref().unwrap(),
             clip: &clip,
             start: 1.0,
             end: 3.0,
         };
+
         script((1080, 1920), &[cue])
     }
 
@@ -232,6 +252,7 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
+
         assert_eq!(events(Animation::Word).len(), 2);
         assert!(events(Animation::Word)[1].ends_with("}deux"));
         assert!(events(Animation::Reveal)[0].ends_with("Un {\\1a&HFF&\\3a&HFF&}deux"));

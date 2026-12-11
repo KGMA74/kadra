@@ -23,6 +23,7 @@ pub struct App {
     pub engine: Arc<Engine>,
     pub settings: SettingsStore,
     pub mcp: Mcp,
+
     /// Problème survenu au démarrage, à montrer dans l'UI.
     pub startup_error: Option<String>,
 }
@@ -38,6 +39,7 @@ fn main() {
         .setup(|app| {
             let state = tauri::async_runtime::block_on(start(app.handle()))?;
             app.manage(state);
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -80,6 +82,7 @@ fn on_event(handle: &AppHandle, event: RunEvent) {
     if let RunEvent::Exit = event {
         let engine = Arc::clone(&handle.state::<App>().engine);
         engine.jobs().cancel_all();
+
         if let Err(error) = tauri::async_runtime::block_on(engine.save()) {
             tracing::error!(%error, "dernière sauvegarde impossible");
         }
@@ -101,6 +104,7 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
             opened
         }
     };
+
     allow_preview(handle, &engine.dir());
     tokio::spawn(events::forward(handle.clone(), Arc::clone(&engine)));
     tokio::spawn(Arc::clone(&engine).autosave());
@@ -119,6 +123,7 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
         settings.update(|s| s.mcp_token = Some(token.clone()));
         token
     });
+
     let mcp = Mcp::start(Arc::clone(&engine), mcp_port, token).await;
     Ok(App {
         engine,
@@ -133,10 +138,12 @@ fn sidecar_dirs() -> Vec<PathBuf> {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf));
+
     let mut dirs: Vec<PathBuf> = exe_dir.into_iter().collect();
     if cfg!(debug_assertions) {
         dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries"));
     }
+
     dirs
 }
 
@@ -153,6 +160,7 @@ fn open_last_project(
         .into_iter()
         .chain([projects.join("Mon short")])
         .chain((2..50).map(|n| projects.join(format!("Mon short {n}"))));
+
     for dir in candidates {
         match Engine::new(ffmpeg.clone(), tools, &dir) {
             Ok(engine) => return Ok((engine, problem)),
@@ -164,6 +172,7 @@ fn open_last_project(
             }
         }
     }
+
     let problem = problem.unwrap_or_else(|| "aucun dossier de projet utilisable".into());
     Err(anyhow::Error::msg(problem))
 }
@@ -174,6 +183,7 @@ pub fn allow_preview(handle: &AppHandle, project_dir: &Path) {
     let result = std::fs::create_dir_all(&cache)
         .map_err(tauri::Error::from)
         .and_then(|()| handle.asset_protocol_scope().allow_directory(&cache, true));
+
     if let Err(error) = result {
         tracing::error!(%error, "aperçu indisponible");
     }

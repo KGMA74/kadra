@@ -32,6 +32,7 @@ function state(revision: number, start = 0): ProjectState {
       y: 0.6,
     },
   };
+
   const track = { role: 'main' as const, muted: false, locked: false };
   return {
     revision,
@@ -66,9 +67,11 @@ class FakeBackend {
     this.handlers.set(event, handler);
     return Promise.resolve();
   };
+
   emit<K extends keyof Events>(event: K, payload: Events[K]): void {
     this.handlers.get(event)?.(payload as never);
   }
+
   onFileDrop = () => Promise.resolve();
   fileUrl = (dir: string, relative: string) => `asset://${dir}/${relative}`;
   getState = () => Promise.resolve({ state: state(1), error: null });
@@ -86,10 +89,12 @@ class FakeBackend {
     this.edits.push(intent);
     return Promise.resolve({ label: '', clip_id: null, revision: 2 });
   };
+
   undo = () => {
     this.undone++;
     return Promise.resolve('');
   };
+
   resolveConfirmation = (id: string, accepted: boolean) => {
     this.answers.push([id, accepted]);
     return Promise.resolve();
@@ -104,26 +109,38 @@ describe('App', () => {
 
   beforeEach(async () => {
     // jsdom n'a ni canvas, ni ResizeObserver, ni dialogues.
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
       this.open = true;
     };
+
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
       this.open = true;
     };
+
     backend = new FakeBackend();
     TestBed.configureTestingModule({
       imports: [App],
       providers: [{ provide: Backend, useValue: backend }],
     });
+
     store = TestBed.inject(EditorStore);
     const fixture = TestBed.createComponent(App);
     element = fixture.nativeElement as HTMLElement;
+
     settle = async () => {
       await new Promise((resolve) => setTimeout(resolve));
       await fixture.whenStable();
     };
+
     await settle();
   });
 

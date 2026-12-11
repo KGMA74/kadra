@@ -34,6 +34,7 @@ impl Mcp {
             token,
             running,
         });
+
         Self { engine, server }
     }
 
@@ -44,14 +45,17 @@ impl Mcp {
             if server.port == port && server.running.is_ok() {
                 return Ok(());
             }
+
             server.token.clone()
         };
+
         let handle = listen(&self.engine, port, &token).await?;
         let mut server = self.lock();
         // Le jeton a pu changer pendant le démarrage.
         handle.set_token(server.token.clone());
         server.port = port;
         server.running = Ok(handle);
+
         Ok(())
     }
 
@@ -60,9 +64,11 @@ impl Mcp {
         let token = generate_token();
         let mut server = self.lock();
         server.token.clone_from(&token);
+
         if let Ok(handle) = &server.running {
             handle.set_token(token.clone());
         }
+
         token
     }
 
@@ -72,6 +78,7 @@ impl Mcp {
             .running
             .as_ref()
             .map_or(server.port, ServerHandle::port);
+
         McpInfo {
             port,
             url: format!("http://127.0.0.1:{port}/mcp"),

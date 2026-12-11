@@ -24,6 +24,7 @@ import {
 } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
+
 import {
   clamp,
   clipToSplit,
@@ -62,184 +63,8 @@ interface Hit {
 @Component({
   selector: 'k-timeline',
   imports: [Icon],
-  template: `
-    <div class="tools">
-      <button class="btn ghost" [disabled]="textLocked()" (click)="addText()">
-        <k-icon name="text" />Texte
-      </button>
-      <button class="btn ghost" title="Couper (S)" [disabled]="!splittable()" (click)="split()">
-        <k-icon name="split" />Couper
-      </button>
-      <button
-        class="btn ghost"
-        title="Supprimer (Suppr)"
-        [disabled]="!removable()"
-        (click)="remove()"
-      >
-        <k-icon name="trash" />Supprimer
-      </button>
-      <button
-        class="btn ghost"
-        title="Aimanter les clips entre eux et à la tête de lecture"
-        [class.on]="magnet()"
-        [attr.aria-pressed]="magnet()"
-        (click)="magnet.set(!magnet())"
-      >
-        <k-icon name="magnet" />Magnétisme
-      </button>
-      <button
-        class="btn ghost"
-        title="Transcrire la voix et sous-titrer tout le montage"
-        [disabled]="store.duration() === 0 || store.busy() !== null"
-        (click)="store.captionTimeline()"
-      >
-        <k-icon name="captions" />{{ captionsLabel() }}
-      </button>
-      <button
-        class="btn ghost"
-        title="Retirer le bruit de fond et rendre la voix plus nette"
-        [disabled]="store.duration() === 0 || store.busy() !== null"
-        (click)="store.cleanTimeline()"
-      >
-        <k-icon name="voice" />{{ cleanLabel() }}
-      </button>
-      <button
-        class="btn ghost"
-        title="Retirer les silences de la voix et resserrer le montage"
-        [disabled]="store.duration() === 0 || store.busy() !== null"
-        (click)="store.cutSilences()"
-      >
-        <k-icon name="silence" />{{
-          store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences'
-        }}
-      </button>
-      <span class="space"></span>
-      <button
-        class="btn ghost icon"
-        title="Dézoomer (Ctrl + molette)"
-        aria-label="Dézoomer"
-        (click)="zoomBy(1 / 1.4)"
-      >
-        <k-icon name="minus" />
-      </button>
-      <button
-        class="btn ghost icon"
-        title="Zoomer (Ctrl + molette)"
-        aria-label="Zoomer"
-        (click)="zoomBy(1.4)"
-      >
-        <k-icon name="plus" />
-      </button>
-      <button
-        class="btn ghost icon"
-        title="Tout afficher"
-        aria-label="Tout afficher"
-        [disabled]="store.duration() === 0"
-        (click)="fit()"
-      >
-        <k-icon name="fit" />
-      </button>
-    </div>
-
-    <div class="body">
-      <div class="heads">
-        @for (track of store.tracks(); track track.id) {
-          <div class="head" [style.--color]="color(track)">
-            <span class="name">{{ track.name }}</span>
-            <button
-              class="btn ghost icon"
-              [title]="muteLabel(track)"
-              [attr.aria-label]="muteLabel(track) + ' : ' + track.name"
-              [attr.aria-pressed]="track.muted"
-              [class.off]="track.muted"
-              (click)="
-                store.edit({ type: 'set_track', track_id: track.id, muted: !track.muted })
-              "
-            >
-              <k-icon [name]="muteIcon(track)" />
-            </button>
-            <button
-              class="btn ghost icon"
-              [title]="track.locked ? 'Déverrouiller' : 'Verrouiller'"
-              [attr.aria-label]="(track.locked ? 'Déverrouiller ' : 'Verrouiller ') + track.name"
-              [attr.aria-pressed]="track.locked"
-              [class.off]="track.locked"
-              (click)="
-                store.edit({ type: 'set_track', track_id: track.id, locked: !track.locked })
-              "
-            >
-              <k-icon [name]="track.locked ? 'lock' : 'unlock'" />
-            </button>
-          </div>
-        }
-      </div>
-      <div #viewport class="viewport">
-        <canvas
-          #canvas
-          aria-label="Timeline"
-          [style.cursor]="cursor()"
-          (pointerdown)="down($event)"
-          (pointermove)="move($event)"
-          (pointerup)="up()"
-          (pointercancel)="drag.set(null)"
-          (lostpointercapture)="drag.set(null)"
-        ></canvas>
-      </div>
-    </div>
-  `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      border-top: 1px solid var(--line);
-      background: var(--panel);
-    }
-    .tools {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      padding: 4px 8px;
-      border-bottom: 1px solid var(--line);
-    }
-    .space {
-      flex: 1;
-    }
-    .body {
-      display: grid;
-      grid-template-columns: 168px 1fr;
-      min-width: 0;
-    }
-    .heads {
-      padding-top: 26px;
-      border-right: 1px solid var(--line);
-    }
-    .head {
-      display: flex;
-      align-items: center;
-      height: 52px;
-      padding: 0 4px 0 12px;
-      border-top: 1px solid var(--line);
-    }
-    .name {
-      flex: 1;
-      color: var(--color);
-    }
-    .head .btn {
-      color: var(--muted);
-    }
-    .head .btn.off {
-      color: var(--accent);
-    }
-    .viewport {
-      min-width: 0;
-      overflow: hidden;
-    }
-    canvas {
-      display: block;
-      touch-action: none;
-    }
-  `,
+  templateUrl: './timeline.html',
+  styleUrl: './timeline.css',
 })
 export class Timeline {
   protected readonly store = inject(EditorStore);
@@ -262,23 +87,32 @@ export class Timeline {
   protected readonly splittable = computed(() =>
     clipToSplit(this.store.tracks(), this.store.selectedId(), this.playback.playhead()),
   );
+
   protected readonly removable = computed(() => {
     const s = this.store.selection();
     return s && !s.track.locked ? s.clip : null;
   });
+
   protected readonly captionsLabel = computed(() => {
     if (this.store.busy() !== 'captions') return 'Sous-titres';
+
     const job = this.store.jobs().find((j) => j.kind === 'transcribe' && j.status === 'running');
+
     return job ? `Transcription ${Math.round(job.progress * 100)} %` : 'Transcription…';
   });
+
   protected readonly cleanLabel = computed(() => {
     if (this.store.busy() !== 'clean') return 'Nettoyer la voix';
+
     const job = this.store.jobs().find((j) => j.kind === 'clean' && j.status === 'running');
+
     return `Nettoyage ${Math.round((job?.progress ?? 0) * 100)} %`;
   });
+
   private readonly textTrack = computed(() =>
     this.store.tracks().find((t) => t.kind === 'text' && t.role !== 'captions'),
   );
+
   protected readonly textLocked = computed(() => this.textTrack()?.locked ?? true);
 
   constructor() {
@@ -286,14 +120,17 @@ export class Timeline {
     const observer = new ResizeObserver(() =>
       this.width.set(this.viewport().nativeElement.clientWidth),
     );
+
     observer.observe(host);
 
     // Angular déclare ses écouteurs `wheel` passifs : preventDefault y serait sans effet.
     const wheel = (event: WheelEvent) => this.wheel(event);
     host.addEventListener('wheel', wheel, { passive: false });
+
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') this.drag.set(null);
     };
+
     document.addEventListener('keydown', escape);
     inject(DestroyRef).onDestroy(() => {
       observer.disconnect();
@@ -306,9 +143,11 @@ export class Timeline {
       const drag = this.store.mediaDrag();
       untracked(() => this.followMediaDrag(drag));
     });
+
     // La vue suit la tête de lecture pendant la lecture.
     effect(() => {
       if (!this.playback.playing()) return;
+
       const x = this.playback.playhead() * this.zoom();
       const scroll = untracked(this.scroll);
       const width = this.width();
@@ -321,6 +160,7 @@ export class Timeline {
   split(): void {
     const clip = this.splittable();
     if (!clip) return;
+
     const at = this.playback.playhead();
     void this.store.edit({ type: 'split_clip', clip_id: clip.id, at });
   }
@@ -333,8 +173,10 @@ export class Timeline {
   protected async addText(): Promise<void> {
     const track = this.textTrack();
     if (!track) return;
+
     const duration = 2;
     const start = nearestFree(track.clips, null, this.playback.playhead(), duration);
+
     const outcome = await this.store.edit({
       type: 'add_text',
       track_id: track.id,
@@ -342,6 +184,7 @@ export class Timeline {
       duration,
       content: 'Votre texte',
     });
+
     if (outcome?.clip_id) {
       this.store.selectedId.set(outcome.clip_id);
       this.playback.pause();
@@ -358,6 +201,7 @@ export class Timeline {
   protected fit(): void {
     const duration = this.store.duration();
     if (duration === 0) return;
+
     this.zoom.set(clamp((this.width() - 48) / duration, MIN_ZOOM, MAX_ZOOM));
     this.setScroll(0);
   }
@@ -365,16 +209,19 @@ export class Timeline {
   protected color(track: Track): string {
     if (track.kind === 'text') return '#d9a441';
     if (track.kind === 'video') return '#5b8def';
+
     return track.role === 'music' ? '#b075d6' : '#4fb286';
   }
 
   protected muteLabel(track: Track): string {
     if (track.kind === 'text') return track.muted ? 'Afficher' : 'Masquer';
+
     return track.muted ? 'Rétablir le son' : 'Couper le son';
   }
 
   protected muteIcon(track: Track): IconName {
     if (track.kind === 'text') return track.muted ? 'hidden' : 'eye';
+
     return track.muted ? 'mute' : 'sound';
   }
 
@@ -400,19 +247,23 @@ export class Timeline {
   private hit(x: number, y: number): Hit | null {
     const track = this.store.tracks()[this.rowAt(y)];
     if (!track || y < RULER) return null;
+
     const time = this.timeAt(x);
     const clip = track.clips.find((c) => time >= c.start && time < clipEnd(c));
     if (!clip) return null;
+
     const left = x - this.xOf(clip.start);
     const right = this.xOf(clipEnd(clip)) - x;
     // Sur un clip étroit, le centre reste saisissable.
     const handle = Math.min(HANDLE, (left + right) / 3);
     const edge = left < handle ? 'start' : right < handle ? 'end' : null;
+
     return { track, clip, edge: track.locked ? null : edge };
   }
 
   private targets(exceptId: string | null): number[] {
     if (!this.magnet()) return [];
+
     return snapTargets(this.store.tracks(), exceptId, this.playback.playhead());
   }
 
@@ -428,7 +279,9 @@ export class Timeline {
     const under = this.store.tracks()[this.rowAt(y)];
     const track = under && fits(under) ? under : fallback;
     if (!track) return null;
+
     const snapped = snapMove(start, duration, this.targets(exceptId), SNAP_PX / this.zoom());
+
     return {
       trackId: track.id,
       start: nearestFree(track.clips, exceptId, Math.max(0, snapped), duration),
@@ -439,18 +292,23 @@ export class Timeline {
 
   protected down(event: PointerEvent): void {
     if (event.button !== 0) return;
+
     const { offsetX: x, offsetY: y } = event;
     this.canvas().nativeElement.setPointerCapture(event.pointerId);
     const hit = this.hit(x, y);
+
     if (!hit) {
       if (y >= RULER) this.store.selectedId.set(null);
       this.drag.set({ kind: 'scrub' });
       this.scrub(x);
+
       return;
     }
+
     const { clip, track, edge } = hit;
     this.store.selectedId.set(clip.id);
     if (track.locked) return;
+
     this.drag.set(
       edge
         ? { kind: 'trim', clip, edge, start: clip.start, end: clipEnd(clip) }
@@ -461,22 +319,27 @@ export class Timeline {
   protected move(event: PointerEvent): void {
     const { offsetX: x, offsetY: y } = event;
     const drag = this.drag();
+
     switch (drag?.kind) {
       case 'scrub':
         this.scrub(x);
         break;
       case 'move': {
         if (!drag.target && Math.abs(x - drag.x) < 4) break;
+
         const { clip } = drag;
         const media = this.store.mediaById().get(clip.media_id ?? '');
         const origin = this.store.tracks().find((t) => t.clips.some((c) => c.id === clip.id));
         const fits = (t: Track) =>
-          clip.text ? t.kind === 'text' && !t.locked : !!media && t.kind === origin?.kind && accepts(t, media);
+          clip.text
+            ? t.kind === 'text' && !t.locked
+            : !!media && t.kind === origin?.kind && accepts(t, media);
         const start = this.timeAt(x) - drag.grab;
         const target = this.target(y, start, clipDuration(clip), clip.id, fits, origin ?? null);
         this.drag.set({ ...drag, target });
         break;
       }
+
       case 'trim': {
         const { clip, edge } = drag;
         const track = this.store.tracks().find((t) => t.clips.some((c) => c.id === clip.id));
@@ -487,6 +350,7 @@ export class Timeline {
         this.drag.set({ ...drag, ...bounds });
         break;
       }
+
       case 'drop':
         break;
       default: {
@@ -499,11 +363,15 @@ export class Timeline {
   protected up(): void {
     const drag = this.drag();
     this.drag.set(null);
+
     if (drag?.kind === 'move' && drag.target) {
       const { trackId: track_id, start } = drag.target;
       const unchanged =
         start === drag.clip.start &&
-        this.store.tracks().find((t) => t.id === track_id)?.clips.includes(drag.clip);
+        this.store
+          .tracks()
+          .find((t) => t.id === track_id)
+          ?.clips.includes(drag.clip);
       if (!unchanged) {
         void this.store.edit({ type: 'move_clip', clip_id: drag.clip.id, track_id, start });
       }
@@ -540,6 +408,7 @@ export class Timeline {
       if (this.drag()?.kind === 'drop') this.drag.set(null);
       return;
     }
+
     const box = this.canvas().nativeElement.getBoundingClientRect();
     const inside =
       drag.x >= box.left && drag.x < box.right && drag.y >= box.top && drag.y < box.bottom;
@@ -559,8 +428,10 @@ export class Timeline {
       this.drag.set({ kind: 'drop', media, target });
       return;
     }
+
     this.drag.set(null);
     this.store.mediaDrag.set(null);
+
     if (target) {
       void this.store.edit({
         type: 'add_clip',
@@ -580,14 +451,17 @@ export class Timeline {
     const ratio = devicePixelRatio;
     const pixelWidth = Math.round(width * ratio);
     const pixelHeight = Math.round(height * ratio);
+
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
     }
+
     const ctx = canvas.getContext('2d');
     if (!ctx || width === 0) return;
+
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.font = '12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
@@ -595,10 +469,12 @@ export class Timeline {
 
     this.drawRuler(ctx, width);
     const drag = this.drag();
+
     this.store.tracks().forEach((track, row) => {
       const y = RULER + row * ROW;
       ctx.fillStyle = '#2e3136';
       ctx.fillRect(0, y, width, 1);
+
       for (const clip of track.clips) {
         let { start } = clip;
         let end = clipEnd(clip);
@@ -606,10 +482,12 @@ export class Timeline {
         if (drag?.kind === 'trim' && drag.clip.id === clip.id) ({ start, end } = drag);
         this.drawClip(ctx, track, clip, y, start, end);
       }
+
       if (drag?.kind === 'move' && drag.target?.trackId === track.id) {
         const { start } = drag.target;
         this.drawClip(ctx, track, drag.clip, y, start, start + clipDuration(drag.clip));
       }
+
       if (drag?.kind === 'drop' && drag.target?.trackId === track.id) {
         const { start } = drag.target;
         ctx.fillStyle = this.color(track) + '66';
@@ -617,6 +495,7 @@ export class Timeline {
         ctx.fill();
       }
     });
+
     this.drawPlayhead(ctx, height);
   }
 
@@ -625,11 +504,13 @@ export class Timeline {
     ctx.fillStyle = '#9a9ca3';
     const first = Math.floor(this.timeAt(0) / step);
     const last = Math.ceil(this.timeAt(width) / step);
+
     for (let i = first; i <= last; i++) {
       const x = Math.round(this.xOf(i * step));
       ctx.fillRect(x, RULER - 8, 1, 8);
       const label = formatTime(i * step);
       ctx.fillText(step < 1 ? label : label.slice(0, -2), x + 4, RULER - 13);
+
       for (let sub = 1; sub < 5; sub++) {
         ctx.fillRect(Math.round(this.xOf((i + sub / 5) * step)), RULER - 4, 1, 4);
       }
@@ -652,6 +533,7 @@ export class Timeline {
     const x = this.xOf(start);
     const w = (end - start) * this.zoom();
     if (x > this.width() || x + w < 0) return;
+
     const color = this.color(track);
     const selected = clip.id === this.store.selectedId();
 
@@ -666,6 +548,7 @@ export class Timeline {
     ctx.fillStyle = 'rgb(0 0 0 / 0.35)';
     const top = y + 5;
     const bottom = y + ROW - 4;
+
     const fade = (from: number, to: number) => {
       ctx.beginPath();
       ctx.moveTo(from, top);
@@ -673,6 +556,7 @@ export class Timeline {
       ctx.lineTo(from, bottom);
       ctx.fill();
     };
+
     if (clip.fade_in > 0) fade(x, x + clip.fade_in * this.zoom());
     if (clip.fade_out > 0) fade(x + w, x + w - clip.fade_out * this.zoom());
 
@@ -690,11 +574,13 @@ export class Timeline {
     // Le nom reste visible quand le début du clip sort de l'écran.
     const speed = clip.speed === 1 ? '' : ` ×${clip.speed}`;
     ctx.fillText(clipName(clip, media) + speed, Math.max(x, 0) + 10, y + ROW / 2);
+
     if (selected && !track.locked) {
       ctx.fillStyle = '#fff';
       ctx.fillRect(x + 3, y + 18, 2, ROW - 35);
       ctx.fillRect(x + w - 5, y + 18, 2, ROW - 35);
     }
+
     ctx.restore();
 
     ctx.strokeStyle = selected ? '#fff' : color;

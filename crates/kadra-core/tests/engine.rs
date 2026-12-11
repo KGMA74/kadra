@@ -18,6 +18,7 @@ use kadra_core::{
     render::{Preset, Quality},
     Engine, Error,
 };
+
 use serde_json::json;
 
 fn binaries() -> PathBuf {
@@ -29,6 +30,7 @@ fn ffmpeg() -> Option<Ffmpeg> {
     if found.is_none() {
         eprintln!("ffmpeg absent : test ignoré");
     }
+
     found
 }
 
@@ -44,12 +46,14 @@ fn generate(target: &Path, args: &[&str]) {
             })
         })
         .unwrap_or_else(|| "ffmpeg".into());
+
     let status = Command::new(exe)
         .args(["-v", "error", "-y"])
         .args(args)
         .arg(target)
         .status()
         .unwrap();
+
     assert!(status.success());
 }
 
@@ -76,8 +80,10 @@ async fn wait(engine: &Engine, id: uuid::Uuid) -> Job {
         if job.status != JobStatus::Running {
             return job;
         }
+
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+
     panic!("tâche trop longue");
 }
 
@@ -87,8 +93,10 @@ async fn wait_for_proxies(engine: &Engine) {
         if media.iter().all(|m| m.proxy_path.is_some()) {
             return;
         }
+
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+
     panic!("proxies trop longs : {:?}", engine.jobs().list());
 }
 
@@ -107,6 +115,7 @@ async fn captions_and_silences() {
         .await
         .unwrap()
         .id;
+
     edit(&engine, json!({"type": "add_clip", "media_id": media}));
     assert!(engine.transcript(media).is_err());
     let captions = || engine.add_captions(Default::default(), Default::default(), Origin::Ui);
@@ -119,6 +128,7 @@ async fn captions_and_silences() {
         {"start": 2.1, "end": 2.6, "text": "euh"},
         {"start": 2.6, "end": 2.9, "text": "salut"},
     ]});
+
     std::fs::write(cache.join(format!("{media}.json")), transcript.to_string()).unwrap();
     assert_eq!(captions().unwrap(), 2);
     assert_eq!(engine.find_hesitations().len(), 2);
@@ -141,6 +151,7 @@ async fn transcription_runs() {
         eprintln!("whisper absent : test ignoré");
         return;
     }
+
     let dir = tempfile::tempdir().unwrap();
     voice(&dir.path().join("voix.wav"));
     let engine = open(ffmpeg, dir.path());
@@ -149,6 +160,7 @@ async fn transcription_runs() {
         .await
         .unwrap()
         .id;
+
     let job = engine.start_transcription(media, Some("fr")).unwrap();
     let job = wait(&engine, job.id).await;
     assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
@@ -162,14 +174,17 @@ async fn cleaning_replaces_the_sound_everywhere() {
     voice(&dir.path().join("voix.wav"));
     video(&dir.path().join("scène.mp4"));
     let engine = open(ffmpeg.clone(), dir.path());
+
     for (name, start) in [("voix.wav", 0.0), ("scène.mp4", 0.0)] {
         let path = dir.path().join(name);
         let id = engine.import_media(&path, Origin::Ui).await.unwrap().id;
+
         edit(
             &engine,
             json!({"type": "add_clip", "media_id": id, "start": start}),
         );
     }
+
     wait_for_proxies(&engine).await;
     let before = engine.state().project;
 
@@ -180,10 +195,12 @@ async fn cleaning_replaces_the_sound_everywhere() {
     let clean = &after.media[2];
     assert_eq!(clean.file_name(), "voix-nettoyee.wav");
     assert_eq!(after.tracks[2].clips[0].media_id, Some(clean.id));
+
     assert_eq!(
         after.tracks[2].clips[0].out_point,
         before.tracks[2].clips[0].out_point
     );
+
     let info = ffmpeg.probe(&dir.path().join(&clean.path)).await.unwrap();
     assert!((info.duration - 3.0).abs() < 0.01, "{info:?}");
     assert!(engine.clean_timeline(Origin::Ui).await.is_err());
@@ -193,6 +210,7 @@ async fn cleaning_replaces_the_sound_everywhere() {
     let job = engine
         .start_cleaning(before.media[1].id, Origin::Ui)
         .unwrap();
+
     let job = wait(&engine, job.id).await;
     assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
     let item = engine.state().project.media[3].clone();
@@ -212,34 +230,42 @@ async fn framing_speed_and_stills() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let dir = tempfile::tempdir().unwrap();
     video(&dir.path().join("a.mp4"));
+
     for image in ["photo.png", "photo.jpg"] {
         let source = "-f lavfi -i testsrc=s=801x601:d=1 -frames:v 1";
         let args: Vec<&str> = source.split_whitespace().collect();
         generate(&dir.path().join(image), &args);
     }
+
     let engine = open(ffmpeg.clone(), dir.path());
     let mut ids = Vec::new();
+
     for name in ["a.mp4", "photo.png", "photo.jpg"] {
         let path = dir.path().join(name);
         ids.push(engine.import_media(&path, Origin::Ui).await.unwrap().id);
     }
+
     wait_for_proxies(&engine).await;
     let media = engine.state().project.media;
     assert!(media.iter().all(|m| m.thumbnail_path.is_some()));
+
     assert_eq!(
         media[1].proxy_path.as_ref().unwrap().extension().unwrap(),
         "jpg"
     );
+
     engine.media_sheet(ids[1], None, None, 6).await.unwrap();
 
     let clips: Vec<_> = ids
         .iter()
         .map(|id| edit(&engine, json!({"type": "add_clip", "media_id": id})))
         .collect();
+
     edit(
         &engine,
         json!({"type": "set_speed", "clip_id": clips[0], "speed": 2}),
     );
+
     for (clip, fit) in clips.iter().zip(["contain", "cover", "blur"]) {
         edit(
             &engine,
@@ -247,19 +273,24 @@ async fn framing_speed_and_stills() {
                    "zoom_end": 1.3, "x": 0.2}),
         );
     }
+
     edit(
         &engine,
         json!({"type": "split_clip", "clip_id": clips[0], "at": 1.0}),
     );
+
     edit(
         &engine,
         json!({"type": "set_framing", "clip_id": clips[0], "zoom": 1.5}),
     );
+
     let duration = engine.state().duration;
     assert!((duration - 10.0).abs() < 0.1, "{duration}");
+
     for time in [0.5, 1.5, 4.0, 9.0] {
         assert!(engine.frame_png(time).await.unwrap().len() > 1000, "{time}");
     }
+
     let job = engine.start_render(Quality::Preview, None).unwrap();
     let job = wait(&engine, job.id).await;
     assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
@@ -267,6 +298,7 @@ async fn framing_speed_and_stills() {
         .probe(&dir.path().join(job.output.unwrap()))
         .await
         .unwrap();
+
     assert!((info.duration - duration).abs() < 0.1, "{info:?}");
     assert!(info.has_audio);
 }
@@ -282,6 +314,7 @@ async fn transitions_and_animated_texts() {
         .await
         .unwrap()
         .id;
+
     let kinds = [
         "crossfade",
         "slide_left",
@@ -290,20 +323,24 @@ async fn transitions_and_animated_texts() {
         "slide_down",
         "flash",
     ];
+
     edit(
         &engine,
         json!({"type": "add_clip", "media_id": media, "out_point": 1}),
     );
+
     for kind in kinds {
         let clip = edit(
             &engine,
             json!({"type": "add_clip", "media_id": media, "out_point": 1}),
         );
+
         edit(
             &engine,
             json!({"type": "set_transition", "clip_id": clip, "kind": kind}),
         );
     }
+
     let bare = engine.frame_png(0.5).await.unwrap();
     for (second, animation) in ["pop", "slide", "highlight", "word", "reveal"]
         .iter()
@@ -315,11 +352,14 @@ async fn transitions_and_animated_texts() {
                    "duration": 1, "preset": "boxed", "animation": animation}),
         );
     }
+
     let texted = engine.frame_png(0.5).await.unwrap();
     assert!(bare != texted, "le texte animé doit se voir");
+
     for second in 1..=6 {
         engine.frame_png(f64::from(second) + 0.1).await.unwrap();
     }
+
     let job = engine.start_render(Quality::Preview, None).unwrap();
     let job = wait(&engine, job.id).await;
     assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
@@ -335,24 +375,30 @@ async fn contact_sheet_of_a_video() {
     voice(&dir.path().join("b.wav"));
     let engine = open(ffmpeg, dir.path());
     let found = engine.list_files().await.unwrap();
+
     assert_eq!(
         found.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
         ["a.mp4", "b.wav"]
     );
+
     let import = |name: &str| {
         let (engine, path) = (Arc::clone(&engine), dir.path().join(name));
         async move { engine.import_media(&path, Origin::Ui).await.unwrap().id }
     };
+
     let (video, voice) = (import("a.mp4").await, import("b.wav").await);
+
     for count in [1, 6] {
         let jpg = engine.media_sheet(video, None, None, count).await.unwrap();
         assert_eq!(jpg[..2], [0xFF, 0xD8], "{count} images");
     }
+
     // Jusqu'à la toute fin du fichier.
     engine
         .media_sheet(video, Some(3.9), Some(4.0), 3)
         .await
         .unwrap();
+
     assert!(engine.media_sheet(voice, None, None, 4).await.is_err());
     assert!(engine
         .list_files()
@@ -376,10 +422,12 @@ async fn import_edit_export() {
     let engine = open(ffmpeg.clone(), &dir);
     let scene = engine.import_media(&clip_file, Origin::Ui).await.unwrap();
     let voice = engine.import_media(&voice_file, Origin::Ui).await.unwrap();
+
     assert_eq!(
         (scene.width, scene.height, scene.has_audio),
         (640, 360, true)
     );
+
     assert!(!voice.has_video());
     assert!(
         dir.join(&scene.path).is_file(),
@@ -388,10 +436,12 @@ async fn import_edit_export() {
 
     wait_for_proxies(&engine).await;
     let state = engine.state();
+
     for media in &state.project.media {
         let proxy = media.proxy_path.as_ref().unwrap();
         let info = ffmpeg.probe(&dir.join(proxy)).await.unwrap();
         assert!((info.duration - media.duration).abs() < 0.2);
+
         if media.has_video() {
             assert_eq!(info.height, 540);
             assert!(dir.join(media.thumbnail_path.as_ref().unwrap()).is_file());
@@ -404,6 +454,7 @@ async fn import_edit_export() {
         &engine,
         json!({"type": "add_clip", "media_id": scene.id, "out_point": 2.0}),
     );
+
     for clip in [
         json!({"type": "add_clip", "media_id": scene.id, "in_point": 1.0}),
         json!({"type": "add_clip", "media_id": voice.id, "start": 0.5}),
@@ -419,6 +470,7 @@ async fn import_edit_export() {
     ] {
         edit(&engine, clip);
     }
+
     assert_eq!(engine.state().duration, 5.0);
 
     // Image.
@@ -438,11 +490,13 @@ async fn import_edit_export() {
         let output = job.output.unwrap();
         let info = ffmpeg.probe(&output).await.unwrap();
         assert_eq!((info.width, info.height), size);
+
         assert!(
             (info.duration - 5.0).abs() < 0.05,
             "durée {}",
             info.duration
         );
+
         assert!((info.fps - 30.0).abs() < 0.01);
         assert!(info.has_audio);
 
@@ -450,8 +504,10 @@ async fn import_edit_export() {
         while let Ok(event) = events.try_recv() {
             progressed |= matches!(event, Event::Job(j) if j.progress > 0.0 && j.progress < 1.0);
         }
+
         assert!(progressed, "la progression doit remonter");
     }
+
     let temp = std::fs::read_dir(dir.join(".kadra/tmp")).unwrap().count();
     assert_eq!(temp, 0, "les fichiers temporaires sont supprimés");
 
@@ -472,6 +528,7 @@ async fn analysis() {
         .import_media(Path::new("voix.wav"), Origin::Mcp)
         .await
         .unwrap();
+
     assert_eq!(
         media.path,
         Path::new("voix.wav"),
@@ -499,10 +556,12 @@ async fn cancelling_an_export_leaves_nothing() {
         .import_media(Path::new("a.mp4"), Origin::Mcp)
         .await
         .unwrap();
+
     wait_for_proxies(&engine).await;
     for _ in 0..10 {
         edit(&engine, json!({"type": "add_clip", "media_id": media.id}));
     }
+
     let export = Quality::Export(Preset::Shorts);
     let job = engine.start_render(export, None).unwrap();
     assert!(engine.start_render(export, None).is_err(), "déjà en cours");
@@ -520,15 +579,18 @@ async fn mcp_cannot_import_outside_the_project() {
     let secret = outside.path().join("secret.mp4");
     std::fs::write(&secret, "x").unwrap();
     let engine = open(ffmpeg, &outside.path().join("projet"));
+
     for path in [secret.as_path(), Path::new("../secret.mp4")] {
         let error = engine.import_media(path, Origin::Mcp).await.unwrap_err();
         assert!(matches!(error, Error::PathForbidden(_)), "{error}");
     }
+
     let not_media = Path::new(".kadra.json");
     let error = engine
         .import_media(not_media, Origin::Mcp)
         .await
         .unwrap_err();
+
     assert!(matches!(error, Error::Invalid(_)), "{error}");
 }
 
@@ -551,10 +613,12 @@ async fn autosave_writes_the_project() {
     let dir = tempfile::tempdir().unwrap();
     let engine = open(ffmpeg, dir.path());
     tokio::spawn(Arc::clone(&engine).autosave());
+
     edit(
         &engine,
         json!({"type": "add_text", "start": 0.0, "duration": 1.0, "content": "Salut"}),
     );
+
     assert!(engine.state().dirty);
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(!engine.state().dirty);
@@ -567,6 +631,7 @@ async fn confirmation() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let dir = tempfile::tempdir().unwrap();
     let engine = open(ffmpeg, dir.path());
+
     for accepted in [true, false] {
         let mut events = engine.subscribe();
         let asking = Arc::clone(&engine);
@@ -575,6 +640,7 @@ async fn confirmation() {
         let Ok(Event::Confirm(request)) = events.recv().await else {
             panic!("pas de demande")
         };
+
         engine.resolve_confirmation(request.id, accepted);
         assert_eq!(task.await.unwrap().is_ok(), accepted);
     }

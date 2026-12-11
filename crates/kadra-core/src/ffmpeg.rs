@@ -11,6 +11,7 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::Command,
 };
+
 use tokio_util::sync::CancellationToken;
 
 use crate::{denoise, Error, Result};
@@ -45,6 +46,7 @@ impl Ffmpeg {
         let path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
             .map(|p| std::env::split_paths(&p).collect())
             .unwrap_or_default();
+
         let find = |tool: &str| {
             dirs.iter()
                 .chain(&path_dirs)
@@ -55,6 +57,7 @@ impl Ffmpeg {
                     ))
                 })
         };
+
         Ok(Self {
             ffmpeg: find("ffmpeg")?,
             ffprobe: find("ffprobe")?,
@@ -68,11 +71,13 @@ impl Ffmpeg {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
+
         command
     }
 
@@ -83,6 +88,7 @@ impl Ffmpeg {
             .args(args)
             .output()
             .await?;
+
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if output.status.success() {
             Ok(stderr)
@@ -106,6 +112,7 @@ impl Ffmpeg {
             .args(["-progress", "pipe:1"])
             .args(args)
             .spawn()?;
+
         let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
             return Err(Error::Ffmpeg("sorties du processus indisponibles".into()));
         };
@@ -124,18 +131,22 @@ impl Ffmpeg {
                     child.kill().await?;
                     return Err(Error::Cancelled);
                 }
+
                 line = lines.next_line() => match line? {
                     Some(line) => {
                         if let Some(seconds) = parse_progress(&line) {
                             on_progress((seconds / duration).clamp(0.0, 1.0));
                         }
                     }
+
                     None => break,
                 },
             }
         }
+
         let status = child.wait().await?;
         let stderr = errors.await.unwrap_or_default();
+
         if status.success() {
             Ok(())
         } else {
@@ -151,11 +162,13 @@ impl Ffmpeg {
             .arg(path)
             .output()
             .await?;
+
         if !output.status.success() {
             return Err(Error::Ffmpeg(tail(&String::from_utf8_lossy(
                 &output.stderr,
             ))));
         }
+
         parse_probe(&output.stdout, is_image(path))
     }
 
@@ -177,10 +190,12 @@ impl Ffmpeg {
         } else {
             "-map 0:a:0 -vn -c:a aac -b:a 160k -ac 2 -movflags +faststart"
         };
+
         let args = input(&[], source)
             .into_iter()
             .chain(options.split_whitespace().map(OsStr::new))
             .chain([target.as_os_str()]);
+
         let cwd = target.parent().unwrap_or(Path::new("."));
         self.run_with_progress(args, cwd, duration, cancel, on_progress)
             .await
@@ -211,6 +226,7 @@ impl Ffmpeg {
             .into_iter()
             .chain(options.split_whitespace().map(OsStr::new))
             .chain([OsStr::new(filter), target.as_os_str()]);
+
         self.run(args).await.map(|_| ())
     }
 
@@ -221,6 +237,7 @@ impl Ffmpeg {
             .into_iter()
             .chain(options.split_whitespace().map(OsStr::new))
             .chain([target.as_os_str()]);
+
         self.run(args).await.map(|_| ())
     }
 
@@ -235,12 +252,14 @@ impl Ffmpeg {
             "aresample={}:async=1:first_pts=0,highpass=f=85",
             denoise::SAMPLE_RATE
         );
+
         let options = ["-map", "0:a:0", "-vn", "-ac", "1", "-af", &filter];
         let args = input(&[], source)
             .into_iter()
             .chain(options.iter().map(OsStr::new))
             .chain(["-f", "f32le"].map(OsStr::new))
             .chain([target.as_os_str()]);
+
         let cwd = target.parent().unwrap_or(Path::new("."));
         self.run_with_progress(args, cwd, 1.0, cancel, |_| {}).await
     }
@@ -259,13 +278,16 @@ impl Ffmpeg {
         let filter = format!("{},aresample={rate},apad", denoise::POLISH);
         let duration_arg = format!("{duration:.6}");
         let mut args = input(&["-f", "f32le", "-ar", &rate, "-ac", "1"], raw);
+
         if let Some(video) = video {
             args.extend(input(&[], video));
         }
+
         let streams = match video {
             Some(_) => "-map 1:v:0 -map 0:a:0 -c:v copy -c:a aac -b:a 192k",
             None => "-map 0:a:0 -c:a pcm_s16le",
         };
+
         args.extend(streams.split_whitespace().map(OsStr::new));
         args.extend(["-af", &filter, "-t", &duration_arg].map(OsStr::new));
         args.push(target.as_os_str());
@@ -280,6 +302,7 @@ impl Ffmpeg {
         let args = input(&[], source)
             .into_iter()
             .chain(options.iter().map(OsStr::new));
+
         self.run(args).await
     }
 }
@@ -309,6 +332,7 @@ fn find_tool(dir: &Path, tool: &str) -> Option<PathBuf> {
     if plain.is_file() {
         return Some(plain);
     }
+
     let prefix = format!("{tool}-{}", std::env::consts::ARCH);
     std::fs::read_dir(dir)
         .ok()?
@@ -329,6 +353,7 @@ fn tail(stderr: &str) -> String {
     if lines.is_empty() {
         return "échec sans message".into();
     }
+
     lines[lines.len().saturating_sub(6)..].join("\n")
 }
 
@@ -376,6 +401,7 @@ struct ProbeSideData {
 fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
     let probe: ProbeOutput = serde_json::from_slice(json)
         .map_err(|e| Error::Ffmpeg(format!("réponse de ffprobe illisible : {e}")))?;
+
     let of_kind = |kind: &str| {
         let kind = kind.to_owned();
         // La pochette d'un MP3 est un flux vidéo qui n'en est pas un.
@@ -383,6 +409,7 @@ fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
             s.codec_type.as_deref() == Some(&kind) && s.disposition.attached_pic == 0
         })
     };
+
     let (video, audio) = (of_kind("video"), of_kind("audio"));
     let main = video
         .or(audio)
@@ -400,6 +427,7 @@ fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
     let (mut width, mut height) = video
         .map(|v| (v.width.unwrap_or(0), v.height.unwrap_or(0)))
         .unwrap_or_default();
+
     // ffmpeg applique la rotation au décodage (vidéos de téléphone).
     let rotated = video.is_some_and(|v| {
         v.side_data_list
@@ -407,9 +435,11 @@ fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
             .filter_map(|s| s.rotation)
             .any(|r| (r.abs() % 180.0 - 90.0).abs() < 1.0)
     });
+
     if rotated {
         std::mem::swap(&mut width, &mut height);
     }
+
     Ok(MediaInfo {
         duration,
         width,
@@ -426,6 +456,7 @@ fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
 fn parse_rate(rate: &str) -> Option<f64> {
     let (num, den) = rate.split_once('/')?;
     let (num, den): (f64, f64) = (num.parse().ok()?, den.parse().ok()?);
+
     (den > 0.0).then(|| num / den)
 }
 
@@ -445,6 +476,7 @@ mod tests {
             (info.width, info.height, info.has_audio),
             (1080, 1920, true)
         );
+
         assert_eq!(info.duration, 12.5);
         assert!((info.fps - 29.97).abs() < 0.01);
     }

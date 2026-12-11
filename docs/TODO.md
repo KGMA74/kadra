@@ -32,11 +32,14 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] `crates/kadra-mcp` : serveur `rmcp` 3.13 + axum (127.0.0.1, Bearer)
 - [x] Outils, ressources, prompts
 - [x] UI : journal MCP, écran « Connexion MCP », dialogue de confirmation
-- [ ] Connexion depuis Claude Desktop et Claude Code (testé seulement avec un client HTTP)
+- [x] Réglage « Accepter sans demander » pour les imports et exports de Claude
+- [x] Connexion depuis Claude Code
+- [ ] Connexion depuis Claude Desktop
 
 ## 8. Distribution
 - [x] README, licence MIT, description du dépôt
-- [ ] Installeur Windows (`npx tauri build`)
+- [x] Installeur Windows, transcription comprise
+- [ ] Essai de l'installeur sur une machine neuve
 
 ## 9. Pilotage par l'IA
 - [x] Textes lus par Claude en anglais, prompt `make_short`

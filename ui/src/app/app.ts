@@ -55,6 +55,7 @@ export class App {
     const key = event.key.toLowerCase();
     const action = ctrl ? this.withCtrl(key, event.shiftKey) : this.plain(key, event.shiftKey);
     if (!action) return;
+
     event.preventDefault();
     action();
   }
@@ -63,6 +64,7 @@ export class App {
     if (key === 'z') return () => void (shift ? this.store.redo() : this.store.undo());
     if (key === 'y') return () => void this.store.redo();
     if (key === 's') return () => void this.store.save();
+
     return undefined;
   }
 

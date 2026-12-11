@@ -10,6 +10,7 @@ use kadra_core::{
     model::MediaItem,
     render::{Preset, Quality},
 };
+
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -95,14 +96,17 @@ pub async fn pick_project(handle: AppHandle, app: State<'_, App>) -> Reply<bool>
     handle.dialog().file().pick_folder(move |folder| {
         let _ = sender.send(folder);
     });
+
     let Some(folder) = receiver.await? else {
         return Ok(false);
     };
+
     let dir = folder.into_path()?;
     allow_preview(&handle, &dir);
     app.engine.open_project(&dir).await?;
     app.settings
         .update(|s| s.last_project = Some(app.engine.dir()));
+
     Ok(true)
 }
 
@@ -151,6 +155,7 @@ pub async fn reveal(handle: AppHandle, app: State<'_, App>, id: Uuid) -> Reply<(
     if let Some(output) = app.engine.jobs().get(id)?.output {
         handle.opener().reveal_item_in_dir(output)?;
     }
+
     Ok(())
 }
 
@@ -169,8 +174,10 @@ pub async fn set_mcp_port(app: State<'_, App>, port: u16) -> Reply<McpInfo> {
     if port < 1024 {
         return Err("Choisissez un port entre 1024 et 65535.".into());
     }
+
     app.mcp.set_port(port).await?;
     app.settings.update(|s| s.mcp_port = port);
+
     Ok(app.mcp.info())
 }
 
@@ -178,6 +185,7 @@ pub async fn set_mcp_port(app: State<'_, App>, port: u16) -> Reply<McpInfo> {
 pub async fn regenerate_mcp_token(app: State<'_, App>) -> Reply<McpInfo> {
     let token = app.mcp.regenerate_token();
     app.settings.update(|s| s.mcp_token = Some(token));
+
     Ok(app.mcp.info())
 }
 
@@ -186,6 +194,7 @@ pub async fn regenerate_mcp_token(app: State<'_, App>) -> Reply<McpInfo> {
 pub async fn set_auto_accept(app: State<'_, App>, enabled: bool) -> Reply<McpInfo> {
     app.engine.set_auto_accept(enabled);
     app.settings.update(|s| s.auto_accept = enabled);
+
     Ok(app.mcp.info())
 }
 

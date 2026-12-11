@@ -16,8 +16,10 @@ pub async fn forward(handle: AppHandle, engine: Arc<Engine>) {
                 engine.emit_project();
                 continue;
             }
+
             Err(RecvError::Closed) => return,
         };
+
         let sent = match event {
             Event::Project(state) => handle.emit("project-changed", state),
             Event::Job(job) => handle.emit("job-updated", job),
@@ -26,6 +28,7 @@ pub async fn forward(handle: AppHandle, engine: Arc<Engine>) {
             Event::ConfirmClosed(id) => handle.emit("confirm-closed", id),
             Event::McpActivity => handle.emit("mcp-activity", ()),
         };
+
         if let Err(error) = sent {
             tracing::warn!(%error, "event non transmis à l'UI");
         }

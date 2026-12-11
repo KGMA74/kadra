@@ -38,6 +38,7 @@ pub struct Job {
     pub kind: JobKind,
     pub label: String,
     pub status: JobStatus,
+
     /// De 0 à 1.
     pub progress: f64,
     pub output: Option<PathBuf>,
@@ -70,8 +71,10 @@ impl Jobs {
             error: None,
             order: entries.len() as u64,
         };
+
         let token = CancellationToken::new();
         entries.insert(job.id, (job.clone(), token.clone()));
+
         (job, token)
     }
 
@@ -87,18 +90,21 @@ impl Jobs {
     pub fn finish(&self, id: Uuid, result: Result<Option<PathBuf>>) -> Option<Job> {
         let mut entries = self.lock();
         let (job, _) = entries.get_mut(&id)?;
+
         match result {
             Ok(output) => {
                 job.status = JobStatus::Done;
                 job.progress = 1.0;
                 job.output = output;
             }
+
             Err(Error::Cancelled) => job.status = JobStatus::Cancelled,
             Err(error) => {
                 job.status = JobStatus::Failed;
                 job.error = Some(error.to_string());
             }
         }
+
         Some(job.clone())
     }
 
@@ -120,6 +126,7 @@ impl Jobs {
         let entries = self.lock();
         let (_, token) = entries.get(&id).ok_or(Error::JobNotFound(id))?;
         token.cancel();
+
         Ok(())
     }
 

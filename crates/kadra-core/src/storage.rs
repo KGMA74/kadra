@@ -33,10 +33,12 @@ pub fn save(dir: &Path, project: &Project) -> Result<()> {
         version: FORMAT_VERSION,
         project: project.clone(),
     };
+
     let target = project_file(dir);
     let temp = dir.join(format!("{PROJECT_FILE}.tmp"));
     std::fs::write(&temp, serde_json::to_vec_pretty(&file)?)?;
     std::fs::rename(&temp, &target)?;
+
     Ok(())
 }
 
@@ -48,9 +50,11 @@ pub fn load(dir: &Path) -> Result<Project> {
             file.version
         )));
     }
+
     let mut project = file.project;
     project.tracks.iter_mut().for_each(|t| t.sort());
     project.validate()?;
+
     Ok(project)
 }
 
@@ -59,12 +63,15 @@ pub fn load_or_create(dir: &Path) -> Result<Project> {
     if project_file(dir).exists() {
         return load(dir);
     }
+
     let name = dir
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Mon short".into());
+
     let project = Project::new(&name);
     save(dir, &project)?;
+
     Ok(project)
 }
 
@@ -94,6 +101,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(project_file(dir.path()), "{oops").unwrap();
         assert!(load_or_create(dir.path()).is_err());
+
         assert_eq!(
             std::fs::read_to_string(project_file(dir.path())).unwrap(),
             "{oops"

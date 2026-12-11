@@ -7,6 +7,7 @@
     <k-mcp-journal />
   </aside>
 </main>
+
 <k-timeline />
 
 @if (store.fileOver()) {
@@ -23,6 +24,7 @@
   @case ('export') {
     <k-export-dialog />
   }
+
   @case ('mcp') {
     <k-mcp-dialog />
   }
@@ -42,6 +44,7 @@
       >
         Toujours accepter
       </button>
+
       <button class="btn primary" (click)="store.answer(request.id, true)">Accepter</button>
     </div>
   </dialog>

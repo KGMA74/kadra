@@ -31,10 +31,13 @@ pub struct FramesArgs {
 #[serde(deny_unknown_fields)]
 pub struct PreviewMediaArgs {
     pub media_id: Uuid,
+
     /// Start of the interval in the source file, in seconds (default: beginning).
     pub start: Option<f64>,
+
     /// End of the interval in the source file, in seconds (default: end).
     pub end: Option<f64>,
+
     /// Number of images, 1 to 24 (default 12).
     pub count: Option<usize>,
 }
@@ -44,10 +47,13 @@ pub struct PreviewMediaArgs {
 pub struct SilenceArgs {
     /// Media to analyse: silences are in source file time.
     pub media_id: Option<Uuid>,
+
     /// Clip to analyse: silences are in timeline time, ready for cut_ranges.
     pub clip_id: Option<Uuid>,
+
     /// Level below which it counts as silence, in dB (default -35).
     pub threshold_db: Option<f64>,
+
     /// Minimum duration of a silence, in seconds (default 0.4).
     pub min_duration: Option<f64>,
 }
@@ -62,6 +68,7 @@ pub struct MediaArgs {
 #[serde(deny_unknown_fields)]
 pub struct TranscribeArgs {
     pub media_id: Uuid,
+
     /// Language code such as fr or en (default: detected automatically).
     pub language: Option<String>,
 }
@@ -70,6 +77,7 @@ pub struct TranscribeArgs {
 #[serde(deny_unknown_fields)]
 pub struct TranscriptArgs {
     /// Transcript of this media, in source file time. Default: transcript of the whole edit,
+
     /// in timeline time.
     pub media_id: Option<Uuid>,
 }
@@ -79,22 +87,30 @@ pub struct TranscriptArgs {
 pub struct CaptionsArgs {
     /// Look of the captions (default: that of the captions being replaced, else karaoke).
     pub preset: Option<StyleArg>,
+
     /// Words per caption (default 4; 1 for one word at a time).
     pub max_words: Option<usize>,
+
     /// Characters per caption (default 20).
     pub max_chars: Option<usize>,
+
     /// Size in pixels, for a width of 1080.
     pub size: Option<f64>,
+
     /// #RRGGBB colour.
     pub color: Option<String>,
+
     /// Background #RRGGBB or #RRGGBBAA.
     pub background: Option<String>,
+
     /// Outline in pixels.
     pub outline: Option<f64>,
     pub outline_color: Option<String>,
     pub animation: Option<AnimationArg>,
+
     /// Colour of the spoken word.
     pub highlight_color: Option<String>,
+
     /// Vertical position, from 0 (top) to 1 (bottom) (default 0.6, at most 0.65 for Shorts).
     pub y: Option<f64>,
 }
@@ -103,12 +119,16 @@ pub struct CaptionsArgs {
 #[serde(deny_unknown_fields)]
 pub struct AddClipArgs {
     pub media_id: Uuid,
+
     /// Default: the video track, or the voice track for an audio file. Set it for music.
     pub track_id: Option<Uuid>,
+
     /// Position on the timeline (default: end of the track).
     pub start: Option<f64>,
+
     /// Start within the source file (default 0).
     pub in_point: Option<f64>,
+
     /// End within the source file (default: end of the file).
     pub out_point: Option<f64>,
 }
@@ -117,6 +137,7 @@ pub struct AddClipArgs {
 #[serde(deny_unknown_fields)]
 pub struct RemoveClipArgs {
     pub clip_id: Uuid,
+
     /// Move the following clips of the same track back to close the gap (default false).
     #[serde(default)]
     pub ripple: bool,
@@ -126,8 +147,10 @@ pub struct RemoveClipArgs {
 #[serde(deny_unknown_fields)]
 pub struct MoveClipArgs {
     pub clip_id: Uuid,
+
     /// New position on the timeline, in seconds.
     pub start: f64,
+
     /// Destination track (default: unchanged).
     pub track_id: Option<Uuid>,
 }
@@ -136,7 +159,9 @@ pub struct MoveClipArgs {
 #[serde(deny_unknown_fields)]
 pub struct TrimClipArgs {
     pub clip_id: Uuid,
+
     /// Missing values do not change. To trim the beginning without shifting the picture,
+
     /// add the same amount to start and in_point.
     pub start: Option<f64>,
     pub in_point: Option<f64>,
@@ -147,6 +172,7 @@ pub struct TrimClipArgs {
 #[serde(deny_unknown_fields)]
 pub struct SplitClipArgs {
     pub clip_id: Uuid,
+
     /// Time of the cut on the timeline, in seconds.
     pub at: f64,
 }
@@ -172,6 +198,7 @@ pub struct BatchArgs {
     /// Allowed types: every editing tool. `"clip_id": "$0"` refers to the clip created by
     /// action 0.
     pub actions: Vec<Map<String, Value>>,
+
     /// Short name shown in the undo history, in the user's language.
     pub label: Option<String>,
 }
@@ -182,32 +209,44 @@ pub struct AddTextArgs {
     /// Displayed text. No automatic line wrapping: insert \n, about twenty characters per
     /// line at the default size.
     pub content: String,
+
     /// Position on the timeline, in seconds.
     pub start: f64,
+
     /// Display duration, in seconds.
     pub duration: f64,
+
     /// Text track (default: the first one).
     pub track_id: Option<Uuid>,
+
     /// Size in pixels, for a width of 1080 (default 84).
     pub size: Option<f64>,
+
     /// #RRGGBB colour (default white).
     pub color: Option<String>,
+
     /// Background #RRGGBB or #RRGGBBAA; empty string for none (default none).
     pub background: Option<String>,
+
     /// Outline in pixels (default 6).
     pub outline: Option<f64>,
+
     /// Outline colour (default black).
     pub outline_color: Option<String>,
+
     /// Centre of the text, from 0 (left) to 1 (right) (default 0.5).
     pub x: Option<f64>,
+
     /// Centre of the text, from 0 (top) to 1 (bottom) (default 0.6). The Shorts interface
     /// covers the bottom of the picture: avoid going past 0.65.
     pub y: Option<f64>,
+
     /// Ready-made look, applied before the other values.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset: Option<StyleArg>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<AnimationArg>,
+
     /// Colour of the spoken word, for the highlight animation (default yellow).
     pub highlight_color: Option<String>,
 }
@@ -217,14 +256,19 @@ pub struct AddTextArgs {
 pub enum StyleArg {
     /// White with a black outline, not animated.
     Classic,
+
     /// White, the spoken word in yellow: for captions.
     Karaoke,
+
     /// One big word at a time: for energetic captions.
     OneWord,
+
     /// Big yellow text that pops: for hooks.
     Bold,
+
     /// Black on a white box: for titles.
     Boxed,
+
     /// Small, on a dark box, appearing word by word: for explanations.
     Subtle,
 }
@@ -233,14 +277,19 @@ pub enum StyleArg {
 #[serde(rename_all = "snake_case")]
 pub enum AnimationArg {
     None,
+
     /// Grows with a bounce.
     Pop,
+
     /// Moves up while appearing.
     Slide,
+
     /// The spoken word changes colour.
     Highlight,
+
     /// One word at a time.
     Word,
+
     /// Words add up one by one.
     Reveal,
 }
@@ -249,11 +298,13 @@ pub enum AnimationArg {
 #[serde(rename_all = "snake_case")]
 pub enum TransitionArg {
     Crossfade,
+
     /// The clip comes in moving to the left.
     SlideLeft,
     SlideRight,
     SlideUp,
     SlideDown,
+
     /// White flash.
     Flash,
 }
@@ -263,9 +314,11 @@ pub enum TransitionArg {
 pub struct SetTransitionArgs {
     /// The clip that comes in.
     pub clip_id: Uuid,
+
     /// Leave out to remove the transition.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<TransitionArg>,
+
     /// In seconds, 0.05 to 2 (default 0.4).
     pub duration: Option<f64>,
 }
@@ -277,17 +330,20 @@ pub struct UpdateTextArgs {
     pub content: Option<String>,
     pub size: Option<f64>,
     pub color: Option<String>,
+
     /// Empty string to remove the background.
     pub background: Option<String>,
     pub outline: Option<f64>,
     pub outline_color: Option<String>,
     pub x: Option<f64>,
     pub y: Option<f64>,
+
     /// Ready-made look, applied before the other values.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset: Option<StyleArg>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<AnimationArg>,
+
     /// Colour of the spoken word, for the highlight animation.
     pub highlight_color: Option<String>,
 }
@@ -296,10 +352,13 @@ pub struct UpdateTextArgs {
 #[serde(deny_unknown_fields)]
 pub struct SetAudioArgs {
     pub clip_id: Uuid,
+
     /// From -60 to +12 dB.
     pub volume_db: Option<f64>,
+
     /// Fade in, in seconds (picture and sound).
     pub fade_in: Option<f64>,
+
     /// Fade out, in seconds (picture and sound).
     pub fade_out: Option<f64>,
 }
@@ -309,8 +368,10 @@ pub struct SetAudioArgs {
 pub enum FitArg {
     /// Fill the canvas, cropping what overflows.
     Cover,
+
     /// Whole picture on black.
     Contain,
+
     /// Whole picture over a blurred copy of itself: best for landscape footage.
     Blur,
 }
@@ -321,13 +382,17 @@ pub struct SetFramingArgs {
     pub clip_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fit: Option<FitArg>,
+
     /// Zoom, from 1 to 5. Alone, it is constant over the clip.
     pub zoom: Option<f64>,
+
     /// Zoom reached at the end of the clip: the picture moves slowly from zoom to zoom_end.
     pub zoom_end: Option<f64>,
+
     /// Point of the picture to aim at, from 0 (left) to 1 (right). Use it to keep a face in
     /// view.
     pub x: Option<f64>,
+
     /// From 0 (top) to 1 (bottom).
     pub y: Option<f64>,
 }
@@ -336,8 +401,10 @@ pub struct SetFramingArgs {
 #[serde(deny_unknown_fields)]
 pub struct SetSpeedArgs {
     pub clip_id: Uuid,
+
     /// From 0.25 (slow motion) to 4 (fast). 1 is normal.
     pub speed: f64,
+
     /// Shift the following clips of the track by the change in duration (default true).
     pub ripple: Option<bool>,
 }
@@ -346,8 +413,10 @@ pub struct SetSpeedArgs {
 #[serde(deny_unknown_fields)]
 pub struct SetTrackArgs {
     pub track_id: Uuid,
+
     /// Mute an audio or video track, hide a text track.
     pub muted: Option<bool>,
+
     /// A locked track refuses every edit.
     pub locked: Option<bool>,
 }
@@ -364,6 +433,7 @@ pub enum PresetArg {
 #[serde(deny_unknown_fields)]
 pub struct ExportArgs {
     pub preset: PresetArg,
+
     /// File name without extension (default: project name).
     pub file_name: Option<String>,
 }
@@ -378,6 +448,7 @@ pub struct JobArgs {
 #[serde(deny_unknown_fields)]
 pub struct GetJobArgs {
     pub job_id: Uuid,
+
     /// Wait up to this many seconds for the job to finish, 0 to 25 (default 0).
     pub wait_seconds: Option<f64>,
 }

@@ -1,0 +1,302 @@
+//! Médias du projet : import, proxies et vignettes.
+
+use super::*;
+
+/// Fichiers importables.
+pub const EXTENSIONS: [&str; 18] = [
+    "mp4", "mov", "m4v", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus",
+    "wma", "png", "jpg", "jpeg", "webp",
+];
+
+impl Engine {
+    /// Importe un média. Un fichier extérieur au projet y est copié (UI) ou refusé (MCP).
+    pub async fn import_media(self: &Arc<Self>, path: &Path, origin: Origin) -> Result<MediaItem> {
+        let (session, dir) = {
+            let editor = lock(&self.editor);
+            (editor.session, editor.dir.clone())
+        };
+
+        check_extension(path)?;
+        let source = match origin {
+            Origin::Mcp => paths::resolve_inside(&dir, path)?,
+            Origin::Ui => dunce::canonicalize(path)?,
+        };
+
+        if !source.is_file() {
+            return Err(Error::invalid("ce chemin n'est pas un fichier"));
+        }
+
+        let inside = source.strip_prefix(&dir).map(Path::to_path_buf).ok();
+        let relative = match &inside {
+            Some(relative) => relative.clone(),
+            None => self.copy_into_project(&source, &dir).await?,
+        };
+
+        let result = self.register_media(session, &dir, &relative, origin).await;
+
+        if result.is_err() && inside.is_none() {
+            // La copie n'a servi à rien.
+            let _ = tokio::fs::remove_file(dir.join(&relative)).await;
+        }
+
+        result
+    }
+
+    async fn copy_into_project(&self, source: &Path, dir: &Path) -> Result<PathBuf> {
+        let media_dir = dir.join(MEDIA_DIR);
+        tokio::fs::create_dir_all(&media_dir).await?;
+
+        let part = |p: Option<&std::ffi::OsStr>| {
+            p.map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+
+        let stem = paths::sanitize_file_stem(&part(source.file_stem()));
+        let target = paths::unique_path(&media_dir, &stem, &part(source.extension()));
+
+        let (job, cancel) = self.start_job(JobKind::Import, file_name(source));
+        let copy = tokio::select! {
+            () = cancel.cancelled() => Err(Error::Cancelled),
+            copied = tokio::fs::copy(source, &target) => copied.map(|_| ()).map_err(Error::from),
+        };
+
+        let failed = copy.is_err();
+        self.finish_job(job.id, copy.map(|()| None));
+
+        if failed {
+            let _ = tokio::fs::remove_file(&target).await;
+            return Err(Error::invalid(
+                "la copie du fichier dans le projet a échoué",
+            ));
+        }
+
+        Ok(Path::new(MEDIA_DIR).join(file_name(&target)))
+    }
+
+    async fn register_media(
+        self: &Arc<Self>,
+        session: u64,
+        dir: &Path,
+        relative: &Path,
+        origin: Origin,
+    ) -> Result<MediaItem> {
+        let info = self.ffmpeg.probe(&dir.join(relative)).await?;
+        let item = MediaItem {
+            id: Uuid::new_v4(),
+            path: relative.to_path_buf(),
+            duration: info.duration,
+            width: info.width,
+            height: info.height,
+            fps: info.fps,
+            has_audio: info.has_audio,
+            still: info.still,
+            proxy_path: None,
+            thumbnail_path: None,
+        };
+
+        self.change(|editor| {
+            if editor.session != session {
+                return Err(Error::Cancelled);
+            }
+
+            let command = Box::new(ImportMedia::new(item.clone()));
+            editor.history.execute(&mut editor.project, command, origin)
+        })?;
+
+        self.derive_missing();
+
+        Ok(item)
+    }
+
+    /// Lance la génération des proxies et vignettes qui manquent.
+    pub fn derive_missing(self: &Arc<Self>) {
+        let (session, dir, missing) = {
+            let editor = lock(&self.editor);
+            let missing: Vec<MediaItem> = editor
+                .project
+                .media
+                .iter()
+                .filter(|m| m.proxy_path.is_none())
+                .cloned()
+                .collect();
+
+            (editor.session, editor.dir.clone(), missing)
+        };
+
+        for media in missing {
+            if !lock(&self.deriving).insert(media.id) {
+                continue;
+            }
+
+            let (engine, dir) = (Arc::clone(self), dir.clone());
+            tokio::spawn(async move {
+                engine.derive(session, &dir, &media).await;
+                lock(&engine.deriving).remove(&media.id);
+            });
+        }
+    }
+
+    async fn derive(&self, session: u64, dir: &Path, media: &MediaItem) {
+        let Ok(_permit) = self.transcodes.acquire().await else {
+            return;
+        };
+
+        if lock(&self.editor).session != session {
+            return;
+        }
+
+        let (job, cancel) = self.start_job(JobKind::Proxy, media.file_name());
+        let result = self
+            .derive_files(session, dir, media, &cancel, |value| {
+                self.job_progress(job.id, value);
+            })
+            .await;
+
+        self.finish_job(job.id, result.map(|()| None));
+    }
+
+    async fn derive_files(
+        &self,
+        session: u64,
+        dir: &Path,
+        media: &MediaItem,
+        cancel: &CancellationToken,
+        on_progress: impl FnMut(f64),
+    ) -> Result<()> {
+        let source = dir.join(&media.path);
+        let cache = Path::new(CACHE_DIR);
+
+        if media.has_video() {
+            let relative = cache.join("thumbs").join(format!("{}.jpg", media.id));
+            let target = dir.join(&relative);
+            tokio::fs::create_dir_all(dir.join(cache).join("thumbs")).await?;
+            let duration = if media.still { 0.0 } else { media.duration };
+            self.ffmpeg.thumbnail(&source, &target, duration).await?;
+            self.set_derived(session, media.id, |m| m.thumbnail_path = Some(relative));
+        }
+
+        let ext = match (media.still, media.has_video()) {
+            (true, _) => "jpg",
+            (_, true) => "mp4",
+            _ => "m4a",
+        };
+
+        let relative = cache.join("proxies").join(format!("{}.{ext}", media.id));
+        let target = dir.join(&relative);
+        let partial = target.with_extension(format!("part.{ext}"));
+        tokio::fs::create_dir_all(dir.join(cache).join("proxies")).await?;
+
+        let made = if media.still {
+            self.ffmpeg.still_proxy(&source, &partial).await
+        } else {
+            self.ffmpeg
+                .proxy(
+                    &source,
+                    &partial,
+                    media.has_video(),
+                    media.duration,
+                    cancel,
+                    on_progress,
+                )
+                .await
+        };
+
+        if let Err(error) = made {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(error);
+        }
+
+        tokio::fs::rename(&partial, &target).await?;
+        self.set_derived(session, media.id, |m| m.proxy_path = Some(relative));
+
+        Ok(())
+    }
+
+    /// Les fichiers dérivés ne sont pas une édition : hors historique.
+    fn set_derived(&self, session: u64, media_id: Uuid, set: impl FnOnce(&mut MediaItem)) {
+        let result = self.change(|editor| {
+            if editor.session != session {
+                return Err(Error::Cancelled);
+            }
+
+            let media = editor.project.media.iter_mut().find(|m| m.id == media_id);
+            set(media.ok_or(Error::MediaNotFound(media_id))?);
+
+            Ok(())
+        });
+
+        if let Err(error) = result {
+            tracing::debug!(%error, "fichier dérivé ignoré");
+        }
+    }
+
+    /// Vidéos et sons du dossier du projet, importés ou non.
+    pub async fn list_files(&self) -> Result<Vec<FoundFile>> {
+        let (dir, project) = self.snapshot();
+        let files = tokio::task::spawn_blocking(move || find_files(&dir, &project));
+        files
+            .await
+            .map_err(|error| Error::Io(std::io::Error::other(error)))
+    }
+
+    /// Inspecte un fichier du projet sans l'importer.
+    pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
+        check_extension(path)?;
+        let path = paths::resolve_inside(&self.dir(), path)?;
+        self.ffmpeg.probe(&path).await
+    }
+}
+
+/// Parcourt le dossier sans suivre les liens ni entrer dans le cache et les exports.
+fn find_files(dir: &Path, project: &Project) -> Vec<FoundFile> {
+    const MAX_FILES: usize = 500;
+    const MAX_DEPTH: usize = 6;
+    let mut found = Vec::new();
+    let mut pending = vec![(dir.to_path_buf(), 0)];
+
+    while let Some((folder, depth)) = pending.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+
+            if name.starts_with('.') || (depth == 0 && name == EXPORT_DIR) {
+                continue;
+            }
+
+            let path = entry.path();
+            if kind.is_dir() && depth < MAX_DEPTH {
+                pending.push((path, depth + 1));
+            } else if kind.is_file() && is_supported(&path) && found.len() < MAX_FILES {
+                let Ok(relative) = path.strip_prefix(dir) else {
+                    continue;
+                };
+
+                found.push(FoundFile {
+                    path: relative.to_string_lossy().replace('\\', "/"),
+                    bytes: entry.metadata().map_or(0, |m| m.len()),
+                    imported: project.media.iter().any(|m| m.path == relative),
+                });
+            }
+        }
+    }
+
+    found.sort_by(|a, b| a.path.cmp(&b.path));
+    found
+}
+
+fn is_supported(path: &Path) -> bool {
+    has_extension(path, &EXTENSIONS)
+}
+
+fn check_extension(path: &Path) -> Result<()> {
+    if is_supported(path) {
+        Ok(())
+    } else {
+        Err(Error::invalid(format!(
+            "format non pris en charge : {} (vidéo ou audio attendu)",
+            file_name(path)
+        )))
+    }
+}

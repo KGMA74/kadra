@@ -1,0 +1,120 @@
+<div class="stage">
+  <div
+    #frame
+    class="frame"
+    [style.aspect-ratio]="ratio()"
+    (pointerdown)="store.selectedId.set(null)"
+  >
+    @for (source of videos(); track source.clip.id) {
+      <div
+        #shot
+        class="shot"
+        [class.whole]="source.clip.framing.fit !== 'cover'"
+        [attr.data-clip]="source.clip.id"
+        [style.z-index]="source.layer"
+        [style.--at]="aim(source.clip)"
+      >
+        @if (source.still) {
+          @if (source.clip.framing.fit === 'blur') {
+            <img class="backdrop" [src]="source.url" alt="" />
+          }
+
+          <img [src]="source.url" alt="" />
+        } @else {
+          @if (source.clip.framing.fit === 'blur') {
+            <video
+              #player
+              class="backdrop"
+              data-silent="true"
+              playsinline
+              preload="auto"
+              [attr.data-clip]="source.clip.id"
+              [src]="source.url"
+            ></video>
+          }
+
+          <video
+            #player
+            playsinline
+            preload="auto"
+            [attr.data-clip]="source.clip.id"
+            [src]="source.url"
+          ></video>
+        }
+      </div>
+    }
+
+    @for (clip of texts(); track clip.id) {
+      <div
+        #text
+        class="text"
+        [attr.data-clip]="clip.id"
+        [class.selected]="clip.id === store.selectedId()"
+        [style]="textStyle(clip)"
+        (pointerdown)="grabText($event, clip)"
+        (pointermove)="dragText($event)"
+        (pointerup)="dropText()"
+        (pointercancel)="cancelText()"
+        (lostpointercapture)="cancelText()"
+      >
+        @for (part of parts(clip); track $index) {
+          <span [attr.data-part]="part.word ? 'word' : 'space'" [textContent]="part.text"></span>
+        }
+      </div>
+    }
+
+    @if (waiting(); as message) {
+      <p class="waiting">{{ message }}</p>
+    }
+
+    @if (safeZones()) {
+      <div class="zones" aria-hidden="true">
+        <div class="safe"></div>
+        <span class="right">Boutons</span>
+        <span class="bottom">Titre et chaîne</span>
+      </div>
+    }
+  </div>
+
+  @for (source of audios(); track source.clip.id) {
+    <audio #player preload="auto" [attr.data-clip]="source.clip.id" [src]="source.url"></audio>
+  }
+</div>
+
+<div class="controls">
+  <span class="num">
+    {{ time(playback.playhead()) }}
+    <span class="muted">/ {{ time(store.duration()) }}</span>
+  </span>
+
+  <div class="buttons">
+    <button
+      class="btn ghost icon"
+      title="Revenir au début"
+      aria-label="Revenir au début"
+      (click)="playback.seek(0)"
+    >
+      <k-icon name="start" />
+    </button>
+
+    <button
+      class="btn icon"
+      title="Lecture / pause (Espace)"
+      [attr.aria-label]="playback.playing() ? 'Pause' : 'Lecture'"
+      [disabled]="store.duration() === 0"
+      (click)="playback.toggle()"
+    >
+      <k-icon [name]="playback.playing() ? 'pause' : 'play'" />
+    </button>
+  </div>
+
+  <button
+    class="btn ghost"
+    [class.on]="safeZones()"
+    [attr.aria-pressed]="safeZones()"
+    title="Zones couvertes par l'interface de YouTube Shorts"
+    (click)="safeZones.set(!safeZones())"
+  >
+    <k-icon name="frame" />Zones sûres
+  </button>
+</div>

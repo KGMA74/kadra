@@ -41,6 +41,7 @@ impl Default for CaptionLimits {
 pub enum FindingKind {
     /// « euh », « um »…
     Filler,
+
     /// Mot ou groupe de mots dit deux fois de suite : couvre la première.
     Repeat,
     Pause,
@@ -70,7 +71,9 @@ pub fn speech_clips(project: &Project) -> Vec<&Clip> {
             })
             .collect()
     };
+
     let voice = of(&|kind, role| kind == TrackKind::Audio && role == TrackRole::Voice);
+
     if voice.is_empty() {
         of(&|kind, _| kind == TrackKind::Video)
     } else {
@@ -88,16 +91,19 @@ pub fn timeline_words(
         let Some(transcript) = clip.media_id.and_then(&transcript) else {
             continue;
         };
+
         let kept = transcript.words.into_iter().filter(|w| {
             let middle = (w.start + w.end) / 2.0;
             middle >= clip.in_point && middle < clip.out_point
         });
+
         words.extend(kept.map(|w| Word {
             start: clip.time_of(w.start).max(clip.start),
             end: clip.time_of(w.end).min(clip.end()),
             text: w.text,
         }));
     }
+
     words.sort_by(|a, b| a.start.total_cmp(&b.start));
     words
 }
@@ -114,6 +120,7 @@ pub fn captions(words: &[Word], limits: CaptionLimits, style: &TextStyle) -> Vec
                     word.start - last.end < PAUSE && !last.text.ends_with(['.', '!', '?', '…'])
                 })
         });
+
         match groups.last_mut() {
             Some(group) if fits => group.push(word),
             _ => groups.push(vec![word]),
@@ -125,6 +132,7 @@ pub fn captions(words: &[Word], limits: CaptionLimits, style: &TextStyle) -> Vec
         let (Some(first), Some(last)) = (group.first(), group.last()) else {
             continue;
         };
+
         let next = groups.get(index + 1).map_or(f64::INFINITY, |g| g[0].start);
         // Reste affiché jusqu'au suivant plutôt que de clignoter.
         let end = if next - last.end < PAUSE {
@@ -132,10 +140,13 @@ pub fn captions(words: &[Word], limits: CaptionLimits, style: &TextStyle) -> Vec
         } else {
             last.end + 0.2
         };
+
         let duration = (end - first.start).max(0.3).min(next - first.start);
+
         if duration < MIN_CLIP_DURATION {
             continue;
         }
+
         let content: Vec<&str> = group.iter().map(|w| w.text.as_str()).collect();
         clips.push(Clip::text(
             first.start,
@@ -150,6 +161,7 @@ pub fn captions(words: &[Word], limits: CaptionLimits, style: &TextStyle) -> Vec
             },
         ));
     }
+
     clips
 }
 
@@ -158,6 +170,7 @@ pub fn find_hesitations(words: &[Word]) -> Vec<Finding> {
     let plain: Vec<String> = words.iter().map(|w| normalize(&w.text)).collect();
     let mut findings = Vec::new();
     let mut i = 0;
+
     while i < words.len() {
         let next_start = |index: usize| words.get(index).map(|w| w.start);
         if FILLERS.contains(&plain[i].as_str()) {
@@ -173,15 +186,18 @@ pub fn find_hesitations(words: &[Word]) -> Vec<Finding> {
                 .iter()
                 .map(|w| w.text.as_str())
                 .collect();
+
             findings.push(Finding {
                 kind: FindingKind::Repeat,
                 start: words[i].start,
                 end: words[i + length].start,
                 text: said.join(" "),
             });
+
             i += length;
             continue;
         }
+
         if let Some(next) = next_start(i + 1) {
             if next - words[i].end >= PAUSE {
                 findings.push(Finding {
@@ -192,8 +208,10 @@ pub fn find_hesitations(words: &[Word]) -> Vec<Finding> {
                 });
             }
         }
+
         i += 1;
     }
+
     findings.retain(|f| f.end > f.start);
     findings
 }
@@ -275,6 +293,7 @@ mod tests {
             ("est", 3.0, 3.2),
             ("anticonstitutionnellement", 3.2, 4.0),
         ]);
+
         let clips = captions(&said, CaptionLimits::default(), &TextStyle::default());
         assert_eq!(
             spans(&clips),
@@ -285,17 +304,22 @@ mod tests {
                 ("anticonstitutionnellement".into(), 3.2, 4.2),
             ]
         );
+
         let text = clips[0].text.as_ref().unwrap();
         assert_eq!(text.word_times, [0.0, 0.3, 0.6]);
+
         let one = CaptionLimits {
             max_words: 1,
             max_chars: 20,
         };
+
         let clips = captions(&said, one, &TextStyle::default());
         assert_eq!(clips.len(), said.len());
+
         for pair in clips.windows(2) {
             assert!(pair[0].end() <= pair[1].start + 1e-9);
         }
+
         assert!(captions(&[], one, &TextStyle::default()).is_empty());
     }
 
@@ -310,10 +334,12 @@ mod tests {
             ("montrer.", 1.2, 1.5),
             ("Regardez", 3.0, 3.5),
         ]);
+
         let found: Vec<(FindingKind, f64, f64)> = find_hesitations(&said)
             .into_iter()
             .map(|f| (f.kind, f.start, f.end))
             .collect();
+
         assert_eq!(
             found,
             [
@@ -322,6 +348,7 @@ mod tests {
                 (FindingKind::Pause, 1.5 + BREATH, 3.0 - BREATH),
             ]
         );
+
         let twice = words(&[
             ("on", 0.0, 0.1),
             ("va", 0.1, 0.2),
@@ -329,6 +356,7 @@ mod tests {
             ("va", 0.3, 0.4),
             ("voir", 0.4, 0.5),
         ]);
+
         let found = find_hesitations(&twice);
         assert_eq!((found.len(), found[0].text.as_str()), (1, "on va"));
     }
@@ -342,12 +370,14 @@ mod tests {
             ("dedans", 5.0, 5.5),
             ("après", 7.0, 7.5),
         ]);
+
         let found = timeline_words(&p, |id| {
             (Some(id) == voice.media_id).then(|| Transcript {
                 language: "fr".into(),
                 words: said.clone(),
             })
         });
+
         let found: Vec<(&str, f64)> = found.iter().map(|w| (w.text.as_str(), w.start)).collect();
         assert_eq!(found, [("avant", 0.5), ("dedans", 5.5)]);
     }
@@ -356,10 +386,12 @@ mod tests {
     fn silences_keep_a_breath() {
         let p = sample();
         let silence = |start, end| Silence { start, end };
+
         let found = silences_to_cut(
             &p.tracks[2].clips[0],
             &[silence(1.0, 2.0), silence(3.0, 3.2), silence(5.5, 8.0)],
         );
+
         let found: Vec<(f64, f64)> = found.iter().map(|r| (r.start, r.end)).collect();
         assert_eq!(found.len(), 2);
         assert!((found[0].0 - 1.6).abs() < 1e-9 && (found[0].1 - 2.4).abs() < 1e-9);

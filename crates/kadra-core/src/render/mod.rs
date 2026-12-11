@@ -18,6 +18,7 @@ use crate::{
     storage::CACHE_DIR,
     Error, Result,
 };
+
 use graph::{Plan, FONT_FILE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,18 +83,23 @@ impl WorkDir {
             .join(CACHE_DIR)
             .join("tmp")
             .join(Uuid::new_v4().to_string());
+
         std::fs::create_dir_all(&dir)?;
         let work = Self(dir);
         std::fs::write(work.0.join("graph.txt"), &plan.graph)?;
+
         for (index, text) in plan.texts.iter().enumerate() {
             std::fs::write(work.0.join(graph::text_file(index)), text)?;
         }
+
         if let Some(script) = &plan.subtitles {
             std::fs::write(work.0.join(ass::FILE), script)?;
         }
+
         if !plan.texts.is_empty() || plan.subtitles.is_some() {
             std::fs::copy(find_font()?, work.0.join(FONT_FILE))?;
         }
+
         Ok(work)
     }
 }
@@ -114,6 +120,7 @@ fn find_font() -> Result<PathBuf> {
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
     ];
+
     CANDIDATES
         .iter()
         .map(PathBuf::from)
@@ -126,22 +133,27 @@ fn input_args(project: &Project, project_dir: &Path, plan: &Plan) -> Result<Vec<
     for input in &plan.inputs {
         let media = project.media(input.media_id)?;
         let path = project_dir.join(&media.path);
+
         if !path.is_file() {
             return Err(Error::invalid(format!(
                 "fichier manquant : {}",
                 media.path.display()
             )));
         }
+
         args.extend(["-protocol_whitelist", "file,pipe"].map(OsString::from));
         if !media.still {
             let (seek, duration) = (
                 format!("{:.6}", input.seek),
                 format!("{:.6}", input.duration),
             );
+
             args.extend(["-ss", &seek, "-t", &duration].map(OsString::from));
         }
+
         args.extend(["-i".into(), path.into()]);
     }
+
     args.extend(["-/filter_complex", "graph.txt", "-map", "[vout]"].map(OsString::from));
     Ok(args)
 }
@@ -158,9 +170,11 @@ pub async fn render(
 ) -> Result<()> {
     let plan = graph::timeline(project, quality.size(project))?;
     let work = WorkDir::prepare(project_dir, &plan)?;
+
     if let Some(parent) = target.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
+
     // Rendu dans le dossier de travail : la cible n'apparaît qu'une fois complète.
     let partial = work.0.join("out.mp4");
 
@@ -173,6 +187,7 @@ pub async fn render(
     ffmpeg
         .run_with_progress(args, &work.0, plan.duration, cancel, on_progress)
         .await?;
+
     tokio::fs::rename(&partial, target).await?;
     Ok(())
 }
@@ -191,6 +206,7 @@ pub async fn frame_png(
     ffmpeg
         .run_with_progress(args, &work.0, 1.0, &CancellationToken::new(), |_| {})
         .await?;
+
     Ok(tokio::fs::read(work.0.join("frame.png")).await?)
 }
 
@@ -203,9 +219,11 @@ pub fn sheet_times(
 ) -> Result<Vec<f64>> {
     let from = start.unwrap_or(0.0).max(0.0);
     let to = end.unwrap_or(media.duration).min(media.duration);
+
     if !from.is_finite() || !to.is_finite() || to <= from {
         return Err(Error::invalid("l'intervalle demandé est vide"));
     }
+
     let count = count.clamp(1, 24);
     let slice = (to - from) / count as f64;
     // Garde une marge : rien à décoder après la dernière image.
@@ -230,6 +248,7 @@ pub async fn sheet_jpg(
     ffmpeg
         .run_with_progress(args, &work.0, 1.0, &CancellationToken::new(), |_| {})
         .await?;
+
     Ok(tokio::fs::read(work.0.join("sheet.jpg")).await?)
 }
 

@@ -47,14 +47,18 @@ export class Playback {
 
   private readonly tick = (now: number): void => {
     if (!this.playing()) return;
+
     const next = this.playhead() + Math.max(0, now - this.last) / 1000;
     this.last = now;
     const duration = this.store.duration();
+
     if (next >= duration) {
       this.playhead.set(duration);
       this.playing.set(false);
+
       return;
     }
+
     this.playhead.set(next);
     requestAnimationFrame(this.tick);
   };

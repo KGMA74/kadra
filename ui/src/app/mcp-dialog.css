@@ -1,0 +1,57 @@
+dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.port {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.check .muted {
+  display: block;
+}
+
+.port input {
+  width: 100px;
+}
+
+section {
+  margin-bottom: 14px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h3 {
+  font-size: 13px;
+}
+
+pre {
+  max-height: 190px;
+  margin: 6px 0 0;
+  padding: 10px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font:
+    12px/1.5 'Cascadia Mono',
+    Consolas,
+    monospace;
+  user-select: text;
+}
+
+.error {
+  color: var(--danger);
+}

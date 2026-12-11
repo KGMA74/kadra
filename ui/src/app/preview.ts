@@ -22,6 +22,7 @@ import {
 } from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
+
 import {
   clamp,
   entrance,
@@ -39,6 +40,7 @@ interface Source {
   url: string;
   still: boolean;
   layer: number;
+
   /** Temps pendant lequel le clip reste visible sous la transition du suivant. */
   tail: number;
 }
@@ -51,249 +53,8 @@ const DUCKING = 0.35;
 @Component({
   selector: 'k-preview',
   imports: [Icon],
-  template: `
-    <div class="stage">
-      <div
-        #frame
-        class="frame"
-        [style.aspect-ratio]="ratio()"
-        (pointerdown)="store.selectedId.set(null)"
-      >
-        @for (source of videos(); track source.clip.id) {
-          <div
-            #shot
-            class="shot"
-            [class.whole]="source.clip.framing.fit !== 'cover'"
-            [attr.data-clip]="source.clip.id"
-            [style.z-index]="source.layer"
-            [style.--at]="aim(source.clip)"
-          >
-            @if (source.still) {
-              @if (source.clip.framing.fit === 'blur') {
-                <img class="backdrop" [src]="source.url" alt="" />
-              }
-              <img [src]="source.url" alt="" />
-            } @else {
-              @if (source.clip.framing.fit === 'blur') {
-                <video
-                  #player
-                  class="backdrop"
-                  data-silent="true"
-                  playsinline
-                  preload="auto"
-                  [attr.data-clip]="source.clip.id"
-                  [src]="source.url"
-                ></video>
-              }
-              <video
-                #player
-                playsinline
-                preload="auto"
-                [attr.data-clip]="source.clip.id"
-                [src]="source.url"
-              ></video>
-            }
-          </div>
-        }
-        @for (clip of texts(); track clip.id) {
-          <div
-            #text
-            class="text"
-            [attr.data-clip]="clip.id"
-            [class.selected]="clip.id === store.selectedId()"
-            [style]="textStyle(clip)"
-            (pointerdown)="grabText($event, clip)"
-            (pointermove)="dragText($event)"
-            (pointerup)="dropText()"
-            (pointercancel)="cancelText()"
-            (lostpointercapture)="cancelText()"
-            >@for (part of parts(clip); track $index) {<span
-              [attr.data-part]="part.word ? 'word' : 'space'"
-              [textContent]="part.text"
-            ></span>}</div
-          >
-        }
-        @if (waiting(); as message) {
-          <p class="waiting">{{ message }}</p>
-        }
-        @if (safeZones()) {
-          <div class="zones" aria-hidden="true">
-            <div class="safe"></div>
-            <span class="right">Boutons</span>
-            <span class="bottom">Titre et chaîne</span>
-          </div>
-        }
-      </div>
-      @for (source of audios(); track source.clip.id) {
-        <audio
-          #player
-          preload="auto"
-          [attr.data-clip]="source.clip.id"
-          [src]="source.url"
-        ></audio>
-      }
-    </div>
-
-    <div class="controls">
-      <span class="num">
-        {{ time(playback.playhead()) }}
-        <span class="muted">/ {{ time(store.duration()) }}</span>
-      </span>
-      <div class="buttons">
-        <button
-          class="btn ghost icon"
-          title="Revenir au début"
-          aria-label="Revenir au début"
-          (click)="playback.seek(0)"
-        >
-          <k-icon name="start" />
-        </button>
-        <button
-          class="btn icon"
-          title="Lecture / pause (Espace)"
-          [attr.aria-label]="playback.playing() ? 'Pause' : 'Lecture'"
-          [disabled]="store.duration() === 0"
-          (click)="playback.toggle()"
-        >
-          <k-icon [name]="playback.playing() ? 'pause' : 'play'" />
-        </button>
-      </div>
-      <button
-        class="btn ghost"
-        [class.on]="safeZones()"
-        [attr.aria-pressed]="safeZones()"
-        title="Zones couvertes par l'interface de YouTube Shorts"
-        (click)="safeZones.set(!safeZones())"
-      >
-        <k-icon name="frame" />Zones sûres
-      </button>
-    </div>
-  `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-    }
-    .stage {
-      display: flex;
-      flex: 1;
-      justify-content: center;
-      min-height: 0;
-      padding: 14px 14px 6px;
-    }
-    .frame {
-      position: relative;
-      height: 100%;
-      max-width: 100%;
-      overflow: hidden;
-      border-radius: 4px;
-      background: #000;
-      container-type: size;
-    }
-    .shot {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      background: #000;
-      visibility: hidden;
-      pointer-events: none;
-    }
-    .shot::after {
-      position: absolute;
-      inset: 0;
-      background: #fff;
-      content: '';
-      opacity: var(--flash, 0);
-    }
-    .shot > * {
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: var(--at);
-      transform: scale(var(--zoom, 1));
-      transform-origin: var(--at);
-    }
-    .whole > * {
-      object-fit: contain;
-    }
-    .shot > .backdrop {
-      object-fit: cover;
-      object-position: 50%;
-      filter: blur(2.5cqh);
-      /* Les bords floutés, à demi transparents, restent hors champ. */
-      transform: scale(calc(var(--zoom, 1) * 1.1));
-    }
-    .text {
-      position: absolute;
-      z-index: 50;
-      transform: translate(-50%, -50%);
-      font-family: Arial, 'Liberation Sans', sans-serif;
-      font-weight: 700;
-      line-height: 1.15;
-      text-align: center;
-      white-space: pre;
-      paint-order: stroke fill;
-      cursor: move;
-      touch-action: none;
-    }
-    .text.selected {
-      outline: 1px dashed #fff;
-      outline-offset: 4px;
-    }
-    .waiting {
-      position: absolute;
-      inset: auto 0 50%;
-      z-index: 40;
-      color: var(--muted);
-      text-align: center;
-    }
-    .zones {
-      position: absolute;
-      inset: 0;
-      z-index: 60;
-      pointer-events: none;
-    }
-    /* Marges conseillées par YouTube pour 1080×1920 : haut 288, droite 192, bas 672,
-       gauche 48. Les boutons ne sont qu'à droite : la zone libre n'est pas centrée. */
-    .safe {
-      position: absolute;
-      inset: 15% 17.8% 35% 4.4%;
-      outline: 1px dashed rgb(255 255 255 / 0.6);
-      box-shadow: 0 0 0 100cqh rgb(255 90 79 / 0.2);
-    }
-    .zones span {
-      position: absolute;
-      color: #fff;
-      font-size: 11px;
-      text-shadow: 0 0 3px #000;
-    }
-    .zones .right {
-      right: 8.9%;
-      bottom: 36%;
-      writing-mode: vertical-rl;
-      transform: translateX(50%);
-    }
-    .zones .bottom {
-      bottom: 16%;
-      left: 4.4%;
-    }
-    .controls {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      padding: 4px 14px 10px;
-    }
-    .controls > :last-child {
-      justify-self: end;
-    }
-    .buttons {
-      display: flex;
-      gap: 4px;
-    }
-  `,
+  templateUrl: './preview.html',
+  styleUrl: './preview.css',
 })
 export class Preview {
   protected readonly store = inject(EditorStore);
@@ -332,6 +93,7 @@ export class Preview {
             const url = this.store.fileUrl(media?.proxy_path);
             const still = media?.still ?? false;
             const layer = tracks.length - index;
+
             return url ? [{ clip, track, url, still, layer, tail }] : [];
           }),
       );
@@ -343,8 +105,13 @@ export class Preview {
     },
   );
 
-  protected readonly videos = computed(() => this.sources().filter((s) => s.track.kind === 'video'));
-  protected readonly audios = computed(() => this.sources().filter((s) => s.track.kind === 'audio'));
+  protected readonly videos = computed(() =>
+    this.sources().filter((s) => s.track.kind === 'video'),
+  );
+
+  protected readonly audios = computed(() =>
+    this.sources().filter((s) => s.track.kind === 'audio'),
+  );
 
   protected readonly texts = computed(
     () => {
@@ -379,6 +146,7 @@ export class Preview {
       this.sync();
       request = requestAnimationFrame(loop);
     };
+
     request = requestAnimationFrame(loop);
     inject(DestroyRef).onDestroy(() => cancelAnimationFrame(request));
   }
@@ -389,6 +157,7 @@ export class Preview {
     const playing = this.playback.playing();
     const sources = new Map(this.sources().map((s) => [s.clip.id, s]));
     const isActive = (s: Source) => now >= s.clip.start && now < clipEnd(s.clip) + s.tail;
+
     const voice = this.sources().some(
       (s) => s.track.role === 'voice' && !s.track.muted && isActive(s),
     );
@@ -396,6 +165,7 @@ export class Preview {
     for (const { nativeElement: el } of this.shots()) {
       const source = sources.get(el.dataset['clip'] ?? '');
       if (!source) continue;
+
       el.style.visibility = isActive(source) ? 'visible' : 'hidden';
       const { opacity, x, y, flash } = entrance(source.clip, now);
       el.style.opacity = String(opacity * fadeAt(source.clip, now));
@@ -407,6 +177,7 @@ export class Preview {
     for (const { nativeElement: el } of this.players()) {
       const source = sources.get(el.dataset['clip'] ?? '');
       if (!source) continue;
+
       const { clip, track } = source;
       const active = isActive(source);
       const target = sourceAt(clip, clamp(now, clip.start, clipEnd(clip) + source.tail));
@@ -445,10 +216,12 @@ export class Preview {
     let fade_in = clip.fade_in;
     if (style.animation === 'pop') scale = popScale(local);
     if (style.animation === 'word') scale = popScale(local - (current ? starts[current] : 0));
+
     if (style.animation === 'slide') {
       drop = 3 * (1 - clamp(local / 0.22, 0, 1));
       fade_in = Math.max(fade_in, 0.15);
     }
+
     el.style.opacity = String(fadeAt({ ...clip, fade_in }, now));
     el.style.transform = `translate(-50%, calc(-50% + ${drop}cqh)) scale(${scale})`;
 
@@ -479,6 +252,7 @@ export class Preview {
     const unit = (pixels: number) => `${(pixels / height) * 100}cqh`;
     const moved = this.moved();
     const { x, y } = moved?.id === clip.id ? moved : text;
+
     return {
       left: `${x * 100}%`,
       top: `${y * 100}%`,
@@ -496,6 +270,7 @@ export class Preview {
     this.store.selectedId.set(clip.id);
     const locked = this.store.tracks().find((t) => t.clips.includes(clip))?.locked;
     if (event.button !== 0 || locked) return;
+
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     this.grabbed = { clip, x: event.clientX, y: event.clientY };
   }
@@ -503,11 +278,14 @@ export class Preview {
   protected dragText(event: PointerEvent): void {
     const g = this.grabbed;
     if (!g?.clip.text) return;
+
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
     if (!this.moved() && Math.hypot(dx, dy) < 4) return;
+
     const box = this.frame().nativeElement.getBoundingClientRect();
     const center = (v: number) => (Math.abs(v - 0.5) < 0.015 ? 0.5 : v);
+
     this.moved.set({
       id: g.clip.id,
       x: center(clamp(g.clip.text.x + dx / box.width, 0, 1)),
@@ -517,6 +295,7 @@ export class Preview {
 
   protected cancelText(): void {
     if (!this.grabbed) return;
+
     this.grabbed = null;
     this.moved.set(null);
   }
@@ -525,6 +304,7 @@ export class Preview {
     this.grabbed = null;
     const moved = this.moved();
     if (!moved) return;
+
     await this.store.edit({ type: 'update_text', clip_id: moved.id, x: moved.x, y: moved.y });
     this.moved.set(null);
   }

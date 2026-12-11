@@ -17,6 +17,7 @@ pub fn resolve_inside(root: &Path, path: &Path) -> Result<PathBuf> {
     if path.components().any(|c| c == Component::ParentDir) {
         return Err(forbidden());
     }
+
     let root = dunce::canonicalize(root)?;
     // Ne pas distinguer « absent » de « interdit » hors du projet.
     let full = dunce::canonicalize(root.join(path)).map_err(|_| forbidden())?;
@@ -40,6 +41,7 @@ pub fn sanitize_file_stem(name: &str) -> String {
         })
         .take(80)
         .collect();
+
     let clean = clean.trim_matches([' ', '-']);
     if clean.is_empty() {
         "kadra".into()
@@ -52,10 +54,12 @@ pub fn sanitize_file_stem(name: &str) -> String {
 pub fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let mut candidate = dir.join(format!("{stem}.{ext}"));
     let mut n = 2;
+
     while candidate.exists() {
         candidate = dir.join(format!("{stem}-{n}.{ext}"));
         n += 1;
     }
+
     candidate
 }
 
@@ -69,6 +73,7 @@ mod tests {
         for bad in ["", "../a", "media/../../a", "/etc/passwd"] {
             assert!(!is_safe_relative(Path::new(bad)), "{bad}");
         }
+
         #[cfg(windows)]
         assert!(!is_safe_relative(Path::new(r"C:\a.mp4")));
     }

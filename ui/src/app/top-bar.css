@@ -1,0 +1,38 @@
+:host {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+strong {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved {
+  min-width: 110px;
+}
+
+.group {
+  display: flex;
+  margin: 0 auto;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.active .dot {
+  background: var(--track-voice);
+}
+
+.error .dot {
+  background: var(--accent);
+}

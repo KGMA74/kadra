@@ -61,6 +61,7 @@ export class EditorStore {
   readonly selection = computed<Selection | null>(() => {
     const id = this.selectedId();
     if (!id) return null;
+
     for (const track of this.tracks()) {
       const clip = track.clips.find((c) => c.id === id);
       if (clip) {
@@ -68,6 +69,7 @@ export class EditorStore {
         return { track, clip, media };
       }
     }
+
     return null;
   });
 
@@ -89,6 +91,7 @@ export class EditorStore {
         if (drop.type === 'drop') void this.importFiles(drop.paths);
       }),
     ]);
+
     await this.attempt(async () => {
       const startup = await this.backend.getState();
       this.applyState(startup.state);
@@ -104,10 +107,12 @@ export class EditorStore {
     const sameProject = current?.project.id === state.project.id && current.dir === state.dir;
     // Un état plus ancien peut arriver après la réponse initiale.
     if (sameProject && state.revision < current.revision) return;
+
     if (current && !sameProject) {
       this.selectedId.set(null);
       this.journal.set([]);
     }
+
     this.state.set(state);
   }
 
@@ -117,6 +122,7 @@ export class EditorStore {
         ? jobs.map((j) => (j.id === job.id ? job : j))
         : [...jobs, job],
     );
+
     // Un échec est déjà signalé par l'action qui l'attend.
     const awaited =
       job.kind === 'import' ||
@@ -125,6 +131,7 @@ export class EditorStore {
     if (job.status === 'failed' && !awaited) {
       this.toast(`${job.label} : ${job.error ?? 'échec'}`, true);
     }
+
     if (job.status === 'done' && job.kind === 'export' && this.dialog() !== 'export') {
       this.toast(`Export terminé : ${job.label}`);
     }
@@ -153,7 +160,9 @@ export class EditorStore {
   async undoMcp(): Promise<void> {
     const result = await this.attempt(() => this.backend.undoMcp());
     if (!result) return;
+
     const { undone, remaining } = result;
+
     if (remaining > 0) {
       this.toast(
         `${undone} annulée(s). ${remaining} autre(s) précèdent vos propres modifications : ` +
@@ -201,9 +210,11 @@ export class EditorStore {
     action: () => Promise<T>,
   ): Promise<T | null> {
     if (this.busy()) return null;
+
     this.busy.set(task);
     const result = await this.attempt(action);
     this.busy.set(null);
+
     return result;
   }
 

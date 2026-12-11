@@ -19,6 +19,7 @@ pub fn preset(name: &str) -> Result<TextPatch> {
         highlight_color: Some("#FFD400".into()),
         ..TextPatch::default()
     };
+
     Ok(match name {
         "classic" => style(84.0, "#FFFFFF", "", 6.0, Animation::None),
         "karaoke" => style(88.0, "#FFFFFF", "", 8.0, Animation::Highlight),
@@ -47,18 +48,21 @@ mod tests {
             y: 0.3,
             ..TextStyle::default()
         };
+
         for name in NAMES {
             let patch = TextPatch {
                 preset: Some(name.into()),
                 size: Some(50.0),
                 ..TextPatch::default()
             };
+
             let style = patch.apply(base.clone()).unwrap();
             style.validate().unwrap();
             assert_eq!((style.content.as_str(), style.y), ("Salut", 0.3));
             // Un réglage explicite l'emporte sur le modèle.
             assert_eq!(style.size, 50.0);
         }
+
         assert!(preset("inconnu").is_err());
     }
 }

@@ -1,0 +1,61 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.space {
+  flex: 1;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  min-width: 0;
+}
+
+.heads {
+  padding-top: 26px;
+  border-right: 1px solid var(--line);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 4px 0 12px;
+  border-top: 1px solid var(--line);
+}
+
+.name {
+  flex: 1;
+  color: var(--color);
+}
+
+.head .btn {
+  color: var(--muted);
+}
+
+.head .btn.off {
+  color: var(--accent);
+}
+
+.viewport {
+  min-width: 0;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}

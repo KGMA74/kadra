@@ -1,0 +1,55 @@
+<header>
+  <h2>Médias</h2>
+  <button class="btn" (click)="store.pickMedia()"><k-icon name="plus" />Importer</button>
+</header>
+
+@for (job of copies(); track job.id) {
+  <p class="muted copy">Copie de {{ job.label }}…</p>
+}
+
+<ul>
+  @for (media of store.media(); track media.id) {
+    <li
+      [title]="media.path"
+      (pointerdown)="grab($event, media)"
+      (pointermove)="drag($event)"
+      (pointerup)="drop($event)"
+      (pointercancel)="cancel()"
+      (lostpointercapture)="cancel()"
+      (dblclick)="add(media)"
+    >
+      <div class="thumb" [class.audio]="!video(media)">
+        @if (store.fileUrl(media.thumbnail_path); as url) {
+          <img [src]="url" alt="" draggable="false" />
+        } @else if (!video(media)) {
+          <k-icon name="sound" />
+        }
+      </div>
+
+      <div class="info">
+        <span class="name">{{ name(media) }}</span>
+        <span class="muted num">
+          {{ media.still ? 'Image' : time(media.duration) }}
+          @if (proxyProgress(media); as progress) {
+            · proxy {{ progress }}
+          }
+        </span>
+      </div>
+
+      <button
+        class="btn ghost icon"
+        title="Ajouter à la tête de lecture"
+        [attr.aria-label]="'Ajouter ' + name(media) + ' à la timeline'"
+        (pointerdown)="$event.stopPropagation()"
+        (dblclick)="$event.stopPropagation()"
+        (click)="add(media)"
+      >
+        <k-icon name="plus" />
+      </button>
+    </li>
+  } @empty {
+    <li class="empty muted">
+      Glissez ici vos vidéos, voix, musiques et images. Elles seront copiées dans le projet.
+    </li>
+  }
+</ul>

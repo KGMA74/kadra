@@ -1,0 +1,35 @@
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.option .muted {
+  margin-left: 6px;
+}
+
+.name {
+  display: block;
+  margin-top: 12px;
+}
+
+.hint {
+  margin-top: 10px;
+}
+
+.path {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.error {
+  color: var(--danger);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+progress {
+  margin-top: 8px;
+}

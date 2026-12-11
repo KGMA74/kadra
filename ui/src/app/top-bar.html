@@ -1,0 +1,41 @@
+<button class="btn ghost" title="Ouvrir ou créer un projet" (click)="store.openProject()">
+  <k-icon name="folder" />
+  <strong>{{ store.project()?.name }}</strong>
+</button>
+
+<span class="muted num">{{ format() }}</span>
+<span class="muted saved">{{ store.state()?.dirty ? 'Enregistrement…' : 'Enregistré' }}</span>
+
+<div class="group">
+  <button
+    class="btn ghost icon"
+    [title]="undoTitle()"
+    [attr.aria-label]="undoTitle()"
+    [disabled]="!store.state()?.undo_label"
+    (click)="store.undo()"
+  >
+    <k-icon name="undo" />
+  </button>
+
+  <button
+    class="btn ghost icon"
+    [title]="redoTitle()"
+    [attr.aria-label]="redoTitle()"
+    [disabled]="!store.state()?.redo_label"
+    (click)="store.redo()"
+  >
+    <k-icon name="redo" />
+  </button>
+</div>
+
+<button class="btn ghost pill" [class]="mcp().state" (click)="store.dialog.set('mcp')">
+  <span class="dot"></span>{{ mcp().label }}
+</button>
+
+<button
+  class="btn primary"
+  [disabled]="store.duration() === 0"
+  (click)="store.dialog.set('export')"
+>
+  Exporter
+</button>

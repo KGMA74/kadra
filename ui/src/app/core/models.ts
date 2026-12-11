@@ -8,12 +8,7 @@ export type Animation = 'none' | 'pop' | 'slide' | 'highlight' | 'word' | 'revea
 export type StylePreset = 'classic' | 'karaoke' | 'one_word' | 'bold' | 'boxed' | 'subtle';
 
 export type TransitionKind =
-  | 'crossfade'
-  | 'slide_left'
-  | 'slide_right'
-  | 'slide_up'
-  | 'slide_down'
-  | 'flash';
+  'crossfade' | 'slide_left' | 'slide_right' | 'slide_up' | 'slide_down' | 'flash';
 
 export interface Transition {
   kind: TransitionKind;
@@ -31,6 +26,7 @@ export interface TextStyle {
   y: number;
   animation: Animation;
   highlight_color: string;
+
   /** Début de chaque mot ; ignoré s'il n'y en a pas autant que de mots. */
   word_times: number[];
 }
@@ -78,6 +74,7 @@ export interface MediaItem {
   height: number;
   fps: number;
   has_audio: boolean;
+
   /** Image fixe : `duration` n'est qu'une proposition. */
   still: boolean;
   proxy_path: string | null;
@@ -140,6 +137,7 @@ export interface McpInfo {
   url: string;
   token: string;
   error: string | null;
+
   /** Imports et exports de Claude acceptés sans confirmation. */
   auto_accept: boolean;
 }
@@ -192,6 +190,7 @@ export function sourceAt(clip: Clip, time: number): number {
 export function zoomAt(clip: Clip, time: number): number {
   const { zoom, zoom_end } = clip.framing;
   const progress = (time - clip.start) / clipDuration(clip);
+
   return zoom + (zoom_end - zoom) * Math.max(0, Math.min(progress, 1));
 }
 
@@ -211,11 +210,13 @@ export function fileName(path: string): string {
 export function accepts(track: Track, media: MediaItem): boolean {
   if (track.locked) return false;
   if (track.kind === 'video') return hasVideo(media);
+
   return track.kind === 'audio' && media.has_audio;
 }
 
 export function clipName(clip: Clip, media: MediaItem | undefined): string {
   if (clip.text) return clip.text.content.replace(/\n/g, ' ');
+
   return media ? fileName(media.path) : 'Clip';
 }
 
@@ -224,5 +225,6 @@ export function formatTime(seconds: number): string {
   const tenths = Math.max(0, Math.round(seconds * 10));
   const minutes = Math.floor(tenths / 600);
   const rest = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
+
   return `${minutes}:${rest}`;
 }

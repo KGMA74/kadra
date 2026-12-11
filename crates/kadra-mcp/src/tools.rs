@@ -15,6 +15,7 @@ use kadra_core::{
     speech::{silences_in, CaptionLimits},
     Engine, Error, Result,
 };
+
 use rmcp::{
     handler::server::wrapper::Parameters,
     model::{
@@ -27,6 +28,7 @@ use rmcp::{
     service::RequestContext,
     tool, tool_handler, tool_router, ErrorData, RoleServer, ServerHandler,
 };
+
 use serde::Serialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -61,6 +63,7 @@ impl KadraServer {
         let outcome = work
             .await
             .and_then(|value| Ok(serde_json::to_string(&value)?));
+
         let content = outcome.map(|text| vec![ContentBlock::text(text)]);
         self.report(tool, summary.into(), edit, content)
     }
@@ -77,6 +80,7 @@ impl KadraServer {
                 self.engine.log(tool, summary, true, edit);
                 CallToolResult::success(content)
             }
+
             Err(error) => {
                 let message = error.to_string();
                 let line = if summary.is_empty() {
@@ -84,6 +88,7 @@ impl KadraServer {
                 } else {
                     format!("{summary} : {message}")
                 };
+
                 self.engine.log(tool, line, false, false);
                 CallToolResult::error(vec![ContentBlock::text(message)])
             }
@@ -97,8 +102,10 @@ impl KadraServer {
             if let Some(object) = value.as_object_mut() {
                 object.insert("type".into(), tool.into());
             }
+
             self.engine.edit(EditIntent::from_json(value)?, Origin::Mcp)
         };
+
         self.run(tool, summary, true, work).await
     }
 
@@ -117,6 +124,7 @@ impl KadraServer {
         let Ok((_, clip)) = project.clip(id) else {
             return "clip inconnu".into();
         };
+
         match (&clip.text, clip.media_id.map(|id| project.media(id))) {
             (Some(text), _) => format!("« {} »", text.content.replace('\n', " ")),
             (None, Some(Ok(media))) => media.file_name(),
@@ -141,27 +149,33 @@ impl KadraServer {
     async fn silences(&self, args: SilenceArgs) -> Result<Value> {
         let threshold = args.threshold_db.unwrap_or(-35.0);
         let min_duration = args.min_duration.unwrap_or(0.4);
+
         match (args.media_id, args.clip_id) {
             (Some(media_id), None) => {
                 let silences = self
                     .engine
                     .detect_silences(media_id, threshold, min_duration)
                     .await?;
+
                 Ok(json!({ "time": "media", "silences": silences }))
             }
+
             (None, Some(clip_id)) => {
                 let project = self.engine.state().project;
                 let clip = project.clip(clip_id)?.1.clone();
                 let media_id = clip
                     .media_id
                     .ok_or_else(|| Error::invalid("un clip de texte n'a pas de son"))?;
+
                 let silences = self
                     .engine
                     .detect_silences(media_id, threshold, min_duration)
                     .await?;
+
                 let silences = silences_in(&clip, &silences);
                 Ok(json!({ "time": "timeline", "silences": silences }))
             }
+
             _ => Err(Error::invalid("précise media_id ou clip_id, l'un des deux")),
         }
     }
@@ -172,17 +186,20 @@ impl KadraServer {
                 "demande de 1 à {MAX_FRAMES} images à la fois"
             )));
         }
+
         let mut content = Vec::new();
         for time in times {
             let png = self.engine.frame_png(*time).await?;
             if times.len() > 1 {
                 content.push(ContentBlock::text(format!("{time:.2} s")));
             }
+
             content.push(ContentBlock::image(
                 BASE64_STANDARD.encode(png),
                 "image/png",
             ));
         }
+
         Ok(content)
     }
 }
@@ -282,6 +299,7 @@ impl KadraServer {
             (None, Some(id)) => self.clip_name(id),
             _ => String::new(),
         };
+
         self.run("detect_silences", name, false, self.silences(args))
             .await
     }
@@ -321,6 +339,7 @@ impl KadraServer {
             self.engine
                 .start_transcription(args.media_id, args.language.as_deref())
         };
+
         self.run("transcribe", name, false, work).await
     }
 
@@ -339,12 +358,14 @@ impl KadraServer {
                         "words": transcript.words,
                     }))
                 }
+
                 None => Ok(json!({
                     "time": "timeline",
                     "words": self.engine.timeline_words(),
                 })),
             }
         };
+
         self.run("get_transcript", "", false, work).await
     }
 
@@ -369,6 +390,7 @@ impl KadraServer {
             max_words: args.max_words.unwrap_or(limits.max_words),
             max_chars: args.max_chars.unwrap_or(limits.max_chars),
         };
+
         let style = TextPatch {
             preset: args.preset.and_then(|p| name_of(&p)),
             animation: args.animation.and_then(|a| {
@@ -384,10 +406,12 @@ impl KadraServer {
             y: args.y,
             ..TextPatch::default()
         };
+
         let work = async {
             let captions = self.engine.add_captions(limits, style, Origin::Mcp)?;
             Ok(json!({ "captions": captions }))
         };
+
         self.run("add_captions", "", true, work).await
     }
 
@@ -405,8 +429,10 @@ impl KadraServer {
             self.engine
                 .confirm("Importer ce fichier ?".into(), args.path.clone())
                 .await?;
+
             self.engine.import_media(path, Origin::Mcp).await
         };
+
         self.run("import_media", &args.path, true, work).await
     }
 
@@ -420,10 +446,12 @@ impl KadraServer {
             .label
             .clone()
             .unwrap_or_else(|| format!("{} modifications", args.actions.len()));
+
         let work = async {
             let actions = args.actions.into_iter().map(Value::Object).collect();
             self.engine.edit_batch(actions, args.label, Origin::Mcp)
         };
+
         self.run("edit_batch", summary, true, work).await
     }
 
@@ -566,13 +594,16 @@ impl KadraServer {
             PresetArg::Shorts => (Preset::Shorts, "Shorts 1080×1920"),
             PresetArg::Youtube => (Preset::Youtube, "YouTube 1920×1080"),
         };
+
         let work = async {
             self.engine
                 .confirm("Exporter la vidéo ?".into(), label.into())
                 .await?;
+
             self.engine
                 .start_render(Quality::Export(preset), args.file_name.as_deref())
         };
+
         self.run("export", label, false, work).await
     }
 
@@ -605,8 +636,10 @@ impl KadraServer {
             if matches!(job.kind, JobKind::Import | JobKind::Proxy) {
                 return Err(Error::invalid("cette tâche ne s'annule pas"));
             }
+
             self.engine.jobs().cancel(job.id)
         };
+
         self.run("cancel_job", "", false, work).await
     }
 }
@@ -622,6 +655,7 @@ impl KadraServer {
             if job.status != JobStatus::Running || tokio::time::Instant::now() >= deadline {
                 return Ok(json!(job));
             }
+
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
@@ -676,6 +710,7 @@ impl ServerHandler for KadraServer {
             .enable_prompts()
             .enable_resources()
             .build();
+
         ServerConfig::new(capabilities)
             .with_server_info(
                 Implementation::new("kadra", env!("CARGO_PKG_VERSION")).with_title("Kadra"),
@@ -691,6 +726,7 @@ impl ServerHandler for KadraServer {
         let project = Resource::new("kadra://project", "Project")
             .with_description("Timeline and media of the open project")
             .with_mime_type("application/json");
+
         let media = self.engine.state().project.media;
         let resources = std::iter::once(project)
             .chain(media.iter().map(|m| {
@@ -698,6 +734,7 @@ impl ServerHandler for KadraServer {
                     .with_mime_type("application/json")
             }))
             .collect();
+
         Ok(ListResourcesResult::with_all_items(resources))
     }
 
@@ -709,6 +746,7 @@ impl ServerHandler for KadraServer {
         let media = ResourceTemplate::new("kadra://media/{id}", "Media")
             .with_description("Details of an imported media")
             .with_mime_type("application/json");
+
         Ok(ListResourceTemplatesResult::with_all_items(vec![media]))
     }
 
@@ -726,10 +764,13 @@ impl ServerHandler for KadraServer {
                 let project = self.engine.state().project;
                 json!(project.media(id).map_err(|_| unknown())?)
             }
+
             None => return Err(unknown()),
         };
+
         let contents = ResourceContents::text(value.to_string(), request.uri)
             .with_mime_type("application/json");
+
         Ok(ReadResourceResult::new(vec![contents]).into())
     }
 }

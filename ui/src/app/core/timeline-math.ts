@@ -9,6 +9,7 @@ export function snapTargets(tracks: Track[], exceptId: string | null, playhead: 
     .flatMap((t) => t.clips)
     .filter((c) => c.id !== exceptId)
     .flatMap((c) => [c.start, clipEnd(c)]);
+
   return [0, playhead, ...edges];
 }
 
@@ -16,6 +17,7 @@ export function snapTargets(tracks: Track[], exceptId: string | null, playhead: 
 export function snap(time: number, targets: number[], tolerance: number): number {
   let best = time;
   let distance = tolerance;
+
   for (const target of targets) {
     const d = Math.abs(target - time);
     if (d <= distance) {
@@ -23,6 +25,7 @@ export function snap(time: number, targets: number[], tolerance: number): number
       distance = d;
     }
   }
+
   return best;
 }
 
@@ -37,9 +40,11 @@ export function snapMove(
   const byEnd = snap(start + duration, targets, tolerance) - duration;
   const startMoved = byStart !== start;
   const endMoved = Math.abs(byEnd - start) > EPSILON;
+
   if (startMoved && endMoved) {
     return Math.abs(byStart - start) <= Math.abs(byEnd - start) ? byStart : byEnd;
   }
+
   return endMoved ? byEnd : byStart;
 }
 
@@ -53,14 +58,17 @@ export function nearestFree(
   const others = clips.filter((c) => c.id !== exceptId).sort((a, b) => a.start - b.start);
   let best = Infinity;
   let gapStart = 0;
+
   for (const gapEnd of [...others.map((c) => c.start), Infinity]) {
     if (gapEnd - gapStart >= duration - EPSILON) {
       const candidate = Math.max(gapStart, Math.min(start, gapEnd - duration));
       if (Math.abs(candidate - start) < Math.abs(best - start)) best = candidate;
     }
+
     const next = others.find((c) => c.start === gapEnd);
     if (next) gapStart = Math.max(gapStart, clipEnd(next));
   }
+
   return best;
 }
 
@@ -74,18 +82,23 @@ export function trimBounds(
 ): { start: number; end: number } {
   const others = clips.filter((c) => c.id !== clip.id);
   const end = clipEnd(clip);
+
   if (edge === 'start') {
     const previous = Math.max(
       0,
       ...others.filter((c) => c.start < clip.start).map((c) => clipEnd(c)),
     );
+
     const source = mediaDuration === null ? 0 : clip.start - clip.in_point / clip.speed;
+
     return { start: clamp(time, Math.max(previous, source), end - MIN_CLIP), end };
   }
+
   const next = Math.min(
     Infinity,
     ...others.filter((c) => c.start >= end - EPSILON).map((c) => c.start),
   );
+
   const source =
     mediaDuration === null ? Infinity : clip.start + (mediaDuration - clip.in_point) / clip.speed;
   return {
@@ -100,8 +113,10 @@ export function clipToSplit(tracks: Track[], selectedId: string | null, at: numb
     .filter((t) => !t.locked)
     .flatMap((t) => t.clips.map((clip) => ({ clip, kind: t.kind })))
     .filter(({ clip }) => at >= clip.start + MIN_CLIP && at <= clipEnd(clip) - MIN_CLIP);
+
   const selected = under.find(({ clip }) => clip.id === selectedId);
   const video = under.find(({ kind }) => kind === 'video');
+
   return (selected ?? video ?? under[0])?.clip ?? null;
 }
 
@@ -117,6 +132,7 @@ export function fadeAt(clip: Clip, time: number): number {
   const left = clipDuration(clip) - local;
   const rise = clip.fade_in > 0 ? local / clip.fade_in : 1;
   const fall = clip.fade_out > 0 ? left / clip.fade_out : 1;
+
   return clamp(Math.min(rise, fall), 0, 1);
 }
 
@@ -124,6 +140,7 @@ export function fadeAt(clip: Clip, time: number): number {
 export function tailOf(clip: Clip, next: Clip | undefined): number {
   const transition = next?.transition;
   if (!next || !transition || transition.kind === 'flash') return 0;
+
   return Math.abs(next.start - clipEnd(clip)) < 0.02 ? transition.duration : 0;
 }
 
@@ -134,6 +151,7 @@ export function entrance(
 ): { opacity: number; x: number; y: number; flash: number } {
   const state = { opacity: 1, x: 0, y: 0, flash: 0 };
   if (!clip.transition) return state;
+
   const { kind, duration } = clip.transition;
   const progress = clamp((time - clip.start) / duration, 0, 1);
   const left = (1 - progress) ** 3;
@@ -143,6 +161,7 @@ export function entrance(
   if (kind === 'slide_right') state.x = -left;
   if (kind === 'slide_up') state.y = left;
   if (kind === 'slide_down') state.y = -left;
+
   return state;
 }
 
@@ -159,13 +178,17 @@ export function wordStarts(style: TextStyle, duration: number): number[] {
   const words = textParts(style.content)
     .filter((p) => p.word)
     .map((p) => p.text);
+
   if (style.word_times.length === words.length) return style.word_times;
+
   const weight = (word: string) => [...word].length + 1;
   const total = words.reduce((sum, word) => sum + weight(word), 0);
   let before = 0;
+
   return words.map((word) => {
     const start = (duration * before) / total;
     before += weight(word);
+
     return start;
   });
 }
@@ -176,6 +199,7 @@ export function wordAt(starts: number[], local: number): number {
   starts.forEach((start, i) => {
     if (start <= local) index = i;
   });
+
   return index;
 }
 
@@ -183,6 +207,7 @@ export function wordAt(starts: number[], local: number): number {
 export function popScale(local: number): number {
   if (local < 0.12) return 0.7 + (0.36 * Math.max(0, local)) / 0.12;
   if (local < 0.2) return 1.06 - (0.06 * (local - 0.12)) / 0.08;
+
   return 1;
 }
 

@@ -1,0 +1,61 @@
+<dialog kModal aria-labelledby="mcp-title" (closed)="store.dialog.set(null)">
+  <h2 id="mcp-title">Connexion MCP</h2>
+  @if (store.mcp(); as mcp) {
+    @if (mcp.error) {
+      <p class="error">{{ mcp.error }}. Choisissez un autre port.</p>
+    } @else {
+      <p>
+        Claude peut modifier ce montage tant que Kadra est ouvert. Vous pouvez annuler tout ce qu'il
+        fait.
+      </p>
+    }
+
+    <label class="check">
+      <input
+        #auto
+        type="checkbox"
+        [checked]="mcp.auto_accept"
+        (change)="store.setAutoAccept(auto.checked)"
+      />
+
+      <span>
+        Accepter sans demander
+        <span class="muted">
+          Claude importe les fichiers du dossier du projet et exporte sans votre accord.
+        </span>
+      </span>
+    </label>
+
+    <label class="port">
+      Port
+      <input #port type="number" min="1024" max="65535" [value]="mcp.port" />
+      <button class="btn" (click)="store.setMcpPort(port.valueAsNumber)">Appliquer</button>
+    </label>
+
+    @if (!mcp.error) {
+      @for (snippet of snippets(); track snippet.id) {
+        <section>
+          <header>
+            <h3>{{ snippet.title }}</h3>
+            <button class="btn" (click)="copy(snippet.id, snippet.text)">
+              {{ copied() === snippet.id ? 'Copié' : 'Copier' }}
+            </button>
+          </header>
+
+          <p class="muted">{{ snippet.help }}</p>
+          <pre>{{ snippet.text }}</pre>
+        </section>
+      }
+
+      <p class="muted">
+        Le jeton donne accès à ce montage : ne le partagez pas. Un nouveau jeton déconnecte Claude
+        jusqu'à ce que vous le recopiiez.
+      </p>
+    }
+  }
+
+  <div class="actions">
+    <button class="btn" (click)="store.regenerateMcpToken()">Nouveau jeton</button>
+    <button class="btn primary" (click)="store.dialog.set(null)">Fermer</button>
+  </div>
+</dialog>

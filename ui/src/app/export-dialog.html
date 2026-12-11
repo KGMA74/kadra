@@ -1,0 +1,74 @@
+<dialog kModal aria-labelledby="export-title" (closed)="close()">
+  <h2 id="export-title">Exporter la vidéo</h2>
+
+  @if (job(); as j) {
+    @switch (j.status) {
+      @case ('running') {
+        <p>
+          {{ j.label }} : <span class="num">{{ percent(j.progress) }}</span>
+        </p>
+
+        <progress [value]="j.progress" max="1"></progress>
+        <p class="muted hint">Vous pouvez fermer cette fenêtre, l'export continue.</p>
+      }
+
+      @case ('done') {
+        <p>Export terminé.</p>
+        <p class="muted path">{{ j.output }}</p>
+      }
+
+      @case ('cancelled') {
+        <p>Export annulé.</p>
+      }
+
+      @default {
+        <p class="error">{{ j.error }}</p>
+      }
+    }
+
+    <div class="actions">
+      @if (j.status === 'running') {
+        <button class="btn" (click)="store.cancelJob(j.id)">Annuler l'export</button>
+      } @else {
+        <button class="btn" (click)="jobId.set(null)">Nouvel export</button>
+      }
+
+      @if (j.status === 'done') {
+        <button class="btn" (click)="store.reveal(j.id)">Afficher dans le dossier</button>
+      }
+
+      <button class="btn primary" (click)="close()">Fermer</button>
+    </div>
+  } @else {
+    @for (option of presets; track option.id) {
+      <label class="option">
+        <input
+          type="radio"
+          name="preset"
+          [checked]="preset() === option.id"
+          (change)="preset.set(option.id)"
+        />
+
+        <span>
+          {{ option.name }}
+          <span class="muted">{{ option.detail }}</span>
+        </span>
+      </label>
+    }
+
+    <label class="name">
+      Nom du fichier
+      <input
+        type="text"
+        maxlength="60"
+        [value]="name()"
+        (input)="name.set($any($event.target).value)"
+      />
+    </label>
+
+    <div class="actions">
+      <button class="btn" (click)="close()">Annuler</button>
+      <button class="btn primary" [disabled]="starting()" (click)="start()">Exporter</button>
+    </div>
+  }
+</dialog>

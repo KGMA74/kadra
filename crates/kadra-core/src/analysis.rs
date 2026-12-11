@@ -32,13 +32,16 @@ pub async fn detect_silences(
             "le seuil de silence doit être entre -90 et 0 dB",
         ));
     }
+
     if !(0.05..=60.0).contains(&min_duration) {
         return Err(Error::invalid(
             "la durée minimale doit être entre 0,05 et 60 s",
         ));
     }
+
     let filter = format!("silencedetect=noise={threshold_db:.1}dB:d={min_duration:.3}");
     let log = ffmpeg.analyze_audio(source, &filter).await?;
+
     Ok(parse_silences(&log, duration))
 }
 
@@ -51,8 +54,10 @@ fn parse_silences(log: &str, duration: f64) -> Vec<Silence> {
             .parse()
             .ok()
     };
+
     let mut silences = Vec::new();
     let mut open: Option<f64> = None;
+
     for line in log.lines().filter(|l| l.contains("silencedetect")) {
         if let Some(start) = value(line, "silence_start:") {
             open = Some(start.max(0.0));
@@ -63,12 +68,14 @@ fn parse_silences(log: &str, duration: f64) -> Vec<Silence> {
             }
         }
     }
+
     if let Some(start) = open {
         silences.push(Silence {
             start,
             end: duration,
         });
     }
+
     silences.retain(|s| s.end > s.start);
     silences
 }
@@ -77,6 +84,7 @@ pub async fn loudness(ffmpeg: &Ffmpeg, source: &Path) -> Result<Loudness> {
     let log = ffmpeg
         .analyze_audio(source, "loudnorm=print_format=json")
         .await?;
+
     parse_loudness(&log).ok_or_else(|| Error::Ffmpeg("mesure de loudness illisible".into()))
 }
 
@@ -89,6 +97,7 @@ fn parse_loudness(log: &str) -> Option<Loudness> {
         let value: f64 = json.get(key)?.as_str()?.parse().ok()?;
         Some(value.clamp(-120.0, 120.0))
     };
+
     Some(Loudness {
         integrated_lufs: number("input_i")?,
         range_lu: number("input_lra")?,
@@ -114,6 +123,7 @@ size=N/A time=00:00:01
             parse_silences(log, 10.0),
             vec![s(0.0, 0.8), s(3.25, 4.1), s(9.5, 10.0)]
         );
+
         assert!(parse_silences("", 10.0).is_empty());
     }
 
@@ -131,6 +141,7 @@ size=N/A time=00:00:01
             (l.integrated_lufs, l.range_lu, l.true_peak_db),
             (-21.75, 3.1, -4.02)
         );
+
         let silent = r#"{"input_i":"-inf","input_tp":"-inf","input_lra":"0.00"}"#;
         assert_eq!(parse_loudness(silent).unwrap().integrated_lufs, -120.0);
     }

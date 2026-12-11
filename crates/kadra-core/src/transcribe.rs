@@ -10,6 +10,7 @@ use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
 };
+
 use tokio_util::sync::CancellationToken;
 
 use crate::{Error, Result};
@@ -66,6 +67,7 @@ impl Whisper {
         let threads = std::thread::available_parallelism()
             .map_or(4, |n| n.get() / 2)
             .clamp(1, 8);
+
         let mut command = Command::new(&self.program);
         command
             .current_dir(work)
@@ -82,23 +84,28 @@ impl Whisper {
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
+
         let mut child = command.spawn()?;
         let Some(stderr) = child.stderr.take() else {
             return Err(Error::Whisper("sortie du processus indisponible".into()));
         };
+
         let mut lines = BufReader::new(stderr).split(b'\n');
         let mut last = String::new();
+
         loop {
             tokio::select! {
                 () = cancel.cancelled() => {
                     child.kill().await?;
                     return Err(Error::Cancelled);
                 }
+
                 line = lines.next_segment() => match line? {
                     Some(line) => {
                         let line = String::from_utf8_lossy(&line).trim().to_owned();
@@ -108,16 +115,20 @@ impl Whisper {
                             last = line;
                         }
                     }
+
                     None => break,
                 },
             }
         }
+
         if !child.wait().await?.success() {
             return Err(Error::Whisper(last));
         }
+
         let json = tokio::fs::read(work.join("out.json"))
             .await
             .map_err(|_| Error::Whisper(format!("aucun résultat. {last}")))?;
+
         parse_output(&json)
     }
 }
@@ -126,6 +137,7 @@ impl Whisper {
 pub fn check_language(language: Option<&str>) -> Result<String> {
     let language = language.map_or("auto", str::trim).to_ascii_lowercase();
     let valid = matches!(language.len(), 2..=4) && language.bytes().all(|b| b.is_ascii_lowercase());
+
     if valid {
         Ok(language)
     } else {
@@ -138,6 +150,7 @@ pub fn check_language(language: Option<&str>) -> Result<String> {
 fn parse_progress(line: &str) -> Option<f64> {
     let (_, value) = line.split_once("progress =")?;
     let percent: f64 = value.trim().trim_end_matches('%').trim().parse().ok()?;
+
     Some((percent / 100.0).clamp(0.0, 1.0))
 }
 
@@ -163,6 +176,7 @@ struct Segment {
 #[derive(Deserialize)]
 struct Token {
     text: String,
+
     /// Centièmes de seconde, négatif si inconnu.
     #[serde(default = "unknown")]
     t_dtw: i64,
@@ -183,6 +197,7 @@ impl Segment {
             .tokens
             .iter()
             .find(|t| t.t_dtw >= 0 && !t.text.starts_with('['));
+
         match token {
             Some(token) => {
                 let start = (token.t_dtw as f64 / 100.0 - DTW_DELAY).max(0.0);
@@ -190,6 +205,7 @@ impl Segment {
                 // Une durée surestimée ferait déborder le mot d'un clip coupé juste après.
                 (start, start + 0.1 + 0.05 * letters)
             }
+
             None => {
                 let start = self.offsets.from as f64 / 1000.0;
                 (start, (self.offsets.to as f64 / 1000.0).max(start + 0.05))
@@ -209,6 +225,7 @@ fn parse_output(json: &[u8]) -> Result<Transcript> {
     // whisper peut couper un caractère accentué en deux : JSON pas toujours en UTF-8.
     let output: Output = serde_json::from_str(&String::from_utf8_lossy(json))
         .map_err(|error| Error::Whisper(format!("résultat illisible : {error}")))?;
+
     let mut words: Vec<Word> = Vec::new();
     for segment in output.transcription {
         let text = segment.text.trim();
@@ -216,6 +233,7 @@ fn parse_output(json: &[u8]) -> Result<Transcript> {
         if text.is_empty() || text.starts_with(['[', '(', '*']) || text.ends_with([']', ')']) {
             continue;
         }
+
         let (start, end) = segment.span();
         if !text.chars().any(char::is_alphanumeric) {
             // Ponctuation seule : elle appartient au mot précédent.
@@ -223,24 +241,30 @@ fn parse_output(json: &[u8]) -> Result<Transcript> {
                 if text.starts_with(['?', '!', ':', ';', '»']) {
                     last.text.push('\u{a0}');
                 }
+
                 last.text.push_str(text);
             }
+
             continue;
         }
+
         words.push(Word {
             start,
             end,
             text: text.to_owned(),
         });
     }
+
     // Deux mots ne se chevauchent pas.
     for i in 1..words.len() {
         let next = words[i].start;
         let previous = &mut words[i - 1];
+
         if previous.end > next {
             previous.end = next.max(previous.start);
         }
     }
+
     Ok(Transcript {
         language: output
             .result
@@ -271,6 +295,7 @@ mod tests {
             .iter()
             .map(|w| (w.text.as_str(), w.start, w.end))
             .collect();
+
         assert_eq!(
             words,
             [
@@ -319,6 +344,7 @@ mod tests {
         assert_eq!(parse_progress("whisper_init"), None);
         assert_eq!(check_language(None).unwrap(), "auto");
         assert_eq!(check_language(Some("FR")).unwrap(), "fr");
+
         for bad in ["", "-x", "français", "../a"] {
             assert!(check_language(Some(bad)).is_err(), "{bad}");
         }

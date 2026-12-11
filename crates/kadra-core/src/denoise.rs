@@ -44,13 +44,16 @@ pub fn denoise_file(source: &Path, target: &Path, tick: impl FnMut(f64) -> bool)
         .chunks_exact(4)
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect();
+
     if samples.is_empty() {
         return Err(Error::invalid("ce média n'a pas de son"));
     }
+
     let mut clean = denoise(&samples, tick).ok_or(Error::Cancelled)?;
     level(&mut clean);
     let bytes: Vec<u8> = clean.iter().flat_map(|s| s.to_le_bytes()).collect();
     std::fs::write(target, bytes)?;
+
     Ok(())
 }
 
@@ -62,6 +65,7 @@ fn denoise(samples: &[f32], mut tick: impl FnMut(f64) -> bool) -> Option<Vec<f32
     let window: Vec<f32> = (0..FRAME)
         .map(|i| (0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / FRAME as f32).cos()).sqrt())
         .collect();
+
     let frames = samples.len() / HOP + 4;
     let mut buffer = vec![Complex32::default(); FRAME];
     // La trame `t` commence trois pas avant `t * HOP`, pour couvrir aussi le début.
@@ -72,22 +76,27 @@ fn denoise(samples: &[f32], mut tick: impl FnMut(f64) -> bool) -> Option<Vec<f32
                 .and_then(|at| samples.get(at))
                 .copied()
                 .unwrap_or(0.0);
+
             *value = Complex32::new(sample * window[i], 0.0);
         }
     };
 
     let mut smooth = vec![0.0_f32; BINS];
     let mut rows: Vec<f32> = Vec::with_capacity((frames / ROW_STEP + 1) * BINS);
+
     for t in 0..frames {
         load(t, &mut buffer);
         forward.process(&mut buffer);
         let keep = if t == 0 { 0.0 } else { 0.7 };
+
         for (s, value) in smooth.iter_mut().zip(&buffer) {
             *s = keep * *s + (1.0 - keep) * (value.norm_sqr() + 1e-12);
         }
+
         if t % ROW_STEP == 0 {
             rows.extend_from_slice(&smooth);
         }
+
         if t % 64 == 0 && !tick(0.3 * t as f64 / frames as f64) {
             return None;
         }
@@ -99,6 +108,7 @@ fn denoise(samples: &[f32], mut tick: impl FnMut(f64) -> bool) -> Option<Vec<f32
     let mut output = vec![0.0_f32; (frames + 4) * HOP];
     let mut previous = vec![1.0_f32; BINS];
     let mut gains = vec![0.0_f32; BINS];
+
     for t in 0..frames {
         load(t, &mut buffer);
         forward.process(&mut buffer);
@@ -106,6 +116,7 @@ fn denoise(samples: &[f32], mut tick: impl FnMut(f64) -> bool) -> Option<Vec<f32
         let before = &anchors[(t / ANCHOR_STEP).min(last)];
         let after = &anchors[(t / ANCHOR_STEP + 1).min(last)];
         let mix = (t % ANCHOR_STEP) as f32 / ANCHOR_STEP as f32;
+
         for k in 0..BINS {
             let noise = before[k] * (1.0 - mix) + after[k] * mix;
             let ratio = (buffer[k].norm_sqr() + 1e-12) / noise;
@@ -114,23 +125,28 @@ fn denoise(samples: &[f32], mut tick: impl FnMut(f64) -> bool) -> Option<Vec<f32
             gains[k] = gain.max(FLOOR);
             previous[k] = (gain * gain * ratio).min(1e4);
         }
+
         for k in 0..BINS {
             let (left, right) = (gains[k.saturating_sub(1)], gains[(k + 1).min(BINS - 1)]);
             let value = buffer[k] * ((left + 2.0 * gains[k] + right) / 4.0);
             buffer[k] = value;
+
             if k > 0 && k < FRAME / 2 {
                 buffer[FRAME - k] = value.conj();
             }
         }
+
         inverse.process(&mut buffer);
         // Quatre trames se recouvrent (somme des fenêtres : 2).
         for (i, value) in buffer.iter().enumerate() {
             output[t * HOP + i] += value.re * window[i] / (2 * FRAME) as f32;
         }
+
         if t % 64 == 0 && !tick(0.6 + 0.4 * t as f64 / frames as f64) {
             return None;
         }
     }
+
     Some(output[3 * HOP..3 * HOP + samples.len()].to_vec())
 }
 
@@ -143,6 +159,7 @@ fn noise_levels(
     let count = rows.len() / BINS;
     let mut anchors = Vec::with_capacity(frames / ANCHOR_STEP + 1);
     let mut values = Vec::new();
+
     for t in (0..frames).step_by(ANCHOR_STEP) {
         let center = t / ROW_STEP;
         let range = center.saturating_sub(REACH)..(center + REACH).min(count);
@@ -154,6 +171,7 @@ fn noise_levels(
                 BIAS * *values.select_nth_unstable_by(rank, f32::total_cmp).1
             })
             .collect();
+
         // Lissé entre fréquences voisines, contre les gazouillis.
         anchors.push(
             (0..BINS)
@@ -163,10 +181,12 @@ fn noise_levels(
                 })
                 .collect(),
         );
+
         if !tick(0.3 + 0.3 * t as f64 / frames as f64) {
             return None;
         }
     }
+
     Some(anchors)
 }
 
@@ -176,8 +196,10 @@ fn level(samples: &mut [f32]) {
         .chunks(SAMPLE_RATE as usize / 20)
         .map(|c| (c.iter().map(|s| s * s).sum::<f32>() / c.len() as f32).sqrt())
         .collect();
+
     powers.sort_by(f32::total_cmp);
     let speech = powers.get(powers.len() * 9 / 10).copied().unwrap_or(0.0);
+
     if speech > 1e-5 {
         let gain = (SPEECH_LEVEL / speech).min(30.0);
         samples.iter_mut().for_each(|s| *s *= gain);
@@ -197,11 +219,13 @@ mod tests {
             .map(|i| {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 let random = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+
                 let voice = if (i / (RATE / 4)).is_multiple_of(2) {
                     0.3 * (std::f32::consts::TAU * 440.0 * i as f32 / RATE as f32).sin()
                 } else {
                     0.0
                 };
+
                 voice + noise * random
             })
             .collect()
@@ -218,10 +242,12 @@ mod tests {
         let before = noisy(0.05);
         let after = denoise(&before, |_| true).unwrap();
         assert_eq!(after.len(), before.len());
+
         for n in [2, 4] {
             let change = db(&after, n) - db(&before, n);
             assert!(change.abs() < 1.5, "voix : {change} dB");
         }
+
         for n in [3, 5] {
             let change = db(&after, n) - db(&before, n);
             assert!(change < -12.0, "bruit : {change} dB");

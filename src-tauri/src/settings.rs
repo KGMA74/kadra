@@ -14,8 +14,10 @@ const FILE: &str = "settings.json";
 pub struct Settings {
     pub last_project: Option<PathBuf>,
     pub mcp_port: u16,
+
     /// Gardé d'un lancement à l'autre, pour ne pas avoir à reconnecter Claude.
     pub mcp_token: Option<String>,
+
     /// Ne plus confirmer les imports et exports demandés par Claude.
     pub auto_accept: bool,
 }
@@ -42,6 +44,7 @@ impl SettingsStore {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+
         Self {
             dir,
             settings: Mutex::new(settings),
@@ -58,10 +61,12 @@ impl SettingsStore {
     pub fn update(&self, change: impl FnOnce(&mut Settings)) {
         let mut settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
         change(&mut settings);
+
         let result = std::fs::create_dir_all(&self.dir).and_then(|()| {
             let json = serde_json::to_vec_pretty(&*settings)?;
             std::fs::write(self.dir.join(FILE), json)
         });
+
         if let Err(error) = result {
             tracing::error!(%error, "réglages non enregistrés");
         }

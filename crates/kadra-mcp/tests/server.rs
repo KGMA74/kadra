@@ -6,6 +6,7 @@ use std::{path::Path, sync::Arc};
 
 use kadra_core::{command::Origin, engine::Event, ffmpeg::Ffmpeg, Engine};
 use kadra_mcp::{generate_token, serve, ServerHandle};
+
 use rmcp::{
     model::{
         CallToolRequestParams, CallToolResult, GetPromptRequestParams, ReadResourceRequestParams,
@@ -16,6 +17,7 @@ use rmcp::{
     },
     RoleClient, ServiceExt,
 };
+
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -32,12 +34,14 @@ async fn start() -> Option<Harness> {
         eprintln!("ffmpeg absent : test ignoré");
         return None;
     };
+
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::new(ffmpeg, &[binaries], dir.path()).unwrap();
     let token = generate_token();
     let server = serve(Arc::clone(&engine), 0, token.clone()).await.unwrap();
     let config = StreamableHttpClientTransportConfig::with_uri(url(&server)).auth_header(token);
     let client = ().serve(StreamableHttpClientTransport::from_config(config)).await.unwrap();
+
     Some(Harness {
         engine,
         client,
@@ -76,6 +80,7 @@ impl Harness {
     fn answer_next(&self, accepted: bool) {
         let mut events = self.engine.subscribe();
         let engine = Arc::clone(&self.engine);
+
         tokio::spawn(async move {
             while let Ok(event) = events.recv().await {
                 if let Event::Confirm(request) = event {
@@ -93,6 +98,7 @@ impl Harness {
             .map(|i| {
                 let loud = i / rate != 1;
                 let value = (f64::from(i) * 0.15).sin() * 12_000.0;
+
                 if loud {
                     value as i16
                 } else {
@@ -100,6 +106,7 @@ impl Harness {
                 }
             })
             .collect();
+
         let size = samples.len() as u32 * 2;
         let mut wav = Vec::new();
         wav.extend(b"RIFF");
@@ -128,6 +135,7 @@ async fn lists_everything_from_the_spec() {
         .into_iter()
         .map(|t| t.name.to_string())
         .collect();
+
     tools.sort();
     let mut expected = vec![
         "list_files",
@@ -167,6 +175,7 @@ async fn lists_everything_from_the_spec() {
         "export",
         "get_job",
     ];
+
     expected.sort_unstable();
     assert_eq!(tools, expected);
 
@@ -177,10 +186,12 @@ async fn lists_everything_from_the_spec() {
 
     let resources = h.client.list_all_resources().await.unwrap();
     assert_eq!(resources[0].uri, "kadra://project");
+
     for uri in ["kadra://media/nope", "kadra://autre", "file:///etc/passwd"] {
         let request = ReadResourceRequestParams::new(uri);
         assert!(h.client.read_resource(request).await.is_err(), "{uri}");
     }
+
     let request = ReadResourceRequestParams::new("kadra://project");
     assert!(h.client.read_resource(request).await.is_ok());
 }
@@ -196,13 +207,16 @@ async fn cuts_a_silence_then_user_undoes_everything() {
     let added = h
         .ok("add_clip", json!({"media_id": media["id"], "start": 2.0}))
         .await;
+
     let clip = &added["clip_id"];
     let found = h.ok("detect_silences", json!({"clip_id": clip})).await;
     let silence = &found["silences"][0];
+
     let (start, end) = (
         silence["start"].as_f64().unwrap(),
         silence["end"].as_f64().unwrap(),
     );
+
     assert!(
         (start - 3.0).abs() < 0.05 && (end - 4.0).abs() < 0.05,
         "{found}"
@@ -210,9 +224,11 @@ async fn cuts_a_silence_then_user_undoes_everything() {
 
     h.ok("split_clip", json!({"clip_id": clip, "at": end}))
         .await;
+
     let middle = h
         .ok("split_clip", json!({"clip_id": clip, "at": start}))
         .await;
+
     h.ok(
         "remove_clip",
         json!({"clip_id": middle["clip_id"], "ripple": true}),
@@ -257,6 +273,7 @@ async fn finds_files_and_edits_in_one_step() {
             ]}),
         )
         .await;
+
     assert_eq!(batch["label"], "Montage");
     let state = h.engine.state();
     assert_eq!(state.project.tracks[2].clips.len(), 2);
@@ -274,9 +291,11 @@ async fn finds_files_and_edits_in_one_step() {
     // Paroles.
     h.fails("get_transcript", json!({"media_id": media["id"]}))
         .await;
+
     h.ok("add_clip", json!({"media_id": media["id"]})).await;
     let cache = h.dir.path().join(".kadra/transcripts");
     std::fs::create_dir_all(&cache).unwrap();
+
     std::fs::write(
         cache.join(format!("{}.json", media["id"].as_str().unwrap())),
         json!({"language": "fr", "words": [
@@ -309,6 +328,7 @@ async fn never_undoes_the_user() {
     let track = h.engine.state().project.tracks[0].id;
     h.ok("set_track", json!({"track_id": track, "locked": true}))
         .await;
+
     let unlock = json!({"type": "set_track", "track_id": track, "locked": false});
     let intent = serde_json::from_value(unlock).unwrap();
     h.engine.edit(intent, Origin::Ui).unwrap();
@@ -337,6 +357,7 @@ async fn text_frame_and_render() {
             json!({"content": "Salut", "start": 0.0, "duration": 1.0}),
         )
         .await;
+
     h.ok(
         "update_text",
         json!({"clip_id": text["clip_id"], "color": "#FFCC00"}),
@@ -371,6 +392,7 @@ async fn text_frame_and_render() {
     let state = h
         .ok("get_job", json!({"job_id": job["id"], "wait_seconds": 25}))
         .await;
+
     assert_eq!(state["status"], "done", "{state}");
 }
 
@@ -387,8 +409,10 @@ async fn refusals() {
     let mut events = h.engine.subscribe();
     h.fails("import_media", json!({"path": "../voix.wav"}))
         .await;
+
     h.fails("probe_media", json!({"path": "C:/Windows/Media/tada.wav"}))
         .await;
+
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(event, Event::Confirm(_)));
     }
@@ -398,6 +422,7 @@ async fn refusals() {
         .import_media(&h.dir.path().join("voix.wav"), Origin::Ui)
         .await
         .unwrap();
+
     h.ok("add_clip", json!({"media_id": media.id})).await;
     h.answer_next(false);
     h.fails("export", json!({"preset": "shorts_9x16"})).await;
@@ -406,6 +431,7 @@ async fn refusals() {
     let error = h
         .fails("add_clip", json!({"media_id": media.id, "start": 0.5}))
         .await;
+
     assert!(error.contains("chevauchent"), "{error}");
 }
 
@@ -416,9 +442,11 @@ async fn accepts_by_itself_when_the_user_chose_so() {
     let mut events = h.engine.subscribe();
     h.engine.set_auto_accept(true);
     h.ok("import_media", json!({"path": "voix.wav"})).await;
+
     while let Ok(event) = events.try_recv() {
         assert!(!matches!(event, Event::Confirm(_)));
     }
+
     // Le dossier du projet reste la limite.
     h.fails("import_media", json!({"path": "C:/Windows/Media/tada.wav"}))
         .await;
@@ -436,6 +464,7 @@ async fn requires_the_token() {
         if let Some(token) = token {
             config = config.auth_header(token);
         }
+
         let transport = StreamableHttpClientTransport::from_config(config);
         assert!(().serve(transport).await.is_err(), "{token:?}");
     }

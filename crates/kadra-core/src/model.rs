@@ -23,6 +23,7 @@ pub struct Project {
     pub fps: u32,
     pub width: u32,
     pub height: u32,
+
     /// Ordonnées de haut en bas : la première piste est au premier plan.
     pub tracks: Vec<Track>,
     pub media: Vec<MediaItem>,
@@ -57,6 +58,7 @@ pub struct Track {
     pub name: String,
     pub muted: bool,
     pub locked: bool,
+
     /// Toujours triés par `start`, sans chevauchement.
     pub clips: Vec<Clip>,
 }
@@ -65,19 +67,23 @@ pub struct Track {
 pub struct Clip {
     pub id: Uuid,
     pub media_id: Option<Uuid>,
+
     /// Position sur la timeline.
     pub start: f64,
+
     /// Bornes dans le média source (0..durée pour un texte).
     pub in_point: f64,
     pub out_point: f64,
     pub volume_db: f64,
     pub fade_in: f64,
     pub fade_out: f64,
+
     /// 2 : deux fois plus vite.
     #[serde(default = "normal_speed")]
     pub speed: f64,
     #[serde(default)]
     pub framing: Framing,
+
     /// Entrée en scène, par-dessus la fin du clip précédent.
     #[serde(default)]
     pub transition: Option<Transition>,
@@ -88,11 +94,13 @@ pub struct Clip {
 #[serde(rename_all = "snake_case")]
 pub enum TransitionKind {
     Crossfade,
+
     /// Le clip entre en allant vers la gauche.
     SlideLeft,
     SlideRight,
     SlideUp,
     SlideDown,
+
     /// Éclair blanc.
     Flash,
 }
@@ -109,14 +117,19 @@ pub struct Transition {
 pub enum Animation {
     #[default]
     None,
+
     /// Grossit en rebondissant.
     Pop,
+
     /// Monte en apparaissant.
     Slide,
+
     /// Le mot prononcé change de couleur.
     Highlight,
+
     /// Un mot à la fois.
     Word,
+
     /// Les mots s'ajoutent un à un.
     Reveal,
 }
@@ -132,8 +145,10 @@ pub enum Fit {
     /// Remplit en rognant ce qui dépasse.
     #[default]
     Cover,
+
     /// Image entière, sur fond noir.
     Contain,
+
     /// Image entière, sur elle-même agrandie et floutée.
     Blur,
 }
@@ -143,9 +158,11 @@ pub enum Fit {
 #[serde(default)]
 pub struct Framing {
     pub fit: Fit,
+
     /// Zoom au début et à la fin du clip : progressif s'ils diffèrent.
     pub zoom: f64,
     pub zoom_end: f64,
+
     /// Point de l'image vers lequel on cadre, de 0 à 1.
     pub x: f64,
     pub y: f64,
@@ -177,9 +194,11 @@ impl Framing {
         if !ZOOM_RANGE.contains(&self.zoom) || !ZOOM_RANGE.contains(&self.zoom_end) {
             return Err(Error::invalid("le zoom doit être entre 1 et 5"));
         }
+
         if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) {
             return Err(Error::invalid("la position du cadrage va de 0 à 1"));
         }
+
         Ok(())
     }
 }
@@ -187,23 +206,30 @@ impl Framing {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextStyle {
     pub content: String,
+
     /// Taille en pixels du canevas du projet.
     pub size: f64,
+
     /// `#RRGGBB`.
     pub color: String,
+
     /// `#RRGGBB` ou `#RRGGBBAA`.
     pub background: Option<String>,
+
     /// Épaisseur du contour en pixels.
     pub outline: f64,
     pub outline_color: String,
+
     /// Centre du texte, en fraction (0..1) du canevas.
     pub x: f64,
     pub y: f64,
     #[serde(default)]
     pub animation: Animation,
+
     /// Couleur du mot prononcé.
     #[serde(default = "highlight")]
     pub highlight_color: String,
+
     /// Début de chaque mot depuis le début du clip ; ignoré s'il n'y en a pas autant que
     /// de mots.
     #[serde(default)]
@@ -252,14 +278,17 @@ impl Default for TextStyle {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MediaItem {
     pub id: Uuid,
+
     /// Relatif au dossier du projet.
     pub path: PathBuf,
     pub duration: f64,
+
     /// 0 pour un média sans image.
     pub width: u32,
     pub height: u32,
     pub fps: f64,
     pub has_audio: bool,
+
     /// Image fixe : `duration` n'est qu'une proposition.
     #[serde(default)]
     pub still: bool,
@@ -367,6 +396,7 @@ impl Clip {
         for time in &mut text.word_times {
             *time = (*time - self.in_point).max(0.0);
         }
+
         self.out_point -= self.in_point;
         self.in_point = 0.0;
     }
@@ -375,9 +405,11 @@ impl Clip {
     pub fn fit_fades(&mut self) {
         let total = self.fade_in + self.fade_out;
         let duration = self.duration().max(0.0);
+
         if let Some(transition) = &mut self.transition {
             transition.duration = transition.duration.min(duration);
         }
+
         if total > duration && total > 0.0 {
             let ratio = duration / total;
             self.fade_in *= ratio;
@@ -450,6 +482,7 @@ impl Project {
         if track.locked {
             return Err(Error::TrackLocked(track.name.clone()));
         }
+
         Ok(track)
     }
 
@@ -472,6 +505,7 @@ impl Project {
         if !(1..=120).contains(&self.fps) {
             return Err(Error::invalid("la cadence doit être entre 1 et 120 i/s"));
         }
+
         for side in [self.width, self.height] {
             if !(16..=7680).contains(&side) || side % 2 != 0 {
                 return Err(Error::invalid(
@@ -479,6 +513,7 @@ impl Project {
                 ));
             }
         }
+
         for item in &self.media {
             for path in [
                 Some(&item.path),
@@ -493,9 +528,11 @@ impl Project {
                 }
             }
         }
+
         for track in &self.tracks {
             self.validate_track(track)?;
         }
+
         Ok(())
     }
 
@@ -503,6 +540,7 @@ impl Project {
         for clip in &track.clips {
             self.validate_clip(track, clip)?;
         }
+
         for pair in track.clips.windows(2) {
             if pair[1].start < pair[0].end() - EPSILON {
                 return Err(Error::invalid(format!(
@@ -511,6 +549,7 @@ impl Project {
                 )));
             }
         }
+
         Ok(())
     }
 
@@ -523,15 +562,19 @@ impl Project {
             clip.fade_in,
             clip.fade_out,
         ];
+
         if numbers.iter().any(|n| !n.is_finite()) {
             return Err(Error::invalid("un clip contient une valeur non numérique"));
         }
+
         if !SPEED_RANGE.contains(&clip.speed) {
             return Err(Error::invalid("la vitesse doit être entre 0,25 et 4"));
         }
+
         if clip.text.is_some() && clip.speed != 1.0 {
             return Err(Error::invalid("un texte n'a pas de vitesse"));
         }
+
         clip.framing.validate()?;
         if let Some(transition) = &clip.transition {
             if track.kind != TrackKind::Video {
@@ -539,6 +582,7 @@ impl Project {
                     "une transition va sur une vidéo ou une image",
                 ));
             }
+
             if !(MIN_CLIP_DURATION..=2.0).contains(&transition.duration)
                 || transition.duration > clip.duration() + EPSILON
             {
@@ -547,28 +591,34 @@ impl Project {
                 ));
             }
         }
+
         if clip.start < -EPSILON || clip.in_point < -EPSILON {
             return Err(Error::invalid("un clip ne peut pas commencer avant 0 s"));
         }
+
         if clip.duration() < MIN_CLIP_DURATION - EPSILON {
             return Err(Error::invalid(format!(
                 "un clip dure au moins {MIN_CLIP_DURATION} s"
             )));
         }
+
         if clip.end() > MAX_PROJECT_DURATION {
             return Err(Error::invalid(format!(
                 "la timeline est limitée à {MAX_PROJECT_DURATION} s"
             )));
         }
+
         if !VOLUME_RANGE.contains(&clip.volume_db) {
             return Err(Error::invalid("le volume doit être entre -60 et +12 dB"));
         }
+
         if clip.fade_in < 0.0
             || clip.fade_out < 0.0
             || clip.fade_in + clip.fade_out > clip.duration() + EPSILON
         {
             return Err(Error::invalid("les fondus dépassent la durée du clip"));
         }
+
         match (track.kind, clip.media_id, &clip.text) {
             (TrackKind::Text, None, Some(style)) => style.validate(),
             (TrackKind::Video | TrackKind::Audio, Some(media_id), None) => {
@@ -577,6 +627,7 @@ impl Project {
                     TrackKind::Video => media.has_video(),
                     _ => media.has_audio,
                 };
+
                 if !compatible {
                     return Err(Error::invalid(format!(
                         "« {} » ne peut pas aller sur la piste « {} »",
@@ -584,6 +635,7 @@ impl Project {
                         track.name
                     )));
                 }
+
                 if !media.still && clip.out_point > media.duration + EPSILON {
                     return Err(Error::invalid(format!(
                         "le clip dépasse la fin de « {} » ({:.2} s)",
@@ -591,8 +643,10 @@ impl Project {
                         media.duration
                     )));
                 }
+
                 Ok(())
             }
+
             _ => Err(Error::invalid(format!(
                 "ce clip ne peut pas aller sur la piste « {} »",
                 track.name
@@ -609,14 +663,17 @@ impl TextStyle {
                 if text.is_empty() {
                     continue;
                 }
+
                 let space = match (words.is_empty(), row, column) {
                     (true, _, _) => None,
                     (_, _, 0) => Some('\n'),
                     _ => Some(' '),
                 };
+
                 words.push(TextWord { text, space });
             }
         }
+
         words
     }
 
@@ -627,6 +684,7 @@ impl TextStyle {
         if self.word_times.len() == words.len() {
             return self.word_times.clone();
         }
+
         let weight = |word: &TextWord| word.text.chars().count() as f64 + 1.0;
         let total: f64 = words.iter().map(weight).sum();
         let mut before = 0.0;
@@ -644,23 +702,29 @@ impl TextStyle {
         if self.content.trim().is_empty() {
             return Err(Error::invalid("le texte est vide"));
         }
+
         if self.content.chars().count() > 500 {
             return Err(Error::invalid("le texte dépasse 500 caractères"));
         }
+
         if !(8.0..=400.0).contains(&self.size) {
             return Err(Error::invalid(
                 "la taille du texte doit être entre 8 et 400",
             ));
         }
+
         if !(0.0..=40.0).contains(&self.outline) {
             return Err(Error::invalid("le contour doit être entre 0 et 40"));
         }
+
         if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) {
             return Err(Error::invalid("la position du texte va de 0 à 1"));
         }
+
         if self.word_times.iter().any(|t| !t.is_finite() || *t < 0.0) {
             return Err(Error::invalid("le minutage des mots est invalide"));
         }
+
         for color in [
             Some(&self.color),
             Some(&self.outline_color),
@@ -676,6 +740,7 @@ impl TextStyle {
                 )));
             }
         }
+
         Ok(())
     }
 }
@@ -716,6 +781,7 @@ pub(crate) mod tests {
             has_audio: false,
             ..media("photo.jpg", 4.0, true)
         };
+
         let id = item.id;
         p.media.push(item);
         id
@@ -757,6 +823,7 @@ pub(crate) mod tests {
             change(&mut p.tracks[1].clips[0]);
             assert!(p.validate().is_err());
         }
+
         let mut p = sample();
         let id = still(&mut p);
         p.tracks[1].clips.push(clip(id, 8.0, 0.0, 30.0));
@@ -768,6 +835,7 @@ pub(crate) mod tests {
             content: content.into(),
             ..TextStyle::default()
         };
+
         Clip::text(start, duration, style)
     }
 
@@ -782,6 +850,7 @@ pub(crate) mod tests {
             clip(video.id, 0.0, 2.0, 6.0),
             clip(video.id, 4.0, 10.0, 14.0),
         ];
+
         p.tracks[2].clips = vec![clip(voice.id, 0.5, 0.0, 6.0)];
         p.tracks[3].clips = vec![clip(music.id, 0.0, 0.0, 8.0)];
         p.media = vec![video, voice, music];
@@ -800,6 +869,7 @@ pub(crate) mod tests {
             content: "Un  deux\ntrois".into(),
             ..TextStyle::default()
         };
+
         let words = style.words();
         let joined: String = words.iter().map(|w| w.separator() + w.text).collect();
         assert_eq!(joined, "Un deux\\Ntrois");
@@ -820,13 +890,16 @@ pub(crate) mod tests {
                 duration,
             })
         };
+
         let mut p = sample();
         p.tracks[1].clips[1].transition = transition(0.5);
         p.validate().unwrap();
+
         for duration in [0.0, 3.0, f64::NAN] {
             p.tracks[1].clips[1].transition = transition(duration);
             assert!(p.validate().is_err());
         }
+
         let mut p = sample();
         p.tracks[2].clips[0].transition = transition(0.5);
         assert!(p.validate().is_err());
@@ -860,6 +933,7 @@ pub(crate) mod tests {
         if let Some(t) = p.tracks[0].clips[0].text.as_mut() {
             t.color = "red:textfile=/etc/passwd".into();
         }
+
         assert!(p.validate().is_err());
     }
 

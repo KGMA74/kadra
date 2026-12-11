@@ -1,0 +1,28 @@
+<header>
+  <h2>Journal MCP</h2>
+  <button
+    class="btn"
+    title="Annule les modifications de Claude faites depuis votre dernière modification"
+    [disabled]="edits() === 0"
+    (click)="store.undoMcp()"
+  >
+    Annuler tout{{ edits() > 0 ? ' (' + edits() + ')' : '' }}
+  </button>
+</header>
+
+<ol>
+  @for (entry of entries(); track entry.id) {
+    <li [class.failed]="!entry.ok" [class.edit]="entry.edit">
+      <span class="tool">{{ entry.tool }}</span>
+      <time class="muted num">{{ clock(entry.time) }}</time>
+      @if (entry.summary) {
+        <span class="summary">{{ entry.summary }}</span>
+      }
+    </li>
+  } @empty {
+    <li class="muted">
+      Les actions de Claude apparaîtront ici.
+      <button class="link" (click)="store.dialog.set('mcp')">Connecter Claude</button>
+    </li>
+  }
+</ol>
