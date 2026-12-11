@@ -118,9 +118,9 @@ const DUCKING = 0.35;
         }
         @if (safeZones()) {
           <div class="zones" aria-hidden="true">
-            <div class="zone top"></div>
-            <div class="zone bottom"></div>
-            <div class="zone right"></div>
+            <div class="safe"></div>
+            <span class="right">Boutons</span>
+            <span class="bottom">Titre et chaîne</span>
           </div>
         }
       </div>
@@ -195,8 +195,8 @@ const DUCKING = 0.35;
     .shot {
       position: absolute;
       inset: 0;
+      overflow: hidden;
       background: #000;
-      transform-origin: var(--at);
       visibility: hidden;
       pointer-events: none;
     }
@@ -213,6 +213,8 @@ const DUCKING = 0.35;
       height: 100%;
       object-fit: cover;
       object-position: var(--at);
+      transform: scale(var(--zoom, 1));
+      transform-origin: var(--at);
     }
     .whole > * {
       object-fit: contain;
@@ -222,7 +224,7 @@ const DUCKING = 0.35;
       object-position: 50%;
       filter: blur(2.5cqh);
       /* Les bords floutés, à demi transparents, restent hors champ. */
-      transform: scale(1.1);
+      transform: scale(calc(var(--zoom, 1) * 1.1));
     }
     .text {
       position: absolute;
@@ -254,23 +256,29 @@ const DUCKING = 0.35;
       z-index: 60;
       pointer-events: none;
     }
-    .zone {
+    /* Marges conseillées par YouTube pour 1080×1920 : haut 288, droite 192, bas 672,
+       gauche 48. Les boutons ne sont qu'à droite : la zone libre n'est pas centrée. */
+    .safe {
       position: absolute;
-      background: rgb(255 90 79 / 0.16);
+      inset: 15% 17.8% 35% 4.4%;
+      outline: 1px dashed rgb(255 255 255 / 0.6);
+      box-shadow: 0 0 0 100cqh rgb(255 90 79 / 0.2);
     }
-    .top {
-      inset: 0 0 auto;
-      height: 15%;
+    .zones span {
+      position: absolute;
+      color: #fff;
+      font-size: 11px;
+      text-shadow: 0 0 3px #000;
     }
-    .bottom {
-      inset: auto 0 0;
-      height: 35%;
+    .zones .right {
+      right: 8.9%;
+      bottom: 36%;
+      writing-mode: vertical-rl;
+      transform: translateX(50%);
     }
-    .right {
-      top: 15%;
-      right: 0;
-      bottom: 35%;
-      width: 18%;
+    .zones .bottom {
+      bottom: 16%;
+      left: 4.4%;
     }
     .controls {
       display: grid;
@@ -391,7 +399,8 @@ export class Preview {
       el.style.visibility = isActive(source) ? 'visible' : 'hidden';
       const { opacity, x, y, flash } = entrance(source.clip, now);
       el.style.opacity = String(opacity * fadeAt(source.clip, now));
-      el.style.transform = `translate(${x * 100}%, ${y * 100}%) scale(${zoomAt(source.clip, now)})`;
+      el.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
+      el.style.setProperty('--zoom', String(zoomAt(source.clip, now)));
       el.style.setProperty('--flash', String(flash));
     }
 

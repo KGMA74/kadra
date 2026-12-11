@@ -146,8 +146,10 @@ fn spoken(style: &TextStyle, words: &[crate::model::TextWord], current: usize) -
                     inline_color(&style.highlight_color),
                     inline_color(&style.color)
                 ),
-                // Les mots à venir gardent leur place.
-                Animation::Reveal if i == current + 1 => format!("{{\\alpha&HFF&}}{text}"),
+                // Les mots à venir gardent leur place ; le fond, lui, reste visible.
+                Animation::Reveal if i == current + 1 => {
+                    format!("{{\\1a&HFF&\\3a&HFF&}}{text}")
+                }
                 _ => text,
             };
             word.separator() + &text
@@ -232,7 +234,7 @@ mod tests {
         };
         assert_eq!(events(Animation::Word).len(), 2);
         assert!(events(Animation::Word)[1].ends_with("}deux"));
-        assert!(events(Animation::Reveal)[0].ends_with("Un {\\alpha&HFF&}deux"));
+        assert!(events(Animation::Reveal)[0].ends_with("Un {\\1a&HFF&\\3a&HFF&}deux"));
         assert!(events(Animation::Pop)[0].contains("\\t(0,120"));
         assert!(events(Animation::Slide)[0].contains("\\move("));
     }

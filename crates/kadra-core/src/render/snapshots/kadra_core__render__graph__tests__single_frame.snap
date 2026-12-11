@@ -3,7 +3,7 @@ source: crates/kadra-core/src/render/graph.rs
 expression: plan.graph
 ---
 color=c=black:s=1080x1920:r=30,trim=end_frame=1,format=yuv420p[v1];
-[0:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p[c2];
+[0:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,scale=1080:1920:force_original_aspect_ratio=increase:out_range=tv,crop=1080:1920,setsar=1,format=yuv420p[c2];
 [v1][c2]overlay=eof_action=pass[v3];
 [v3]drawtext=fontfile=font.ttf:textfile=t0.txt:expansion=none:text_align=C:fontsize=84:fontcolor=0xFFFFFF:x=w*0.5000-text_w/2:y=h*0.6000-text_h/2:borderw=6:bordercolor=0x000000[v4];
 [v4]scale=540:960:force_original_aspect_ratio=decrease,pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[vout]

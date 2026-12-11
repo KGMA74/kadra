@@ -353,8 +353,10 @@ impl<'a> Builder<'a> {
         let w = even(f64::from(width) * zoom).max(width);
         let h = even(f64::from(height) * zoom).max(height);
         let (x, y) = (framing.x, framing.y);
-        let cover = format!("scale={w}:{h}:force_original_aspect_ratio=increase");
-        let contain = format!("scale={w}:{h}:force_original_aspect_ratio=decrease");
+        // Une photo (ou certaines vidéos) utilise toute l'échelle de luminance : sans
+        // `out_range`, elle y entraînerait le montage entier.
+        let cover = format!("scale={w}:{h}:force_original_aspect_ratio=increase:out_range=tv");
+        let contain = format!("scale={w}:{h}:force_original_aspect_ratio=decrease:out_range=tv");
         let crop = if (x, y) == (0.5, 0.5) {
             format!("crop={width}:{height}")
         } else {
@@ -372,7 +374,7 @@ impl<'a> Builder<'a> {
                 let (sw, sh) = (even(f64::from(w) / 8.0), even(f64::from(h) / 8.0));
                 self.chains.push(format!("{source},split=2[{a}][{b}]"));
                 self.chains.push(format!(
-                    "[{a}]scale={sw}:{sh}:force_original_aspect_ratio=increase,\
+                    "[{a}]scale={sw}:{sh}:force_original_aspect_ratio=increase:out_range=tv,\
                      crop={sw}:{sh},gblur=sigma=6,scale={w}:{h},{END}[{back}]"
                 ));
                 self.chains.push(format!("[{b}]{contain},{END}[{front}]"));

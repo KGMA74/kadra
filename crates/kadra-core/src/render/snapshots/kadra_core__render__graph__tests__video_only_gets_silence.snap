@@ -3,9 +3,9 @@ source: crates/kadra-core/src/render/graph.rs
 expression: "timeline(&p, (1080, 1920)).unwrap().graph"
 ---
 color=c=black:s=1080x1920:r=30,trim=end_frame=240,format=yuv420p[v1];
-[0:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone,trim=end_frame=120,setpts=PTS-STARTPTS+0.000000/TB[c2];
+[0:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=increase:out_range=tv,crop=1080:1920,setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone,trim=end_frame=120,setpts=PTS-STARTPTS+0.000000/TB[c2];
 [v1][c2]overlay=eof_action=pass:enable='between(n,0,119)'[v3];
-[1:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone,trim=end_frame=120,setpts=PTS-STARTPTS+4.000000/TB[c4];
+[1:v:0]setpts=PTS-STARTPTS,fps=30,scale=1080:1920:force_original_aspect_ratio=increase:out_range=tv,crop=1080:1920,setsar=1,format=yuv420p,tpad=stop=-1:stop_mode=clone,trim=end_frame=120,setpts=PTS-STARTPTS+4.000000/TB[c4];
 [v3][c4]overlay=eof_action=pass:enable='between(n,120,239)'[v5];
 [v5]format=yuv420p[vout];
 anullsrc=r=48000:cl=stereo,atrim=end=8.000000[aout]

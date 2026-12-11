@@ -6,6 +6,8 @@ members = ["crates/kadra-core", "crates/kadra-mcp", "src-tauri"]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.94"
+license = "MIT"
+repository = "https://github.com/KGMA74/kadra"
 publish = false
 
 [workspace.dependencies]
