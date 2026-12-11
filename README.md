@@ -4,163 +4,173 @@
 
 # Kadra
 
-**L'éditeur de shorts verticaux que Claude pilote avec vous.**
+**The vertical shorts editor that Claude drives with you.**
 
-Montez à la main, ou demandez-le en une phrase : un serveur [MCP](https://modelcontextprotocol.io)
-intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline, sous vos yeux.
+Edit by hand, or ask in one sentence: a built-in [MCP](https://modelcontextprotocol.io) server
+gives Claude the same commands as you, on the same timeline, right before your eyes.
 
-[![Licence MIT](https://img.shields.io/badge/licence-MIT-5b8def)](LICENSE)
+**English** · [Français](README.fr.md)
+
+[![MIT License](https://img.shields.io/badge/license-MIT-5b8def)](LICENSE)
 ![Windows 11](https://img.shields.io/badge/Windows-11-5b8def)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.95-b7410e?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Angular 21](https://img.shields.io/badge/Angular-21-dd0031?logo=angular&logoColor=white)](https://angular.dev)
-[![MCP](https://img.shields.io/badge/MCP-36_outils-4fb286)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/MCP-49_tools-4fb286)](https://modelcontextprotocol.io)
 
-[Fonctionnalités](#fonctionnalités) ·
+[Features](#features) ·
 [Installation](#installation) ·
-[Connecter Claude](#connecter-claude) ·
-[Raccourcis](#raccourcis) ·
+[Connect Claude](#connect-claude) ·
+[Shortcuts](#shortcuts) ·
 [Architecture](#architecture) ·
-[Contribuer](#contribuer)
+[Contributing](#contributing)
 
-<img src="docs/images/interface.png" alt="La fenêtre de Kadra : médias et réglages à gauche, aperçu vertical à droite, timeline multipiste en bas">
+<img src="docs/images/interface.png" alt="The Kadra window: media and settings on the left, vertical preview on the right, multitrack timeline at the bottom">
 
 </div>
 
-## Pourquoi Kadra
+## Why Kadra
 
-- **Pensé pour le vertical.** L'aperçu 9:16 occupe toute la hauteur de la fenêtre, et les textes
-  se placent là où l'interface de YouTube ne les cache pas.
-- **L'IA travaille dans votre montage.** Claude regarde vos rushes, coupe, sous-titre et cale
-  les images sur la voix. Vous voyez chaque geste, et vous pouvez tout annuler d'un clic.
-- **Vos vidéos restent chez vous.** Le rendu et la transcription se font sur votre machine.
-  Claude ne reçoit que ce qu'il consulte : des images du montage et des transcriptions.
+- **Built for vertical.** The 9:16 preview fills the whole height of the window, and texts go
+  where the YouTube interface does not hide them.
+- **The AI works inside your edit.** Claude looks at your footage, cuts, captions and lines the
+  pictures up with the voice. You see every move, and you can undo everything in one click.
+- **Your videos stay with you.** Rendering and transcription run on your machine. Claude only
+  receives what it looks at: frames of the edit and transcripts.
 
-## Fonctionnalités
+## Features
 
 | | |
 | --- | --- |
-| **Montage** | Timeline multipiste, coupe, rognage, magnétisme, tout annulable, enregistrement automatique |
-| **Cadrage** | Remplir ou garder l'image entière sur fond flouté, zoom fixe ou progressif, vitesse de ×0,25 à ×4, transitions |
-| **Textes** | Six modèles, animations mot à mot : karaoké, un mot à la fois, rebond… |
-| **Voix** | Nettoyage du bruit, transcription locale par whisper, sous-titres automatiques, coupe des silences et des hésitations |
-| **Son** | Volume, fondus, musique baissée automatiquement sous la voix |
-| **Export** | Shorts 1080×1920 ou YouTube 1920×1080, en H.264/AAC |
+| **Editing** | Multitrack timeline, split, trim, snapping, everything undoable, autosave |
+| **Framing** | Fill, or keep the whole picture on a blurred background, still or moving zoom, speed from ×0.25 to ×4, transitions |
+| **Text** | Ten style presets, word-by-word animations: karaoke, one word at a time, bounce… |
+| **Voice** | Noise removal, local transcription with whisper, automatic captions, silence and filler cutting |
+| **Sound** | Volume, fades, music automatically lowered under the voice |
+| **Recording** | Record your voice in Kadra, with a teleprompter whose text Claude can write |
+| **Sound effects and music** | Made on your computer: original and royalty-free |
+| **Animated scenes** | Titles, counters, charts and shapes, drawn by Kadra from Claude's description |
+| **Shorts** | Several shorts from one long video, each in its own project |
+| **Chat** | A tab to talk to Claude inside Kadra, through Claude Code |
+| **Languages** | English or French interface |
+| **Export** | Shorts 1080×1920 or YouTube 1920×1080, in H.264/AAC |
 
 ## Installation
 
-Testé sous Windows 11. Il faut [Rust](https://rustup.rs), [Node.js](https://nodejs.org) et
+Tested on Windows 11. You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and
 [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows).
 
 ```powershell
 git clone https://github.com/KGMA74/kadra.git
 cd kadra
 npm install
-npm run setup   # dépendances de l'interface et ffmpeg
+npm run setup   # interface dependencies and ffmpeg
 npm run dev
 ```
 
-La transcription est facultative, et pèse environ 200 Mo :
+Transcription is optional, and weighs about 200 MB:
 
 ```powershell
 pwsh scripts/fetch-whisper.ps1
 ```
 
 <details>
-<summary><b>Fabriquer l'installeur</b></summary>
+<summary><b>Build the installer</b></summary>
 
 <br>
 
-Il est créé dans `target/release/bundle/nsis`.
+It is created in `target/release/bundle/nsis`.
 
 ```powershell
-npm run build                                                 # sans whisper
-npm run build -- --config src-tauri/tauri.whisper.conf.json   # avec whisper
+npm run build                                                 # without whisper
+npm run build -- --config src-tauri/tauri.whisper.conf.json   # with whisper
 ```
 
 </details>
 
-## Connecter Claude
+## Connect Claude
 
-Dans Kadra, cliquez sur **Connecter Claude**, en haut à droite, et copiez la configuration pour
-Claude Desktop ou Claude Code. C'est à faire une seule fois. Demandez ensuite, par exemple :
+The simplest way: the **Claude** tab, next to the settings, if
+[Claude Code](https://claude.com/claude-code) is installed. Otherwise, click **Connect Claude**,
+top right, and copy the configuration for Claude Desktop or Claude Code. You only do this once.
+Then ask, for example:
 
-> Regarde mes rushes et fais-en un short de 45 secondes, avec une accroche et des sous-titres.
+> Look at my footage and make a 45-second short out of it, with a hook and captions.
 
-Trois modèles de demande sont fournis :
+Four request templates are included:
 
-| Modèle | Ce qu'il fait |
+| Template | What it does |
 | --- | --- |
-| `make_short` | Transforme des rushes en short fini |
-| `align_voice` | Fait commencer chaque phrase avec la scène qu'elle décrit |
-| `cut_silences` | Coupe les silences et referme les trous |
+| `make_short` | Turns footage into a finished short |
+| `align_voice` | Starts each sentence with the scene it describes |
+| `cut_silences` | Cuts the silences and closes the gaps |
+| `long_to_shorts` | Pulls several shorts out of a long video |
 
 <details>
-<summary><b>Les 49 outils MCP</b></summary>
+<summary><b>The 49 MCP tools</b></summary>
 
 <br>
 
-| Domaine | Outils |
+| Area | Tools |
 | --- | --- |
-| Projet | `get_project` `set_project` `make_shorts` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
-| Voir et entendre | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` |
-| Montage | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `edit_batch` `undo` `redo` |
-| Pistes | `add_track` `remove_track` `move_track` `set_track` |
-| Image | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` |
-| Texte | `add_text` `update_text` `add_captions` |
-| Son et voix | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
-| Export et tâches | `export` `get_job` `list_jobs` `cancel_job` |
+| Project | `get_project` `set_project` `make_shorts` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
+| See and hear | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` |
+| Editing | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `edit_batch` `undo` `redo` |
+| Tracks | `add_track` `remove_track` `move_track` `set_track` |
+| Picture | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` |
+| Text | `add_text` `update_text` `add_captions` |
+| Sound and voice | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
+| Export and tasks | `export` `get_job` `list_jobs` `cancel_job` |
 
 </details>
 
-### Vous gardez la main
+### You stay in control
 
-- Le serveur n'écoute que sur `127.0.0.1` et exige un jeton.
-- Claude ne voit que le dossier du projet.
-- Importer et exporter attendent votre accord, sauf si vous cochez « Accepter sans demander ».
-- Chaque action apparaît dans le **journal MCP**. **Annuler tout** défait les siennes sans toucher
-  aux vôtres.
+- The server only listens on `127.0.0.1` and requires a token.
+- Claude only sees the project folder.
+- Import and export wait for your approval, unless you tick “Accept without asking”.
+- Every action shows up in the **MCP log**. **Undo all** reverts Claude's actions without
+  touching yours.
 
-<img src="docs/images/journal.png" alt="Le journal MCP : la liste des actions de Claude et le bouton « Annuler tout »" width="680">
+<img src="docs/images/journal.png" alt="The MCP log: the list of Claude's actions and the “Undo all” button" width="680">
 
-## Raccourcis
+## Shortcuts
 
-| Touche | Action |
+| Key | Action |
 | --- | --- |
-| <kbd>Espace</kbd> | Lecture, pause |
-| <kbd>S</kbd> | Couper à la tête de lecture |
-| <kbd>Suppr</kbd> | Supprimer le clip sélectionné |
-| <kbd>←</kbd> <kbd>→</kbd> | Image précédente, image suivante (avec <kbd>Maj</kbd> : de dix en dix) |
-| <kbd>Début</kbd> | Revenir au début |
-| <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Annuler, rétablir |
-| <kbd>Ctrl</kbd> + molette | Zoomer sur la timeline |
+| <kbd>Space</kbd> | Play, pause |
+| <kbd>S</kbd> | Split at the playhead |
+| <kbd>Del</kbd> | Delete the selected clip |
+| <kbd>←</kbd> <kbd>→</kbd> | Previous frame, next frame (with <kbd>Shift</kbd>: ten at a time) |
+| <kbd>Home</kbd> | Back to start |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Undo, redo |
+| <kbd>Ctrl</kbd> + wheel | Zoom the timeline |
 
 ## Architecture
 
-La timeline n'existe qu'en Rust. L'interface et Claude envoient les mêmes intentions au même
-moteur, qui les transforme en commandes annulables.
+The timeline only exists in Rust. The interface and Claude send the same intents to the same
+engine, which turns them into undoable commands.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img src="docs/images/architecture-light.svg" alt="Vous et Claude envoyez des intentions au même moteur Rust, qui met le projet à jour et s’appuie sur ffmpeg et whisper.cpp">
+  <img src="docs/images/architecture-light.svg" alt="You and Claude send intents to the same Rust engine, which updates the project and relies on ffmpeg and whisper.cpp">
 </picture>
 
-| Dossier | Rôle |
+| Folder | Role |
 | --- | --- |
-| [`crates/kadra-core`](crates/kadra-core) | Modèle, édition, historique, rendu |
-| [`crates/kadra-mcp`](crates/kadra-mcp) | Serveur MCP |
-| [`src-tauri`](src-tauri) | Fenêtre et réglages |
+| [`crates/kadra-core`](crates/kadra-core) | Model, editing, history, rendering |
+| [`crates/kadra-mcp`](crates/kadra-mcp) | MCP server |
+| [`src-tauri`](src-tauri) | Window and settings |
 | [`ui`](ui) | Interface |
 
-Le détail et les choix techniques sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Details and technical choices are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French).
 
-## Contribuer
+## Contributing
 
-Les idées et les corrections sont bienvenues : ouvrez une
-[issue](https://github.com/KGMA74/kadra/issues) ou une pull request. Ce qui est fait et ce qui
-reste à faire est dans [docs/TODO.md](docs/TODO.md).
+Ideas and fixes are welcome: open an [issue](https://github.com/KGMA74/kadra/issues) or a pull
+request. What is done and what is left is in [docs/TODO.md](docs/TODO.md).
 
-Avant d'envoyer une modification :
+Before sending a change:
 
 ```powershell
 npm test
@@ -168,9 +178,9 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-## Licence
+## License
 
-Kadra est distribué sous licence [MIT](LICENSE).
+Kadra is released under the [MIT](LICENSE) license.
 
-ffmpeg, téléchargé à part et joint à l'installeur, est sous
-[GPL v3](https://www.ffmpeg.org/legal.html). whisper.cpp est sous MIT.
+ffmpeg, downloaded separately and shipped with the installer, is under
+[GPL v3](https://www.ffmpeg.org/legal.html). whisper.cpp is under MIT.
