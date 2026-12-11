@@ -169,6 +169,10 @@ input[type='radio'] {
   background: var(--hover) content-box;
 }
 
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 dialog {
   width: min(520px, calc(100vw - 48px));
   padding: 20px;

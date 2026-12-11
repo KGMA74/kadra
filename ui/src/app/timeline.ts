@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { Icon } from './core/icon';
+import { Icon, IconName } from './core/icon';
 import {
   accepts,
   Clip,
@@ -129,7 +129,7 @@ interface Hit {
                 store.edit({ type: 'set_track', track_id: track.id, muted: !track.muted })
               "
             >
-              <k-icon [name]="track.muted ? 'mute' : 'sound'" />
+              <k-icon [name]="muteIcon(track)" />
             </button>
             <button
               class="btn ghost icon"
@@ -334,6 +334,11 @@ export class Timeline {
     return track.muted ? 'Rétablir le son' : 'Couper le son';
   }
 
+  protected muteIcon(track: Track): IconName {
+    if (track.kind === 'text') return track.muted ? 'hidden' : 'eye';
+    return track.muted ? 'mute' : 'sound';
+  }
+
   // --- Géométrie ----------------------------------------------------------
 
   private timeAt(x: number): number {
@@ -533,9 +538,11 @@ export class Timeline {
     const width = this.width();
     const height = this.height();
     const ratio = devicePixelRatio;
-    if (canvas.width !== width * ratio || canvas.height !== height * ratio) {
-      canvas.width = width * ratio;
-      canvas.height = height * ratio;
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
     }

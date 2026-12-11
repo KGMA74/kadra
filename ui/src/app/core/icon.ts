@@ -16,6 +16,8 @@ const PATHS = {
   fit: 'M3 6v8M17 6v8M5 10h10M7 8l-2 2 2 2M13 8l2 2-2 2',
   sound: 'M4 8v4h3l4 3V5L7 8zM14 8a3 3 0 0 1 0 4',
   mute: 'M4 8v4h3l4 3V5L7 8zM14 8l3 4M17 8l-3 4',
+  eye: 'M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5zM10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+  hidden: 'M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5zM4 16L16 4',
   lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3',
   unlock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 5.8-1',
   folder: 'M3 5h5l2 2h7v9H3z',

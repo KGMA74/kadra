@@ -58,7 +58,8 @@ const DUCKING = 0.35;
             (pointerdown)="grabText($event, clip)"
             (pointermove)="dragText($event)"
             (pointerup)="dropText()"
-            (pointercancel)="moved.set(null)"
+            (pointercancel)="cancelText()"
+            (lostpointercapture)="cancelText()"
             >{{ clip.text?.content }}</div
           >
         }
@@ -375,6 +376,12 @@ export class Preview {
       x: center(clamp(g.clip.text.x + dx / box.width, 0, 1)),
       y: clamp(g.clip.text.y + dy / box.height, 0, 1),
     });
+  }
+
+  protected cancelText(): void {
+    if (!this.grabbed) return;
+    this.grabbed = null;
+    this.moved.set(null);
   }
 
   protected async dropText(): Promise<void> {

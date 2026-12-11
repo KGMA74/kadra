@@ -27,6 +27,7 @@ import { nearestFree } from './core/timeline-math';
           (pointermove)="drag($event)"
           (pointerup)="drop($event)"
           (pointercancel)="cancel()"
+          (lostpointercapture)="cancel()"
           (dblclick)="add(media)"
         >
           <div class="thumb" [class.audio]="!video(media)">
@@ -200,6 +201,7 @@ export class MediaLibrary {
 
   protected cancel(): void {
     this.grabbed = null;
-    this.store.mediaDrag.set(null);
+    // La capture est aussi perdue après un dépôt réussi, que la timeline doit encore traiter.
+    this.store.mediaDrag.update((d) => (d?.phase === 'drop' ? d : null));
   }
 }
