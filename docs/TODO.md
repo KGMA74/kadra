@@ -68,5 +68,36 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Plus de « Connecter Claude » une fois Claude connecté
 - [ ] Panneaux redimensionnables
 
+## 14. Montage
+- [ ] Supprimer un média
+- [ ] Copier, coller, dupliquer, sélection multiple
+- [ ] Ajouter, renommer, déplacer et supprimer des pistes
+- [ ] Cadence (60 i/s) et format du projet
+- [ ] Une seule fenêtre par projet
+- [ ] Export par la carte graphique
+
+## 15. Image et son
+- [ ] Polices au choix
+- [ ] Position, taille, rotation et opacité d'un clip, animées par images clés
+- [ ] Effets (couleurs, flou), ombres, nouvelles transitions
+- [ ] Emojis et mots en couleur
+- [ ] Volume réglé à l'export
+
+## 16. Ce qui rend Kadra unique
+- [ ] Monter en modifiant le texte
+- [ ] Enregistrer sa voix, avec un prompteur
+- [ ] Bruitages et musiques générés
+- [ ] Scènes animées créées par Claude
+- [ ] Discuter avec Claude dans Kadra
+- [ ] Long vers shorts
+
+## 17. Diffusion
+- [ ] Interface en anglais
+- [ ] README en anglais par défaut
+- [ ] Modèles de projets
+- [ ] Publication sur YouTube et TikTok
+- [ ] Installeur sur GitHub, mises à jour automatiques
+- [ ] Version Mac et Linux
+
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?
