@@ -13,6 +13,8 @@ pub const EPSILON: f64 = 1e-6;
 pub const MIN_CLIP_DURATION: f64 = 0.05;
 pub const MAX_PROJECT_DURATION: f64 = 3600.0;
 pub const VOLUME_RANGE: std::ops::RangeInclusive<f64> = -60.0..=12.0;
+pub const SPEED_RANGE: std::ops::RangeInclusive<f64> = 0.25..=4.0;
+pub const ZOOM_RANGE: std::ops::RangeInclusive<f64> = 1.0..=5.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -71,7 +73,75 @@ pub struct Clip {
     pub volume_db: f64,
     pub fade_in: f64,
     pub fade_out: f64,
+    /// 2 : deux fois plus vite.
+    #[serde(default = "normal_speed")]
+    pub speed: f64,
+    #[serde(default)]
+    pub framing: Framing,
     pub text: Option<TextStyle>,
+}
+
+fn normal_speed() -> f64 {
+    1.0
+}
+
+/// Façon de remplir le canevas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    /// Remplit en rognant ce qui dépasse.
+    #[default]
+    Cover,
+    /// Image entière, sur fond noir.
+    Contain,
+    /// Image entière, sur elle-même agrandie et floutée.
+    Blur,
+}
+
+/// Cadrage d'une vidéo ou d'une image.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Framing {
+    pub fit: Fit,
+    /// Zoom au début et à la fin du clip : progressif s'ils diffèrent.
+    pub zoom: f64,
+    pub zoom_end: f64,
+    /// Point de l'image vers lequel on cadre, de 0 à 1.
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Default for Framing {
+    fn default() -> Self {
+        Self {
+            fit: Fit::Cover,
+            zoom: 1.0,
+            zoom_end: 1.0,
+            x: 0.5,
+            y: 0.5,
+        }
+    }
+}
+
+impl Framing {
+    pub fn is_animated(&self) -> bool {
+        (self.zoom_end - self.zoom).abs() > 1e-3
+    }
+
+    /// Zoom à cet avancement (0..1) du clip.
+    pub fn zoom_at(&self, progress: f64) -> f64 {
+        self.zoom + (self.zoom_end - self.zoom) * progress.clamp(0.0, 1.0)
+    }
+
+    fn validate(&self) -> Result<()> {
+        if !ZOOM_RANGE.contains(&self.zoom) || !ZOOM_RANGE.contains(&self.zoom_end) {
+            return Err(Error::invalid("le zoom doit être entre 1 et 5"));
+        }
+        if !(0.0..=1.0).contains(&self.x) || !(0.0..=1.0).contains(&self.y) {
+            return Err(Error::invalid("la position du cadrage va de 0 à 1"));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -117,6 +187,9 @@ pub struct MediaItem {
     pub height: u32,
     pub fps: f64,
     pub has_audio: bool,
+    /// Image fixe : `duration` n'est qu'une proposition.
+    #[serde(default)]
+    pub still: bool,
     pub proxy_path: Option<PathBuf>,
     #[serde(default)]
     pub thumbnail_path: Option<PathBuf>,
@@ -139,7 +212,13 @@ pub fn file_name(path: &Path) -> String {
 }
 
 impl Clip {
+    /// Durée sur la timeline.
     pub fn duration(&self) -> f64 {
+        self.source_duration() / self.speed
+    }
+
+    /// Durée lue dans la source.
+    pub fn source_duration(&self) -> f64 {
         self.out_point - self.in_point
     }
 
@@ -147,34 +226,49 @@ impl Clip {
         self.start + self.duration()
     }
 
-    pub fn text(start: f64, duration: f64, style: TextStyle) -> Self {
+    pub fn of_media(media_id: Uuid, start: f64, in_point: f64, out_point: f64) -> Self {
         Self {
             id: Uuid::new_v4(),
-            media_id: None,
+            media_id: Some(media_id),
             start,
-            in_point: 0.0,
-            out_point: duration,
+            in_point,
+            out_point,
             volume_db: 0.0,
             fade_in: 0.0,
             fade_out: 0.0,
+            speed: 1.0,
+            framing: Framing::default(),
+            text: None,
+        }
+    }
+
+    pub fn text(start: f64, duration: f64, style: TextStyle) -> Self {
+        Self {
+            media_id: None,
             text: Some(style),
+            ..Self::of_media(Uuid::nil(), start, 0.0, duration)
         }
     }
 
     /// Instant de la timeline où est joué l'instant `source` du média.
     pub fn time_of(&self, source: f64) -> f64 {
-        self.start + (source - self.in_point)
+        self.start + (source - self.in_point) / self.speed
     }
 
     /// Instant de la source joué à l'instant `time` de la timeline.
     pub fn source_at(&self, time: f64) -> f64 {
-        self.in_point + (time - self.start)
+        self.in_point + (time - self.start) * self.speed
+    }
+
+    fn zoom_at(&self, time: f64) -> f64 {
+        self.framing.zoom_at((time - self.start) / self.duration())
     }
 
     /// Partie du clip qui précède `time`.
     pub fn before(&self, time: f64) -> Self {
         let mut part = self.clone();
         part.out_point = self.source_at(time);
+        part.framing.zoom_end = self.zoom_at(time);
         part.fade_out = 0.0;
         part.fit_fades();
         part
@@ -185,6 +279,7 @@ impl Clip {
         let mut part = self.clone();
         part.start = time;
         part.in_point = self.source_at(time);
+        part.framing.zoom = self.zoom_at(time);
         part.fade_in = 0.0;
         if part.text.is_some() {
             // Un texte n'a pas de source : il repart de zéro.
@@ -347,6 +442,13 @@ impl Project {
         if numbers.iter().any(|n| !n.is_finite()) {
             return Err(Error::invalid("un clip contient une valeur non numérique"));
         }
+        if !SPEED_RANGE.contains(&clip.speed) {
+            return Err(Error::invalid("la vitesse doit être entre 0,25 et 4"));
+        }
+        if clip.text.is_some() && clip.speed != 1.0 {
+            return Err(Error::invalid("un texte n'a pas de vitesse"));
+        }
+        clip.framing.validate()?;
         if clip.start < -EPSILON || clip.in_point < -EPSILON {
             return Err(Error::invalid("un clip ne peut pas commencer avant 0 s"));
         }
@@ -384,7 +486,7 @@ impl Project {
                         track.name
                     )));
                 }
-                if clip.out_point > media.duration + EPSILON {
+                if !media.still && clip.out_point > media.duration + EPSILON {
                     return Err(Error::invalid(format!(
                         "le clip dépasse la fin de « {} » ({:.2} s)",
                         media.file_name(),
@@ -457,23 +559,68 @@ pub(crate) mod tests {
             height: if video { 1920 } else { 0 },
             fps: if video { 30.0 } else { 0.0 },
             has_audio: true,
+            still: false,
             proxy_path: None,
             thumbnail_path: None,
         }
     }
 
     pub fn clip(media_id: Uuid, start: f64, in_point: f64, out_point: f64) -> Clip {
-        Clip {
-            id: Uuid::new_v4(),
-            media_id: Some(media_id),
-            start,
-            in_point,
-            out_point,
-            volume_db: 0.0,
-            fade_in: 0.0,
-            fade_out: 0.0,
-            text: None,
+        Clip::of_media(media_id, start, in_point, out_point)
+    }
+
+    /// Ajoute une image fixe au projet.
+    pub fn still(p: &mut Project) -> Uuid {
+        let item = MediaItem {
+            still: true,
+            has_audio: false,
+            ..media("photo.jpg", 4.0, true)
+        };
+        let id = item.id;
+        p.media.push(item);
+        id
+    }
+
+    #[test]
+    fn old_files_get_default_speed_and_framing() {
+        let mut json = serde_json::to_value(sample()).unwrap();
+        let clip = json["tracks"][1]["clips"][0].as_object_mut().unwrap();
+        clip.remove("speed").unwrap();
+        clip.remove("framing").unwrap();
+        let p: Project = serde_json::from_value(json).unwrap();
+        assert_eq!(p.tracks[1].clips[0].speed, 1.0);
+        assert_eq!(p.tracks[1].clips[0].framing, Framing::default());
+    }
+
+    #[test]
+    fn speed_changes_duration_and_source_time() {
+        let mut c = clip(Uuid::nil(), 1.0, 2.0, 6.0);
+        c.speed = 2.0;
+        c.framing.zoom_end = 2.0;
+        assert_eq!((c.duration(), c.end()), (2.0, 3.0));
+        assert_eq!((c.source_at(2.0), c.time_of(4.0)), (4.0, 2.0));
+        let (left, right) = (c.before(2.0), c.after(2.0));
+        assert_eq!((left.end(), left.out_point), (2.0, 4.0));
+        assert_eq!((right.in_point, right.end()), (4.0, 3.0));
+        assert_eq!((left.framing.zoom_end, right.framing.zoom), (1.5, 1.5));
+    }
+
+    #[test]
+    fn rejects_bad_speed_and_framing_but_stretches_stills() {
+        for change in [
+            (|c: &mut Clip| c.speed = 0.0) as fn(&mut Clip),
+            |c| c.speed = f64::NAN,
+            |c| c.framing.zoom = 0.5,
+            |c| c.framing.x = 1.5,
+        ] {
+            let mut p = sample();
+            change(&mut p.tracks[1].clips[0]);
+            assert!(p.validate().is_err());
         }
+        let mut p = sample();
+        let id = still(&mut p);
+        p.tracks[1].clips.push(clip(id, 8.0, 0.0, 30.0));
+        p.validate().unwrap();
     }
 
     pub fn text_clip(content: &str, start: f64, duration: f64) -> Clip {

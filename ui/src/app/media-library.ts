@@ -40,7 +40,7 @@ import { nearestFree } from './core/timeline-math';
           <div class="info">
             <span class="name">{{ name(media) }}</span>
             <span class="muted num">
-              {{ time(media.duration) }}
+              {{ media.still ? 'Image' : time(media.duration) }}
               @if (proxyProgress(media); as progress) {
                 · proxy {{ progress }}
               }
@@ -59,7 +59,7 @@ import { nearestFree } from './core/timeline-math';
         </li>
       } @empty {
         <li class="empty muted">
-          Glissez ici vos vidéos, voix et musiques. Elles seront copiées dans le projet.
+          Glissez ici vos vidéos, voix, musiques et images. Elles seront copiées dans le projet.
         </li>
       }
     </ul>

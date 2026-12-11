@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     analysis::{self, Loudness, Silence},
     command::{CutRanges, History, ImportMedia, Origin, SetCaptions},
-    ffmpeg::{Ffmpeg, MediaInfo},
+    ffmpeg::{has_extension, Ffmpeg, MediaInfo},
     intent::{self, BatchOutcome, EditIntent, EditOutcome, TextPatch, TimeRange},
     jobs::{Job, JobKind, JobStatus, Jobs},
     model::{file_name, MediaItem, Project, TextStyle},
@@ -29,9 +29,10 @@ use crate::{
     Error, Result,
 };
 
-const EXTENSIONS: [&str; 14] = [
+/// Fichiers importables.
+pub const EXTENSIONS: [&str; 18] = [
     "mp4", "mov", "m4v", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus",
-    "wma",
+    "wma", "png", "jpg", "jpeg", "webp",
 ];
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(55);
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);
@@ -381,6 +382,7 @@ impl Engine {
             height: info.height,
             fps: info.fps,
             has_audio: info.has_audio,
+            still: info.still,
             proxy_path: None,
             thumbnail_path: None,
         };
@@ -450,28 +452,34 @@ impl Engine {
             let relative = cache.join("thumbs").join(format!("{}.jpg", media.id));
             let target = dir.join(&relative);
             tokio::fs::create_dir_all(dir.join(cache).join("thumbs")).await?;
-            self.ffmpeg
-                .thumbnail(&source, &target, media.duration)
-                .await?;
+            let duration = if media.still { 0.0 } else { media.duration };
+            self.ffmpeg.thumbnail(&source, &target, duration).await?;
             self.set_derived(session, media.id, |m| m.thumbnail_path = Some(relative));
         }
 
-        let ext = if media.has_video() { "mp4" } else { "m4a" };
+        let ext = match (media.still, media.has_video()) {
+            (true, _) => "jpg",
+            (_, true) => "mp4",
+            _ => "m4a",
+        };
         let relative = cache.join("proxies").join(format!("{}.{ext}", media.id));
         let target = dir.join(&relative);
         let partial = target.with_extension(format!("part.{ext}"));
         tokio::fs::create_dir_all(dir.join(cache).join("proxies")).await?;
-        let made = self
-            .ffmpeg
-            .proxy(
-                &source,
-                &partial,
-                media.has_video(),
-                media.duration,
-                cancel,
-                on_progress,
-            )
-            .await;
+        let made = if media.still {
+            self.ffmpeg.still_proxy(&source, &partial).await
+        } else {
+            self.ffmpeg
+                .proxy(
+                    &source,
+                    &partial,
+                    media.has_video(),
+                    media.duration,
+                    cancel,
+                    on_progress,
+                )
+                .await
+        };
         if let Err(error) = made {
             let _ = tokio::fs::remove_file(&partial).await;
             return Err(error);
@@ -701,7 +709,11 @@ impl Engine {
                 media.file_name()
             )));
         }
-        let times = render::sheet_times(media, start, end, count)?;
+        let times = if media.still {
+            vec![0.0]
+        } else {
+            render::sheet_times(media, start, end, count)?
+        };
         render::sheet_jpg(&self.ffmpeg, &project, &dir, media, &times).await
     }
 
@@ -930,9 +942,7 @@ fn find_files(dir: &Path, project: &Project) -> Vec<FoundFile> {
 }
 
 fn is_supported(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+    has_extension(path, &EXTENSIONS)
 }
 
 fn check_extension(path: &Path) -> Result<()> {

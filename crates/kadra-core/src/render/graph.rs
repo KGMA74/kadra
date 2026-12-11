@@ -6,8 +6,9 @@
 
 use uuid::Uuid;
 
+use super::even;
 use crate::{
-    model::{Clip, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole},
+    model::{Clip, Fit, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole},
     Error, Result,
 };
 
@@ -96,18 +97,19 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
                     };
                     // Garde une marge : rien à décoder après la dernière image.
                     let last = project.media(media_id)?.duration - 2.0 / f64::from(project.fps);
-                    let seek = clip.in_point + b.seconds(at - start);
+                    let seek = clip.in_point + b.seconds(at - start) * clip.speed;
                     b.inputs.push(Input {
                         media_id,
                         seek: seek.min(last).max(0.0),
                         duration: 1.0,
                     });
                     let input = b.inputs.len() - 1;
-                    let cover = b.cover();
+                    let progress = (at - start) as f64 / (end - start - 1).max(1) as f64;
+                    let source = format!("[{input}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS");
+                    let zoom = clip.framing.zoom_at(progress);
+                    let picture = b.framed(&source, &clip.framing, zoom, 1);
                     let layer = b.label('c');
-                    b.chains.push(format!(
-                        "[{input}:v:0]{cover},trim=end_frame=1,setpts=PTS-STARTPTS[{layer}]"
-                    ));
+                    b.chains.push(format!("{picture}[{layer}]"));
                     b.overlay(&layer, "");
                 }
                 _ => {}
@@ -211,7 +213,7 @@ impl<'a> Builder<'a> {
         self.inputs.push(Input {
             media_id: clip.media_id?,
             seek: clip.in_point.max(0.0),
-            duration: clip.duration(),
+            duration: clip.source_duration(),
         });
         Some(self.inputs.len() - 1)
     }
@@ -235,13 +237,41 @@ impl<'a> Builder<'a> {
         ));
     }
 
-    /// Remplit le canevas en rognant ce qui dépasse.
-    fn cover(&self) -> String {
-        let Project { width, height, .. } = self.project;
-        format!(
-            "scale={width}:{height}:force_original_aspect_ratio=increase,\
-             crop={width}:{height},setsar=1,format=yuv420p"
-        )
+    /// Cadre `source` sur un canevas `scale` fois plus grand que celui du projet.
+    ///
+    /// L'image est composée agrandie de `zoom`, puis rognée autour du point visé.
+    fn framed(&mut self, source: &str, framing: &Framing, zoom: f64, scale: u32) -> String {
+        const END: &str = "setsar=1,format=yuv420p";
+        let (width, height) = (self.project.width * scale, self.project.height * scale);
+        let w = even(f64::from(width) * zoom).max(width);
+        let h = even(f64::from(height) * zoom).max(height);
+        let (x, y) = (framing.x, framing.y);
+        let cover = format!("scale={w}:{h}:force_original_aspect_ratio=increase");
+        let contain = format!("scale={w}:{h}:force_original_aspect_ratio=decrease");
+        let crop = if (x, y) == (0.5, 0.5) {
+            format!("crop={width}:{height}")
+        } else {
+            format!("crop={width}:{height}:(iw-ow)*{x:.4}:(ih-oh)*{y:.4}")
+        };
+        match framing.fit {
+            Fit::Cover => format!("{source},{cover},{crop},{END}"),
+            Fit::Contain => {
+                format!("{source},{contain},pad={w}:{h}:(ow-iw)*{x:.4}:(oh-ih)*{y:.4},{crop},{END}")
+            }
+            Fit::Blur => {
+                let (a, b) = (self.label('s'), self.label('s'));
+                let (back, front) = (self.label('s'), self.label('s'));
+                // Flouté en petit : bien plus rapide, et on n'y voit que du feu.
+                let (sw, sh) = (even(f64::from(w) / 8.0), even(f64::from(h) / 8.0));
+                self.chains.push(format!("{source},split=2[{a}][{b}]"));
+                self.chains.push(format!(
+                    "[{a}]scale={sw}:{sh}:force_original_aspect_ratio=increase,\
+                     crop={sw}:{sh},gblur=sigma=6,scale={w}:{h},{END}[{back}]"
+                ));
+                self.chains.push(format!("[{b}]{contain},{END}[{front}]"));
+                format!("[{back}][{front}]overlay=(W-w)*{x:.4}:(H-h)*{y:.4},{crop},{END}")
+            }
+        }
     }
 
     fn overlay(&mut self, layer: &str, options: &str) {
@@ -264,15 +294,37 @@ impl<'a> Builder<'a> {
             let at = (duration - clip.fade_out).max(0.0);
             fades += &format!(",fade=t=out:st={at:.6}:d={:.6}", clip.fade_out);
         }
+        let Project {
+            width, height, fps, ..
+        } = *self.project;
+        let pts = if clip.speed == 1.0 {
+            "PTS-STARTPTS".to_owned()
+        } else {
+            format!("(PTS-STARTPTS)/{:.4}", clip.speed)
+        };
+        let source = format!("[{input}:v:0]setpts={pts},fps={fps}");
+        let framing = &clip.framing;
+        let (picture, motion) = if framing.is_animated() {
+            // Composé deux fois trop grand : zoompan avance au pixel près, ce qui
+            // tremblerait à la taille finale.
+            let picture = self.framed(&source, framing, 1.0, 2);
+            let step = (framing.zoom_end - framing.zoom) / (count.max(2) - 1) as f64;
+            let motion = format!(
+                ",zoompan=z='{:.6}{step:+.8}*on':x='(iw-iw/zoom)*{:.4}':\
+                 y='(ih-ih/zoom)*{:.4}':d=1:s={width}x{height}:fps={fps},setsar=1",
+                framing.zoom, framing.x, framing.y
+            );
+            (picture, motion)
+        } else {
+            let picture = self.framed(&source, framing, framing.zoom, 1);
+            (picture, String::new())
+        };
         let layer = self.label('c');
         // tpad prolonge la dernière image : une source plus courte d'une image ne
         // laisse pas de flash noir à la coupe.
         self.chains.push(format!(
-            "[{input}:v:0]setpts=PTS-STARTPTS,fps={fps},{cover},\
-             tpad=stop=-1:stop_mode=clone,trim=end_frame={count}{fades},\
+            "{picture},tpad=stop=-1:stop_mode=clone,trim=end_frame={count}{motion}{fades},\
              setpts=PTS-STARTPTS+{offset:.6}/TB[{layer}]",
-            fps = self.project.fps,
-            cover = self.cover(),
             offset = self.seconds(start),
         ));
         self.overlay(&layer, &format!(":enable='between(n,{start},{})'", end - 1));
@@ -323,6 +375,14 @@ impl<'a> Builder<'a> {
         let duration = self.seconds(end - start);
         let delay = start * SAMPLE_RATE / u64::from(self.project.fps);
         let mut effects = String::new();
+        // Chaque `atempo` garde une bonne qualité de 0,5 à 2.
+        let mut speed = clip.speed;
+        while speed != 1.0 {
+            let step = speed.clamp(0.5, 2.0);
+            effects += &format!("atempo={step:.4},");
+            speed /= step;
+        }
+        effects += &format!("atrim=end={duration:.6}");
         if clip.volume_db != 0.0 {
             effects += &format!(",volume={:.2}dB", clip.volume_db);
         }
@@ -340,7 +400,7 @@ impl<'a> Builder<'a> {
         self.chains.push(format!(
             "[{input}:a:0]aresample={SAMPLE_RATE},\
              aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,\
-             atrim=end={duration:.6}{effects}[{label}]"
+             {effects}[{label}]"
         ));
         label
     }
@@ -448,7 +508,7 @@ fn color(hex: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::tests::{sample, text_clip};
+    use crate::model::tests::{clip, sample, still, text_clip};
 
     #[test]
     fn full_timeline() {
@@ -517,6 +577,43 @@ mod tests {
         let plan = frame(&sample(), 4.0, (1080, 1920)).unwrap();
         assert_eq!(plan.inputs[0].seek, 10.0);
         assert!(frame(&sample(), f64::NAN, (1080, 1920)).is_err());
+    }
+
+    #[test]
+    fn framing_and_speed() {
+        let mut p = sample();
+        let image = still(&mut p);
+        let [a, b] = &mut p.tracks[1].clips[..] else {
+            panic!("deux clips attendus")
+        };
+        a.framing = Framing {
+            fit: Fit::Contain,
+            zoom: 1.5,
+            zoom_end: 1.5,
+            x: 0.25,
+            y: 0.5,
+        };
+        a.speed = 2.0;
+        b.framing = Framing {
+            fit: Fit::Blur,
+            ..Framing::default()
+        };
+        let mut photo = clip(image, 8.0, 0.0, 3.0);
+        photo.framing.zoom = 1.4;
+        photo.framing.y = 0.2;
+        p.tracks[1].clips.push(photo);
+        p.tracks[2].clips[0].speed = 4.0;
+        p.validate().unwrap();
+        let plan = timeline(&p, (1080, 1920)).unwrap();
+        // L'entrée lit toute la source, quelle que soit la vitesse.
+        assert!(plan.inputs.iter().any(|i| i.duration == 6.0));
+        insta::assert_snapshot!(plan.graph);
+        let halfway = frame(&p, 9.5, (540, 960)).unwrap();
+        assert!(
+            halfway.graph.contains("scale=1294:2300"),
+            "{}",
+            halfway.graph
+        );
     }
 
     #[test]

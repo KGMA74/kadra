@@ -1,4 +1,4 @@
-import { Clip, formatTime, Track } from './models';
+import { Clip, clipEnd, formatTime, sourceAt, Track, zoomAt } from './models';
 import {
   clipToSplit,
   fadeAt,
@@ -19,6 +19,8 @@ function clip(id: string, start: number, duration: number, inPoint = 0): Clip {
     volume_db: 0,
     fade_in: 0,
     fade_out: 0,
+    speed: 1,
+    framing: { fit: 'cover', zoom: 1, zoom_end: 1, x: 0.5, y: 0.5 },
     text: null,
   };
 }
@@ -81,6 +83,14 @@ describe('trimBounds', () => {
     expect(trimBounds(a, 'end', 0, clips, 10).end).toBeCloseTo(2.05);
   });
 
+  it('tient compte de la vitesse', () => {
+    const fast = { ...a, speed: 2 };
+    expect(clipEnd(fast)).toBe(3);
+    expect(sourceAt(fast, 2.5)).toBe(2);
+    expect(trimBounds(fast, 'start', 0, [fast], 10).start).toBe(1.5);
+    expect(trimBounds(fast, 'end', 60, [fast], 10).end).toBe(6.5);
+  });
+
   it('laisse un texte s’étirer librement', () => {
     expect(trimBounds(a, 'start', 0, [a], null).start).toBe(0);
     expect(trimBounds(a, 'end', 60, [a], null).end).toBe(60);
@@ -111,6 +121,14 @@ describe('affichage', () => {
   it('espace les graduations', () => {
     expect(rulerStep(40)).toBe(2);
     expect(rulerStep(700)).toBe(0.1);
+  });
+
+  it('calcule le zoom progressif', () => {
+    const c = clip('a', 1, 4);
+    c.framing = { ...c.framing, zoom_end: 2 };
+    expect(zoomAt(c, 0)).toBe(1);
+    expect(zoomAt(c, 3)).toBe(1.5);
+    expect(zoomAt(c, 9)).toBe(2);
   });
 
   it('calcule les fondus', () => {

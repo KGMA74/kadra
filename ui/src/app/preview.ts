@@ -10,7 +10,15 @@ import {
 } from '@angular/core';
 
 import { Icon } from './core/icon';
-import { Clip, clipDuration, clipEnd, formatTime, TextStyle, Track } from './core/models';
+import {
+  Clip,
+  clipEnd,
+  formatTime,
+  sourceAt,
+  TextStyle,
+  Track,
+  zoomAt,
+} from './core/models';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { clamp, fadeAt } from './core/timeline-math';
@@ -19,6 +27,7 @@ interface Source {
   clip: Clip;
   track: Track;
   url: string;
+  still: boolean;
   layer: number;
 }
 
@@ -39,14 +48,40 @@ const DUCKING = 0.35;
         (pointerdown)="store.selectedId.set(null)"
       >
         @for (source of videos(); track source.clip.id) {
-          <video
-            #player
-            playsinline
-            preload="auto"
+          <div
+            #shot
+            class="shot"
+            [class.whole]="source.clip.framing.fit !== 'cover'"
             [attr.data-clip]="source.clip.id"
-            [src]="source.url"
             [style.z-index]="source.layer"
-          ></video>
+            [style.--at]="aim(source.clip)"
+          >
+            @if (source.still) {
+              @if (source.clip.framing.fit === 'blur') {
+                <img class="backdrop" [src]="source.url" alt="" />
+              }
+              <img [src]="source.url" alt="" />
+            } @else {
+              @if (source.clip.framing.fit === 'blur') {
+                <video
+                  #player
+                  class="backdrop"
+                  data-silent="true"
+                  playsinline
+                  preload="auto"
+                  [attr.data-clip]="source.clip.id"
+                  [src]="source.url"
+                ></video>
+              }
+              <video
+                #player
+                playsinline
+                preload="auto"
+                [attr.data-clip]="source.clip.id"
+                [src]="source.url"
+              ></video>
+            }
+          </div>
         }
         @for (clip of texts(); track clip.id) {
           <div
@@ -142,13 +177,30 @@ const DUCKING = 0.35;
       background: #000;
       container-type: size;
     }
-    video {
+    .shot {
+      position: absolute;
+      inset: 0;
+      background: #000;
+      transform-origin: var(--at);
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .shot > * {
       position: absolute;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      visibility: hidden;
-      pointer-events: none;
+      object-position: var(--at);
+    }
+    .whole > * {
+      object-fit: contain;
+    }
+    .shot > .backdrop {
+      object-fit: cover;
+      object-position: 50%;
+      filter: blur(2.5cqh);
+      /* Les bords floutés, à demi transparents, restent hors champ. */
+      transform: scale(1.1);
     }
     .text {
       position: absolute;
@@ -223,6 +275,7 @@ export class Preview {
   protected readonly moved = signal<{ id: string; x: number; y: number } | null>(null);
 
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
+  private readonly shots = viewChildren<ElementRef<HTMLElement>>('shot');
   private readonly players = viewChildren<ElementRef<HTMLMediaElement>>('player');
   private readonly textElements = viewChildren<ElementRef<HTMLElement>>('text');
   private grabbed: { clip: Clip; x: number; y: number } | null = null;
@@ -243,7 +296,8 @@ export class Preview {
           .flatMap((clip) => {
             const media = this.store.mediaById().get(clip.media_id ?? '');
             const url = this.store.fileUrl(media?.proxy_path);
-            return url ? [{ clip, track, url, layer: tracks.length - index }] : [];
+            const still = media?.still ?? false;
+            return url ? [{ clip, track, url, still, layer: tracks.length - index }] : [];
           }),
       );
     },
@@ -304,14 +358,24 @@ export class Preview {
       (s) => s.track.role === 'voice' && !s.track.muted && isActive(s),
     );
 
+    for (const { nativeElement: el } of this.shots()) {
+      const source = sources.get(el.dataset['clip'] ?? '');
+      if (!source) continue;
+      el.style.visibility = isActive(source) ? 'visible' : 'hidden';
+      el.style.opacity = String(fadeAt(source.clip, now));
+      el.style.transform = `scale(${zoomAt(source.clip, now)})`;
+    }
+
     for (const { nativeElement: el } of this.players()) {
       const source = sources.get(el.dataset['clip'] ?? '');
       if (!source) continue;
       const { clip, track } = source;
       const active = isActive(source);
-      const target = clip.in_point + clamp(now - clip.start, 0, clipDuration(clip));
+      const target = sourceAt(clip, clamp(now, clip.start, clipEnd(clip)));
       const drift = Math.abs(el.currentTime - target);
-      if (!el.seeking && drift > (active && playing ? DRIFT : 0.02)) el.currentTime = target;
+      const tolerance = active && playing ? DRIFT * Math.max(1, clip.speed) : 0.02;
+      if (!el.seeking && drift > tolerance) el.currentTime = target;
+      if (el.playbackRate !== clip.speed) el.playbackRate = clip.speed;
 
       if (active && playing) {
         if (el.paused) el.play().catch(() => undefined);
@@ -320,12 +384,8 @@ export class Preview {
       }
 
       const fade = fadeAt(clip, now);
-      if (track.kind === 'video') {
-        el.style.visibility = active ? 'visible' : 'hidden';
-        el.style.opacity = String(fade);
-      }
       const ducking = track.role === 'music' && voice ? DUCKING : 1;
-      el.muted = track.muted;
+      el.muted = track.muted || el.dataset['silent'] === 'true';
       el.volume = clamp(10 ** (clip.volume_db / 20) * fade * ducking, 0, 1);
     }
 
@@ -333,6 +393,10 @@ export class Preview {
       const clip = this.texts().find((c) => c.id === el.dataset['clip']);
       if (clip) el.style.opacity = String(fadeAt(clip, now));
     }
+  }
+
+  protected aim(clip: Clip): string {
+    return `${clip.framing.x * 100}% ${clip.framing.y * 100}%`;
   }
 
   /** Même rendu que `drawtext` à l'export, à l'échelle de l'aperçu. */

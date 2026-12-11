@@ -6,10 +6,10 @@ use uuid::Uuid;
 
 use crate::{
     command::{
-        AddClip, AddText, Batch, CutRanges, EditCommand, MoveClip, RemoveClip, SetAudio, SetTrack,
-        SplitClip, TrimClip, UpdateText,
+        AddClip, AddText, Batch, CutRanges, EditCommand, MoveClip, RemoveClip, SetAudio,
+        SetFraming, SetSpeed, SetTrack, SplitClip, TrimClip, UpdateText,
     },
-    model::{Clip, Project, TextStyle, Track, TrackKind, TrackRole},
+    model::{Clip, Fit, Framing, Project, TextStyle, Track, TrackKind, TrackRole},
     Error, Result,
 };
 
@@ -63,6 +63,21 @@ pub enum EditIntent {
         fade_in: Option<f64>,
         fade_out: Option<f64>,
     },
+    SetFraming {
+        clip_id: Uuid,
+        fit: Option<Fit>,
+        /// Seul, il fixe aussi `zoom_end` : zoom constant.
+        zoom: Option<f64>,
+        zoom_end: Option<f64>,
+        x: Option<f64>,
+        y: Option<f64>,
+    },
+    SetSpeed {
+        clip_id: Uuid,
+        speed: f64,
+        /// Décale la suite de la piste (par défaut).
+        ripple: Option<bool>,
+    },
     SetTrack {
         track_id: Uuid,
         muted: Option<bool>,
@@ -103,6 +118,11 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
         "set_audio",
         &[&["clip_id", "volume_db", "fade_in", "fade_out"]],
     ),
+    (
+        "set_framing",
+        &[&["clip_id", "fit", "zoom", "zoom_end", "x", "y"]],
+    ),
+    ("set_speed", &[&["clip_id", "speed", "ripple"]]),
     ("set_track", &[&["track_id", "muted", "locked"]]),
     ("cut_ranges", &[&["ranges"]]),
 ];
@@ -268,22 +288,16 @@ impl EditIntent {
                     None if media.has_video() => default_track(project, TrackKind::Video)?,
                     None => default_track(project, TrackKind::Audio)?,
                 };
-                let clip = Clip {
-                    id: Uuid::new_v4(),
-                    media_id: Some(media_id),
-                    start: start.unwrap_or_else(|| track.end()),
-                    in_point: in_point.unwrap_or(0.0),
-                    out_point: out_point.unwrap_or(media.duration),
+                let mut clip = Clip::of_media(
+                    media_id,
+                    start.unwrap_or_else(|| track.end()),
+                    in_point.unwrap_or(0.0),
+                    out_point.unwrap_or(media.duration),
+                );
+                if track.role == TrackRole::Music {
                     // Une musique à plein volume couvre la voix.
-                    volume_db: if track.role == TrackRole::Music {
-                        -12.0
-                    } else {
-                        0.0
-                    },
-                    fade_in: 0.0,
-                    fade_out: 0.0,
-                    text: None,
-                };
+                    clip.volume_db = -12.0;
+                }
                 let id = clip.id;
                 (Box::new(AddClip::new(track.id, clip)), Some(id))
             }
@@ -356,6 +370,32 @@ impl EditIntent {
                     fade_in.unwrap_or(clip.fade_in),
                     fade_out.unwrap_or(clip.fade_out),
                 );
+                (Box::new(command), Some(clip_id))
+            }
+            Self::SetFraming {
+                clip_id,
+                fit,
+                zoom,
+                zoom_end,
+                x,
+                y,
+            } => {
+                let old = project.clip(clip_id)?.1.framing;
+                let framing = Framing {
+                    fit: fit.unwrap_or(old.fit),
+                    zoom: zoom.unwrap_or(old.zoom),
+                    zoom_end: zoom_end.or(zoom).unwrap_or(old.zoom_end),
+                    x: x.unwrap_or(old.x),
+                    y: y.unwrap_or(old.y),
+                };
+                (Box::new(SetFraming::new(clip_id, framing)), Some(clip_id))
+            }
+            Self::SetSpeed {
+                clip_id,
+                speed,
+                ripple,
+            } => {
+                let command = SetSpeed::new(clip_id, speed, ripple.unwrap_or(true));
                 (Box::new(command), Some(clip_id))
             }
             Self::SetTrack {
@@ -487,6 +527,25 @@ mod tests {
         let error = build_batch(&p, bad, None).err().unwrap().to_string();
         assert!(error.starts_with("action 0"), "{error}");
         assert!(build_batch(&p, vec![], None).is_err());
+    }
+
+    #[test]
+    fn zoom_alone_is_constant() {
+        use serde_json::json;
+        let mut p = sample();
+        let id = p.tracks[1].clips[0].id;
+        let mut zooms = |patch: serde_json::Value| {
+            let mut intent = json!({"type": "set_framing", "clip_id": id});
+            let object = intent.as_object_mut().unwrap();
+            object.extend(patch.as_object().unwrap().clone());
+            run(&mut p, intent).unwrap();
+            let f = p.clip(id).unwrap().1.framing;
+            (f.zoom, f.zoom_end)
+        };
+        assert_eq!(zooms(json!({"zoom": 2.0})), (2.0, 2.0));
+        assert_eq!(zooms(json!({"zoom_end": 1.0})), (2.0, 1.0));
+        assert_eq!(zooms(json!({"fit": "blur"})), (2.0, 1.0));
+        assert_eq!(zooms(json!({"zoom": 1.5})), (1.5, 1.5));
     }
 
     #[test]

@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::{
     model::{
-        Clip, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, EPSILON,
-        MIN_CLIP_DURATION,
+        Clip, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, EPSILON,
+        MIN_CLIP_DURATION, SPEED_RANGE,
     },
     Error, Result,
 };
@@ -280,14 +280,17 @@ clip_command!(
     },
     "Rogner un clip",
     |this, saved, project| {
-        let track_id = project.clip(this.clip_id)?.0.id;
+        let (track, clip) = project.clip(this.clip_id)?;
+        let track_id = track.id;
+        let media = clip.media_id.map(|id| project.media(id)).transpose()?;
+        let sourceless = media.is_none_or(|m| m.still);
         saved.edit(project, &[track_id], |p| {
             let clip = clip_in(p, track_id, this.clip_id)?;
             clip.start = this.start;
             clip.in_point = this.in_point;
             clip.out_point = this.out_point;
-            if clip.text.is_some() {
-                // Un texte n'a pas de source : seule sa durée compte.
+            if sourceless {
+                // Un texte ou une image n'a pas de source : seule sa durée compte.
                 clip.out_point = this.out_point - this.in_point;
                 clip.in_point = 0.0;
             }
@@ -360,6 +363,55 @@ clip_command!(
             clip.volume_db = this.volume_db;
             clip.fade_in = this.fade_in;
             clip.fade_out = this.fade_out;
+            Ok(())
+        })
+    }
+);
+
+clip_command!(
+    SetFraming {
+        clip_id: Uuid,
+        framing: Framing
+    },
+    "Cadrer un clip",
+    |this, saved, project| {
+        let track = project.clip(this.clip_id)?.0;
+        if track.kind != TrackKind::Video {
+            return Err(Error::invalid("ce clip n'a pas d'image à cadrer"));
+        }
+        let track_id = track.id;
+        saved.edit(project, &[track_id], |p| {
+            clip_in(p, track_id, this.clip_id)?.framing = this.framing;
+            Ok(())
+        })
+    }
+);
+
+clip_command!(
+    /// Avec `ripple`, les clips suivants de la piste suivent le changement de durée.
+    SetSpeed { clip_id: Uuid, speed: f64, ripple: bool },
+    "Changer la vitesse",
+    |this, saved, project| {
+        let track_id = project.clip(this.clip_id)?.0.id;
+        // Une vitesse nulle donnerait des positions infinies.
+        if !SPEED_RANGE.contains(&this.speed) {
+            return Err(Error::invalid("la vitesse doit être entre 0,25 et 4"));
+        }
+        saved.edit(project, &[track_id], |p| {
+            let clip = clip_in(p, track_id, this.clip_id)?;
+            let old_end = clip.end();
+            clip.speed = this.speed;
+            clip.fit_fades();
+            let shift = clip.end() - old_end;
+            if this.ripple {
+                let clips = &mut p.track_mut(track_id)?.clips;
+                let after = clips
+                    .iter_mut()
+                    .filter(|c| c.id != this.clip_id && c.start > old_end - EPSILON);
+                for clip in after {
+                    clip.start += shift;
+                }
+            }
             Ok(())
         })
     }
@@ -692,7 +744,10 @@ impl EditCommand for Batch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::tests::{clip, media, sample, text_clip};
+    use crate::model::{
+        tests::{clip, media, sample, still, text_clip},
+        Fit,
+    };
 
     /// apply change l'état, undo le restaure, redo le rétablit.
     fn check(mut project: Project, command: impl EditCommand + 'static) -> Project {
@@ -879,6 +934,56 @@ mod tests {
         let id = p.tracks[3].clips[0].id;
         check(p.clone(), SetAudio::new(id, -12.0, 0.5, 1.0));
         check_refused(p, SetAudio::new(id, 40.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn set_framing() {
+        let p = sample();
+        let framing = Framing {
+            fit: Fit::Blur,
+            zoom_end: 1.5,
+            ..Framing::default()
+        };
+        check(p.clone(), SetFraming::new(p.tracks[1].clips[0].id, framing));
+        check_refused(p.clone(), SetFraming::new(p.tracks[2].clips[0].id, framing));
+        let too_far = Framing {
+            zoom: 50.0,
+            ..framing
+        };
+        check_refused(p.clone(), SetFraming::new(p.tracks[1].clips[0].id, too_far));
+    }
+
+    #[test]
+    fn set_speed() {
+        let p = sample();
+        let id = p.tracks[1].clips[0].id;
+        let spans = |p: &Project| -> Vec<(f64, f64)> {
+            let clips = &p.tracks[1].clips;
+            clips.iter().map(|c| (c.start, c.end())).collect()
+        };
+        let after = check(p.clone(), SetSpeed::new(id, 2.0, true));
+        assert_eq!(spans(&after), [(0.0, 2.0), (2.0, 6.0)]);
+        let after = check(p.clone(), SetSpeed::new(id, 2.0, false));
+        assert_eq!(spans(&after), [(0.0, 2.0), (4.0, 8.0)]);
+        let after = check(p.clone(), SetSpeed::new(id, 0.5, true));
+        assert_eq!(spans(&after), [(0.0, 8.0), (8.0, 12.0)]);
+        // Sans décaler la suite, le ralenti la recouvrirait.
+        check_refused(p.clone(), SetSpeed::new(id, 0.5, false));
+        for speed in [0.0, 10.0, f64::NAN] {
+            check_refused(p.clone(), SetSpeed::new(id, speed, true));
+        }
+        check_refused(p.clone(), SetSpeed::new(p.tracks[0].clips[0].id, 2.0, true));
+    }
+
+    #[test]
+    fn still_stretches_on_both_sides() {
+        let mut p = sample();
+        let image = still(&mut p);
+        p.tracks[1].clips = vec![clip(image, 5.0, 0.0, 4.0)];
+        let id = p.tracks[1].clips[0].id;
+        let after = check(p, TrimClip::new(id, 1.0, -4.0, 20.0));
+        let c = &after.tracks[1].clips[0];
+        assert_eq!((c.start, c.in_point, c.end()), (1.0, 0.0, 25.0));
     }
 
     #[test]

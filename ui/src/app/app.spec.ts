@@ -15,6 +15,8 @@ function state(revision: number, start = 0): ProjectState {
     volume_db: 0,
     fade_in: 0,
     fade_out: 0,
+    speed: 1,
+    framing: { fit: 'cover' as const, zoom: 1, zoom_end: 1, x: 0.5, y: 0.5 },
     text: {
       content: 'Bonjour',
       size: 84,

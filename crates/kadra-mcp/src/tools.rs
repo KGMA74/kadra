@@ -201,7 +201,7 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Video and audio files found in the project folder, imported or not.",
+        description = "Videos, sounds and images found in the project folder, imported or not.",
         annotations(read_only_hint = true)
     )]
     async fn list_files(&self) -> CallToolResult {
@@ -474,6 +474,24 @@ impl KadraServer {
     async fn set_audio(&self, Parameters(args): Parameters<SetAudioArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
         self.edit("set_audio", summary, args).await
+    }
+
+    #[tool(
+        description = "Frame a video or an image in the vertical canvas: fit, zoom (fixed or \
+                       moving) and aim. Missing values do not change. Check with get_frame."
+    )]
+    async fn set_framing(&self, Parameters(args): Parameters<SetFramingArgs>) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("set_framing", summary, args).await
+    }
+
+    #[tool(
+        description = "Set the speed of a clip. Its duration on the timeline becomes \
+                       (out_point - in_point) / speed."
+    )]
+    async fn set_speed(&self, Parameters(args): Parameters<SetSpeedArgs>) -> CallToolResult {
+        let summary = format!("{} ×{}", self.clip_name(args.clip_id), args.speed);
+        self.edit("set_speed", summary, args).await
     }
 
     #[tool(description = "Mute, hide or lock a track.")]

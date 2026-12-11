@@ -1,7 +1,15 @@
 import { Component, computed, inject } from '@angular/core';
 
 import { Icon } from './core/icon';
-import { Clip, clipDuration, clipName, TextPatch, TextStyle } from './core/models';
+import {
+  Clip,
+  clipDuration,
+  clipName,
+  Fit,
+  Framing,
+  TextPatch,
+  TextStyle,
+} from './core/models';
 import { EditorStore } from './core/store';
 
 @Component({
@@ -134,6 +142,79 @@ import { EditorStore } from './core/store';
           />
         </label>
 
+        @if (s.track.kind === 'video') {
+          <label class="wide">
+            Cadrage
+            <select [value]="s.clip.framing.fit" (change)="frame(s.clip, { fit: fit($event) })">
+              <option value="cover">Remplir (rogne les bords)</option>
+              <option value="contain">Image entière, fond noir</option>
+              <option value="blur">Image entière, fond flouté</option>
+            </select>
+          </label>
+          <label>
+            <span class="row">
+              Zoom <span class="muted num">×{{ round(s.clip.framing.zoom) }}</span>
+            </span>
+            <input
+              type="range"
+              min="1"
+              max="5"
+              step="0.05"
+              [value]="s.clip.framing.zoom"
+              (change)="zoom(s.clip, number($event))"
+            />
+          </label>
+          <label>
+            <span class="row">
+              Zoom à la fin <span class="muted num">×{{ round(s.clip.framing.zoom_end) }}</span>
+            </span>
+            <input
+              type="range"
+              min="1"
+              max="5"
+              step="0.05"
+              [value]="s.clip.framing.zoom_end"
+              (change)="frame(s.clip, { zoom_end: number($event) })"
+            />
+          </label>
+          <label>
+            Viser en X
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              [value]="s.clip.framing.x"
+              (change)="frame(s.clip, { x: number($event) })"
+            />
+          </label>
+          <label>
+            Viser en Y
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              [value]="s.clip.framing.y"
+              (change)="frame(s.clip, { y: number($event) })"
+            />
+          </label>
+        }
+
+        @if (s.media && !s.media.still) {
+          <label>
+            Vitesse
+            <input
+              type="number"
+              min="0.25"
+              max="4"
+              step="0.25"
+              [value]="round(s.clip.speed)"
+              (change)="speed(s.clip, number($event))"
+            />
+          </label>
+        }
+
         @if (s.media?.has_audio) {
           <label class="wide">
             <span class="row">
@@ -226,6 +307,7 @@ import { EditorStore } from './core/store';
       justify-content: space-between;
     }
     input,
+    select,
     textarea {
       color: var(--text);
     }
@@ -272,7 +354,7 @@ export class Inspector {
 
   protected resize(clip: Clip, duration: number): void {
     if (Number.isNaN(duration)) return;
-    const out_point = clip.in_point + duration;
+    const out_point = clip.in_point + duration * clip.speed;
     void this.store.edit({ type: 'trim_clip', clip_id: clip.id, out_point });
   }
 
@@ -282,6 +364,24 @@ export class Inspector {
   ): void {
     if (Object.values(patch).some((v) => Number.isNaN(v))) return;
     void this.store.edit({ type: 'set_audio', clip_id: clip.id, ...patch });
+  }
+
+  protected fit(event: Event): Fit {
+    return this.value(event) as Fit;
+  }
+
+  protected frame(clip: Clip, patch: Partial<Framing>): void {
+    void this.store.edit({ type: 'set_framing', clip_id: clip.id, ...patch });
+  }
+
+  /** Change le zoom de départ, sans toucher à la fin d'un zoom progressif. */
+  protected zoom(clip: Clip, zoom: number): void {
+    const { zoom: start, zoom_end } = clip.framing;
+    this.frame(clip, zoom_end === start ? { zoom } : { zoom, zoom_end });
+  }
+
+  protected speed(clip: Clip, speed: number): void {
+    if (!Number.isNaN(speed)) void this.store.edit({ type: 'set_speed', clip_id: clip.id, speed });
   }
 
   protected remove(clip: Clip): void {

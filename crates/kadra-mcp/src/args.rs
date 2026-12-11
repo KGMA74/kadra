@@ -227,6 +227,44 @@ pub struct SetAudioArgs {
     pub fade_out: Option<f64>,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FitArg {
+    /// Fill the canvas, cropping what overflows.
+    Cover,
+    /// Whole picture on black.
+    Contain,
+    /// Whole picture over a blurred copy of itself: best for landscape footage.
+    Blur,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetFramingArgs {
+    pub clip_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fit: Option<FitArg>,
+    /// Zoom, from 1 to 5. Alone, it is constant over the clip.
+    pub zoom: Option<f64>,
+    /// Zoom reached at the end of the clip: the picture moves slowly from zoom to zoom_end.
+    pub zoom_end: Option<f64>,
+    /// Point of the picture to aim at, from 0 (left) to 1 (right). Use it to keep a face in
+    /// view.
+    pub x: Option<f64>,
+    /// From 0 (top) to 1 (bottom).
+    pub y: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetSpeedArgs {
+    pub clip_id: Uuid,
+    /// From 0.25 (slow motion) to 4 (fast). 1 is normal.
+    pub speed: f64,
+    /// Shift the following clips of the track by the change in duration (default true).
+    pub ripple: Option<bool>,
+}
+
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetTrackArgs {

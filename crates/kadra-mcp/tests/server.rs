@@ -142,6 +142,8 @@ async fn lists_everything_from_the_spec() {
         "get_transcript",
         "find_hesitations",
         "add_captions",
+        "set_framing",
+        "set_speed",
         "get_project",
         "list_media",
         "probe_media",

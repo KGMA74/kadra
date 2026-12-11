@@ -128,19 +128,15 @@ fn input_args(project: &Project, project_dir: &Path, plan: &Plan) -> Result<Vec<
                 media.path.display()
             )));
         }
-        args.extend(
-            [
-                "-protocol_whitelist",
-                "file,pipe",
-                "-ss",
-                &format!("{:.6}", input.seek),
-                "-t",
-                &format!("{:.6}", input.duration),
-                "-i",
-            ]
-            .map(OsString::from),
-        );
-        args.push(path.into());
+        args.extend(["-protocol_whitelist", "file,pipe"].map(OsString::from));
+        if !media.still {
+            let (seek, duration) = (
+                format!("{:.6}", input.seek),
+                format!("{:.6}", input.duration),
+            );
+            args.extend(["-ss", &seek, "-t", &duration].map(OsString::from));
+        }
+        args.extend(["-i".into(), path.into()]);
     }
     args.extend(["-/filter_complex", "graph.txt", "-map", "[vout]"].map(OsString::from));
     Ok(args)

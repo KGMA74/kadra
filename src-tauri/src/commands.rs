@@ -77,13 +77,7 @@ pub async fn pick_media(handle: AppHandle) -> Reply<Vec<PathBuf>> {
     handle
         .dialog()
         .file()
-        .add_filter(
-            "Vidéo et audio",
-            &[
-                "mp4", "mov", "m4v", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac",
-                "ogg", "opus", "wma",
-            ],
-        )
+        .add_filter("Vidéo, son et images", &kadra_core::engine::EXTENSIONS)
         .pick_files(move |files| {
             let _ = sender.send(files.unwrap_or_default());
         });

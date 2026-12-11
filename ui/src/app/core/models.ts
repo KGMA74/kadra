@@ -14,6 +14,16 @@ export interface TextStyle {
   y: number;
 }
 
+export type Fit = 'cover' | 'contain' | 'blur';
+
+export interface Framing {
+  fit: Fit;
+  zoom: number;
+  zoom_end: number;
+  x: number;
+  y: number;
+}
+
 export interface Clip {
   id: string;
   media_id: string | null;
@@ -23,6 +33,8 @@ export interface Clip {
   volume_db: number;
   fade_in: number;
   fade_out: number;
+  speed: number;
+  framing: Framing;
   text: TextStyle | null;
 }
 
@@ -44,6 +56,8 @@ export interface MediaItem {
   height: number;
   fps: number;
   has_audio: boolean;
+  /** Image fixe : `duration` n'est qu'une proposition. */
+  still: boolean;
   proxy_path: string | null;
   thumbnail_path: string | null;
 }
@@ -126,6 +140,8 @@ export type EditIntent =
   | ({ type: 'add_text'; track_id?: string; start: number; duration: number } & TextPatch)
   | ({ type: 'update_text'; clip_id: string } & TextPatch)
   | { type: 'set_audio'; clip_id: string; volume_db?: number; fade_in?: number; fade_out?: number }
+  | ({ type: 'set_framing'; clip_id: string } & Partial<Framing>)
+  | { type: 'set_speed'; clip_id: string; speed: number; ripple?: boolean }
   | { type: 'set_track'; track_id: string; muted?: boolean; locked?: boolean }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
 
@@ -136,7 +152,19 @@ export interface EditOutcome {
 }
 
 export function clipDuration(clip: Clip): number {
-  return clip.out_point - clip.in_point;
+  return (clip.out_point - clip.in_point) / clip.speed;
+}
+
+/** Instant de la source joué à cet instant de la timeline. */
+export function sourceAt(clip: Clip, time: number): number {
+  return clip.in_point + (time - clip.start) * clip.speed;
+}
+
+/** Zoom du cadrage à cet instant de la timeline. */
+export function zoomAt(clip: Clip, time: number): number {
+  const { zoom, zoom_end } = clip.framing;
+  const progress = (time - clip.start) / clipDuration(clip);
+  return zoom + (zoom_end - zoom) * Math.max(0, Math.min(progress, 1));
 }
 
 export function clipEnd(clip: Clip): number {

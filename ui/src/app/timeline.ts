@@ -19,6 +19,7 @@ import {
   clipName,
   formatTime,
   MediaItem,
+  sourceAt,
   Track,
 } from './core/models';
 import { Playback } from './core/playback';
@@ -468,7 +469,8 @@ export class Timeline {
         const track = this.store.tracks().find((t) => t.clips.some((c) => c.id === clip.id));
         const media = this.store.mediaById().get(clip.media_id ?? '');
         const time = snap(this.timeAt(x), this.targets(clip.id), SNAP_PX / this.zoom());
-        const bounds = trimBounds(clip, edge, time, track?.clips ?? [], media?.duration ?? null);
+        const limit = media && !media.still ? media.duration : null;
+        const bounds = trimBounds(clip, edge, time, track?.clips ?? [], limit);
         this.drag.set({ ...drag, ...bounds });
         break;
       }
@@ -495,10 +497,10 @@ export class Timeline {
     } else if (drag?.kind === 'trim') {
       const { clip, edge, start, end } = drag;
       if (edge === 'start' && start !== clip.start) {
-        const in_point = clip.in_point + start - clip.start;
+        const in_point = sourceAt(clip, start);
         void this.store.edit({ type: 'trim_clip', clip_id: clip.id, start, in_point });
       } else if (edge === 'end' && end !== clipEnd(clip)) {
-        const out_point = clip.in_point + end - clip.start;
+        const out_point = sourceAt(clip, end);
         void this.store.edit({ type: 'trim_clip', clip_id: clip.id, out_point });
       }
     }
@@ -664,7 +666,8 @@ export class Timeline {
     const media = this.store.mediaById().get(clip.media_id ?? '');
     ctx.fillStyle = '#ecebe6';
     // Le nom reste visible quand le début du clip sort de l'écran.
-    ctx.fillText(clipName(clip, media), Math.max(x, 0) + 10, y + ROW / 2);
+    const speed = clip.speed === 1 ? '' : ` ×${clip.speed}`;
+    ctx.fillText(clipName(clip, media) + speed, Math.max(x, 0) + 10, y + ROW / 2);
     if (selected && !track.locked) {
       ctx.fillStyle = '#fff';
       ctx.fillRect(x + 3, y + 18, 2, ROW - 35);

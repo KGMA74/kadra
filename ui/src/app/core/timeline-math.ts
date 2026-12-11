@@ -79,14 +79,15 @@ export function trimBounds(
       0,
       ...others.filter((c) => c.start < clip.start).map((c) => clipEnd(c)),
     );
-    const source = mediaDuration === null ? 0 : clip.start - clip.in_point;
+    const source = mediaDuration === null ? 0 : clip.start - clip.in_point / clip.speed;
     return { start: clamp(time, Math.max(previous, source), end - MIN_CLIP), end };
   }
   const next = Math.min(
     Infinity,
     ...others.filter((c) => c.start >= end - EPSILON).map((c) => c.start),
   );
-  const source = mediaDuration === null ? Infinity : clip.start + mediaDuration - clip.in_point;
+  const source =
+    mediaDuration === null ? Infinity : clip.start + (mediaDuration - clip.in_point) / clip.speed;
   return {
     start: clip.start,
     end: clamp(time, clip.start + MIN_CLIP, Math.min(next, source)),

@@ -156,6 +156,70 @@ async fn transcription_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn framing_speed_and_stills() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    video(&dir.path().join("a.mp4"));
+    for image in ["photo.png", "photo.jpg"] {
+        let source = "-f lavfi -i testsrc=s=801x601:d=1 -frames:v 1";
+        let args: Vec<&str> = source.split_whitespace().collect();
+        generate(&dir.path().join(image), &args);
+    }
+    let engine = open(ffmpeg.clone(), dir.path());
+    let mut ids = Vec::new();
+    for name in ["a.mp4", "photo.png", "photo.jpg"] {
+        let path = dir.path().join(name);
+        ids.push(engine.import_media(&path, Origin::Ui).await.unwrap().id);
+    }
+    wait_for_proxies(&engine).await;
+    let media = engine.state().project.media;
+    assert!(media.iter().all(|m| m.thumbnail_path.is_some()));
+    assert_eq!(
+        media[1].proxy_path.as_ref().unwrap().extension().unwrap(),
+        "jpg"
+    );
+    engine.media_sheet(ids[1], None, None, 6).await.unwrap();
+
+    let clips: Vec<_> = ids
+        .iter()
+        .map(|id| edit(&engine, json!({"type": "add_clip", "media_id": id})))
+        .collect();
+    edit(
+        &engine,
+        json!({"type": "set_speed", "clip_id": clips[0], "speed": 2}),
+    );
+    for (clip, fit) in clips.iter().zip(["contain", "cover", "blur"]) {
+        edit(
+            &engine,
+            json!({"type": "set_framing", "clip_id": clip, "fit": fit, "zoom": 1.0,
+                   "zoom_end": 1.3, "x": 0.2}),
+        );
+    }
+    edit(
+        &engine,
+        json!({"type": "split_clip", "clip_id": clips[0], "at": 1.0}),
+    );
+    edit(
+        &engine,
+        json!({"type": "set_framing", "clip_id": clips[0], "zoom": 1.5}),
+    );
+    let duration = engine.state().duration;
+    assert!((duration - 10.0).abs() < 0.1, "{duration}");
+    for time in [0.5, 1.5, 4.0, 9.0] {
+        assert!(engine.frame_png(time).await.unwrap().len() > 1000, "{time}");
+    }
+    let job = engine.start_render(Quality::Preview, None).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+    let info = ffmpeg
+        .probe(&dir.path().join(job.output.unwrap()))
+        .await
+        .unwrap();
+    assert!((info.duration - duration).abs() < 0.1, "{info:?}");
+    assert!(info.has_audio);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn contact_sheet_of_a_video() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let dir = tempfile::tempdir().unwrap();

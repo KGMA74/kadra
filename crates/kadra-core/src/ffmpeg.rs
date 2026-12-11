@@ -16,6 +16,9 @@ use tokio_util::sync::CancellationToken;
 use crate::{Error, Result};
 
 const EXE: &str = std::env::consts::EXE_SUFFIX;
+pub const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+/// Durée proposée pour une image fixe.
+const STILL_DURATION: f64 = 4.0;
 /// Seules entrées acceptées : un fichier local, jamais une URL cachée dans une playlist.
 const LOCAL_ONLY: [&str; 2] = ["-protocol_whitelist", "file,pipe"];
 
@@ -32,6 +35,7 @@ pub struct MediaInfo {
     pub height: u32,
     pub fps: f64,
     pub has_audio: bool,
+    pub still: bool,
 }
 
 impl Ffmpeg {
@@ -152,7 +156,7 @@ impl Ffmpeg {
                 &output.stderr,
             ))));
         }
-        parse_probe(&output.stdout)
+        parse_probe(&output.stdout, is_image(path))
     }
 
     /// Proxy 540p (petit côté) avec images clés rapprochées, pour une recherche rapide.
@@ -182,13 +186,31 @@ impl Ffmpeg {
             .await
     }
 
+    /// Aperçu JPEG d'une image fixe.
+    pub async fn still_proxy(&self, source: &Path, target: &Path) -> Result<()> {
+        self.still_frame(source, target, &[], "scale='min(1080,iw)':-2")
+            .await
+    }
+
+    /// `duration` nul pour une image fixe, dans laquelle on ne peut pas chercher.
     pub async fn thumbnail(&self, source: &Path, target: &Path, duration: f64) -> Result<()> {
         let at = format!("{:.3}", (duration * 0.1).min(1.0));
-        let options = "-map 0:v:0 -frames:v 1 -update 1 -vf scale=240:-2 -q:v 4";
-        let args = input(&["-ss", &at], source)
+        let seek: &[&str] = if duration > 0.0 { &["-ss", &at] } else { &[] };
+        self.still_frame(source, target, seek, "scale=240:-2").await
+    }
+
+    async fn still_frame(
+        &self,
+        source: &Path,
+        target: &Path,
+        seek: &[&str],
+        filter: &str,
+    ) -> Result<()> {
+        let options = "-map 0:v:0 -frames:v 1 -update 1 -q:v 4 -vf";
+        let args = input(seek, source)
             .into_iter()
             .chain(options.split_whitespace().map(OsStr::new))
-            .chain([target.as_os_str()]);
+            .chain([OsStr::new(filter), target.as_os_str()]);
         self.run(args).await.map(|_| ())
     }
 
@@ -210,6 +232,16 @@ impl Ffmpeg {
             .chain(options.iter().map(OsStr::new));
         self.run(args).await
     }
+}
+
+pub fn is_image(path: &Path) -> bool {
+    has_extension(path, &IMAGE_EXTENSIONS)
+}
+
+pub fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| extensions.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 fn input<'a>(options: &[&'a str], source: &'a Path) -> Vec<&'a OsStr> {
@@ -291,7 +323,7 @@ struct ProbeSideData {
     rotation: Option<f64>,
 }
 
-fn parse_probe(json: &[u8]) -> Result<MediaInfo> {
+fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
     let probe: ProbeOutput = serde_json::from_slice(json)
         .map_err(|e| Error::Ffmpeg(format!("réponse de ffprobe illisible : {e}")))?;
     let of_kind = |kind: &str| {
@@ -307,9 +339,13 @@ fn parse_probe(json: &[u8]) -> Result<MediaInfo> {
         .ok_or_else(|| Error::invalid("ce fichier ne contient ni vidéo ni audio"))?;
 
     let parse = |d: Option<&String>| d.and_then(|d| d.parse::<f64>().ok()).filter(|d| *d > 0.0);
-    let duration = parse(main.duration.as_ref())
-        .or_else(|| parse(probe.format.as_ref().and_then(|f| f.duration.as_ref())))
-        .ok_or_else(|| Error::invalid("ce fichier n'a pas de durée : ni vidéo, ni audio"))?;
+    let duration = if still {
+        STILL_DURATION
+    } else {
+        parse(main.duration.as_ref())
+            .or_else(|| parse(probe.format.as_ref().and_then(|f| f.duration.as_ref())))
+            .ok_or_else(|| Error::invalid("ce fichier n'a pas de durée : ni vidéo, ni audio"))?
+    };
 
     let (mut width, mut height) = video
         .map(|v| (v.width.unwrap_or(0), v.height.unwrap_or(0)))
@@ -332,7 +368,8 @@ fn parse_probe(json: &[u8]) -> Result<MediaInfo> {
             .and_then(|v| v.avg_frame_rate.as_deref())
             .and_then(parse_rate)
             .unwrap_or(0.0),
-        has_audio: audio.is_some(),
+        has_audio: audio.is_some() && !still,
+        still,
     })
 }
 
@@ -353,7 +390,7 @@ mod tests {
              "duration":"12.5","side_data_list":[{"rotation":-90}]},
             {"codec_type":"audio","duration":"12.4"}],
             "format":{"duration":"12.51"}}"#;
-        let info = parse_probe(json).unwrap();
+        let info = parse_probe(json, false).unwrap();
         assert_eq!(
             (info.width, info.height, info.has_audio),
             (1080, 1920, true)
@@ -368,14 +405,18 @@ mod tests {
             {"codec_type":"audio","duration":"61.2"},
             {"codec_type":"video","width":600,"height":600,"disposition":{"attached_pic":1}}],
             "format":{"duration":"61.2"}}"#;
-        let info = parse_probe(json).unwrap();
+        let info = parse_probe(json, false).unwrap();
         assert_eq!((info.width, info.duration, info.has_audio), (0, 61.2, true));
     }
 
     #[test]
-    fn probe_rejects_still_image() {
+    fn probe_still_image() {
         let json = br#"{"streams":[{"codec_type":"video","width":600,"height":600}],"format":{}}"#;
-        assert!(parse_probe(json).is_err());
+        let info = parse_probe(json, true).unwrap();
+        assert_eq!((info.width, info.duration, info.still), (600, 4.0, true));
+        // Une image qui se fait passer pour une vidéo.
+        assert!(parse_probe(json, false).is_err());
+        assert!(is_image(Path::new("a/B.JPG")) && !is_image(Path::new("a.mp4")));
     }
 
     #[test]
