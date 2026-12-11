@@ -79,6 +79,14 @@ class FakeBackend {
     this.handlers.get(event)?.(payload as never);
   }
 
+  readonly messages: string[] = [];
+  chatSend = (text: string) => {
+    this.messages.push(text);
+    return Promise.resolve();
+  };
+  chatStop = () => Promise.resolve();
+  chatReset = () => Promise.resolve();
+
   onFileDrop = () => Promise.resolve();
   fileUrl = (dir: string, relative: string) => `asset://${dir}/${relative}`;
   getState = () => Promise.resolve({ state: state(1), error: null });
@@ -273,6 +281,31 @@ describe('App', () => {
       { type: 'cut_ranges', ranges: [{ start: 0.6, end: 0.95 }] },
       { type: 'cut_ranges', ranges: [{ start: 1.02, end: 2.38 }] },
     ]);
+  });
+
+  it('discute avec Claude', async () => {
+    const tab = [...element.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    tab.find((t) => t.textContent?.includes('Claude'))?.click();
+    await settle();
+
+    const field = element.querySelector('k-chat textarea') as HTMLTextAreaElement;
+    field.value = 'Coupe les silences';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(backend.messages).toEqual(['Coupe les silences']);
+    expect(field.value).toBe('');
+
+    backend.emit('chat-event', { kind: 'tool', name: 'detect_silences' });
+    backend.emit('chat-event', { kind: 'tool', name: 'cut_ranges' });
+    backend.emit('chat-event', { kind: 'tool', name: 'cut_ranges' });
+    backend.emit('chat-event', { kind: 'text', text: 'Trois silences coupés.' });
+    backend.emit('chat-event', { kind: 'done', error: null });
+    await settle();
+
+    const page = element.querySelector('k-chat') as HTMLElement;
+    expect(page.textContent).toContain('detect_silences, cut_ranges ×2');
+    expect(page.textContent).toContain('Trois silences coupés.');
+    expect(page.textContent).not.toContain('Claude travaille');
   });
 
   it('pose une image clé à la tête de lecture', async () => {

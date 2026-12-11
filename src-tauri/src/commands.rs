@@ -96,6 +96,23 @@ pub async fn add_media(app: State<'_, App>, request: tauri::ipc::Request<'_>) ->
     }
 }
 
+/// Message pour Claude ; la réponse arrive en événements `chat-event`.
+#[tauri::command]
+pub fn chat_send(handle: AppHandle, app: State<'_, App>, text: String) -> Reply<()> {
+    crate::chat::send(&handle, &app, &text).map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn chat_stop(app: State<'_, App>) {
+    app.chat.stop();
+}
+
+/// Nouvelle conversation.
+#[tauri::command]
+pub fn chat_reset(app: State<'_, App>) {
+    app.chat.reset();
+}
+
 /// Fabrique un bruitage ou une musique.
 #[tauri::command]
 pub async fn generate_sound(app: State<'_, App>, sound: Sound) -> Reply<MediaItem> {

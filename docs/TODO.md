@@ -88,7 +88,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Enregistrer sa voix, avec un prompteur
 - [x] Bruitages et musiques générés
 - [x] Scènes animées créées par Claude
-- [ ] Discuter avec Claude dans Kadra
+- [x] Discuter avec Claude dans Kadra
 - [ ] Long vers shorts
 
 ## 17. Diffusion

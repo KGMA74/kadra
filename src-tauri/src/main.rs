@@ -1,6 +1,7 @@
 // Pas de console à côté de l'app en version publiée.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chat;
 mod commands;
 mod events;
 mod mcp;
@@ -23,6 +24,7 @@ pub struct App {
     pub engine: Arc<Engine>,
     pub settings: SettingsStore,
     pub mcp: Mcp,
+    pub chat: chat::Chat,
 
     /// Problème survenu au démarrage, à montrer dans l'UI.
     pub startup_error: Option<String>,
@@ -61,6 +63,9 @@ fn main() {
             commands::add_media,
             commands::add_recording,
             commands::generate_sound,
+            commands::chat_send,
+            commands::chat_stop,
+            commands::chat_reset,
             commands::pick_media,
             commands::pick_project,
             commands::save_project,
@@ -146,6 +151,7 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
         engine,
         settings,
         mcp,
+        chat: chat::Chat::default(),
         startup_error,
     })
 }

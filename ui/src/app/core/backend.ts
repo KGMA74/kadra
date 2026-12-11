@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { ChatEvent } from './chat';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 import {
@@ -28,6 +29,7 @@ export interface Events {
   'confirm-closed': string;
   'mcp-activity': null;
   'mcp-info': McpInfo;
+  'chat-event': ChatEvent;
 }
 
 export type FileDrop = { type: 'over' } | { type: 'leave' } | { type: 'drop'; paths: string[] };
@@ -64,6 +66,9 @@ export class Backend {
     invoke<MediaItem>('add_media', bytes, { headers: { name } });
   addRecording = (bytes: Uint8Array) => invoke<MediaItem>('add_recording', bytes);
   generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
+  chatSend = (text: string) => invoke<void>('chat_send', { text });
+  chatStop = () => invoke<void>('chat_stop');
+  chatReset = () => invoke<void>('chat_reset');
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
   saveProject = () => invoke<void>('save_project');

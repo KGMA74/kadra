@@ -35,14 +35,25 @@
             <span class="count num">{{ edits }}</span>
           }
         </button>
+
+        <button
+          role="tab"
+          [class.active]="panel() === 'chat'"
+          [attr.aria-selected]="panel() === 'chat'"
+          (click)="panel.set('chat')"
+        >
+          Claude
+        </button>
       </div>
 
       @if (panel() === 'clip') {
         <k-inspector />
       } @else if (panel() === 'text') {
         <k-transcript />
-      } @else {
+      } @else if (panel() === 'mcp') {
         <k-mcp-journal />
+      } @else {
+        <k-chat />
       }
     </section>
 

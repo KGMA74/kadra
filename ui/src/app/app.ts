@@ -17,6 +17,7 @@ import { Recorder } from './recorder';
 import { SoundDialog } from './sound-dialog';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
+import { ChatPanel } from './chat-panel';
 import { TranscriptPanel } from './transcript-panel';
 
 @Component({
@@ -37,6 +38,7 @@ import { TranscriptPanel } from './transcript-panel';
     Timeline,
     TopBar,
     TranscriptPanel,
+    ChatPanel,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -53,7 +55,7 @@ export class App {
   protected readonly fileName = fileName;
 
   /** Panneau affiché à côté des médias. */
-  protected readonly panel = signal<'clip' | 'text' | 'mcp'>('clip');
+  protected readonly panel = signal<'clip' | 'text' | 'mcp' | 'chat'>('clip');
 
   protected readonly ratio = computed(() => {
     const p = this.store.project();
