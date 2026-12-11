@@ -44,6 +44,7 @@ use crate::{
 
 pub use media::EXTENSIONS;
 pub use visuals::Filmstrip;
+pub use voice::Speech;
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(55);
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);

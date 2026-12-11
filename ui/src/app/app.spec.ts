@@ -106,6 +106,17 @@ class FakeBackend {
     return Promise.resolve('');
   };
 
+  speech = () =>
+    Promise.resolve({
+      words: [
+        { start: 0.2, end: 0.5, text: 'Bon' },
+        { start: 0.6, end: 0.9, text: 'euh' },
+        { start: 2.5, end: 3, text: 'voilà.' },
+      ],
+      findings: [{ kind: 'filler', start: 0.6, end: 0.95, text: 'euh' }],
+      complete: true,
+    });
+
   resolveConfirmation = (id: string, accepted: boolean) => {
     this.answers.push([id, accepted]);
     return Promise.resolve();
@@ -245,6 +256,24 @@ describe('App', () => {
     expect(backend.edits).toEqual([{ type: 'set_project', fps: 60 }]);
   });
 
+  it('coupe la vidéo depuis ses paroles', async () => {
+    const tab = [...element.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    tab.find((t) => t.textContent?.includes('Paroles'))?.click();
+    await settle();
+
+    const page = element.querySelector('k-transcript') as HTMLElement;
+    expect(page.textContent).toContain('voilà.');
+    const buttons = [...page.querySelectorAll<HTMLButtonElement>('button')];
+
+    buttons.find((b) => b.textContent?.includes('hésitation'))?.click();
+    buttons.find((b) => b.textContent?.includes('1,4 s'))?.click();
+
+    expect(backend.edits).toEqual([
+      { type: 'cut_ranges', ranges: [{ start: 0.6, end: 0.95 }] },
+      { type: 'cut_ranges', ranges: [{ start: 1.02, end: 2.38 }] },
+    ]);
+  });
+
   it('pose une image clé à la tête de lecture', async () => {
     store.select('c1');
     await settle();
@@ -344,7 +373,7 @@ describe('App', () => {
   });
 
   it('montre les réglages dès qu’un clip est sélectionné', async () => {
-    const tab = Array.from(element.querySelectorAll<HTMLElement>('[role=tab]'))[1];
+    const tab = Array.from(element.querySelectorAll<HTMLElement>('[role=tab]'))[2];
     tab.click();
     await settle();
     expect(element.querySelector('k-mcp-journal')).not.toBeNull();

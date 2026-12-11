@@ -15,6 +15,7 @@ import {
   McpInfo,
   MediaItem,
   ProjectState,
+  Speech,
   Startup,
 } from './models';
 
@@ -63,6 +64,8 @@ export class Backend {
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
   saveProject = () => invoke<void>('save_project');
+  speech = () => invoke<Speech>('speech');
+  transcribeTimeline = () => invoke<void>('transcribe_timeline');
   captionTimeline = () => invoke<number>('caption_timeline');
   cleanTimeline = () => invoke<number>('clean_timeline');
   cutSilences = () => invoke<number>('cut_silences');

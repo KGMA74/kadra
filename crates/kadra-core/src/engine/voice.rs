@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Ce qui est dit dans le montage, en temps de la timeline.
+#[derive(Debug, Clone, Serialize)]
+pub struct Speech {
+    pub words: Vec<Word>,
+    pub findings: Vec<Finding>,
+
+    /// Tout est transcrit.
+    pub complete: bool,
+}
+
 impl Engine {
     /// Silences d'un média, en temps du média.
     pub async fn detect_silences(
@@ -137,20 +147,45 @@ impl Engine {
         Ok(count)
     }
 
-    /// Transcrit ce qui ne l'est pas, puis sous-titre le montage.
-    pub async fn caption_timeline(self: &Arc<Self>, origin: Origin) -> Result<usize> {
+    /// Médias parlés du montage qui ne sont pas transcrits.
+    fn untranscribed(&self) -> HashSet<Uuid> {
         let (dir, project) = self.snapshot();
-        let missing: HashSet<Uuid> = speech::speech_clips(&project)
+
+        speech::speech_clips(&project)
             .iter()
             .filter_map(|c| c.media_id)
             .filter(|id| read_transcript(&dir, *id).is_none())
-            .collect();
+            .collect()
+    }
 
-        for media_id in missing {
+    /// Ce qui est dit dans le montage.
+    pub fn speech(&self) -> Speech {
+        let words = self.timeline_words();
+
+        Speech {
+            findings: speech::find_hesitations(&words),
+            words,
+            complete: self.untranscribed().is_empty(),
+        }
+    }
+
+    /// Transcrit ce qui ne l'est pas.
+    pub async fn transcribe_timeline(self: &Arc<Self>) -> Result<()> {
+        for media_id in self.untranscribed() {
             let job = self.start_transcription(media_id, None)?;
             self.wait_job(job.id).await?;
         }
 
+        if self.timeline_words().is_empty() {
+            return Err(Error::invalid("aucune parole dans le montage"));
+        }
+
+        Ok(())
+    }
+
+    /// Transcrit ce qui ne l'est pas, puis sous-titre le montage.
+    pub async fn caption_timeline(self: &Arc<Self>, origin: Origin) -> Result<usize> {
+        self.transcribe_timeline().await?;
         self.add_captions(CaptionLimits::default(), TextPatch::default(), origin)
     }
 

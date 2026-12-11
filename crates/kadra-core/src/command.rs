@@ -639,6 +639,10 @@ fn cut_clip(mut clip: Clip, start: f64, end: f64) -> Vec<Clip> {
         return vec![clip];
     }
 
+    if clip.text.is_some() {
+        return cut_text(clip, start, end).into_iter().collect();
+    }
+
     let mut parts = Vec::new();
     if start - clip.start >= MIN_CLIP_DURATION {
         parts.push(clip.before(start));
@@ -656,6 +660,41 @@ fn cut_clip(mut clip: Clip, start: f64, end: f64) -> Vec<Clip> {
     }
 
     parts
+}
+
+/// Un texte n'est pas haché : il dure moins longtemps, et un sous-titre perd les mots qui
+/// étaient dits dans le passage.
+fn cut_text(mut clip: Clip, start: f64, end: f64) -> Option<Clip> {
+    let from = (start - clip.start).max(0.0);
+    let to = (end - clip.start).min(clip.duration());
+    let duration = clip.duration() - (to - from);
+
+    if duration < MIN_CLIP_DURATION {
+        return None;
+    }
+
+    if let Some(text) = &mut clip.text {
+        if text.word_times.len() == text.words().len() {
+            let times = text.word_times.clone();
+            let said = |i: usize| times[i] < from - 0.02 || times[i] >= to - 0.02;
+            if !text.keep_words(said) {
+                return None;
+            }
+
+            for time in &mut text.word_times {
+                if *time >= to - 0.02 {
+                    *time = (*time - (to - from)).max(0.0);
+                }
+            }
+        }
+    }
+
+    clip.cut_keys(from, to);
+    clip.start = clip.start.min(start);
+    clip.out_point = clip.in_point + duration;
+    clip.fit_fades();
+
+    Some(clip)
 }
 
 /// Remplace tous les sous-titres, sur leur piste, créée au besoin.

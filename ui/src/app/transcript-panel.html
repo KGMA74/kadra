@@ -1,0 +1,65 @@
+@if (words().length > 0) {
+  <header>
+    <button class="btn" title="Suppr" [disabled]="!selected()" (click)="remove()">
+      Couper les mots choisis
+    </button>
+
+    @if (stumbleCount(); as count) {
+      <button class="btn" title="« euh », mots répétés…" (click)="removeStumbles()">
+        Retirer {{ count }} hésitation{{ count > 1 ? 's' : '' }}
+      </button>
+    }
+
+    @if (incomplete()) {
+      <button class="btn" [disabled]="store.busy() !== null" (click)="transcribe()">
+        {{ store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire le reste' }}
+      </button>
+    }
+  </header>
+
+  <div
+    #page
+    class="page"
+    tabindex="0"
+    aria-label="Paroles du montage"
+    (pointerdown)="down($event)"
+    (pointermove)="move($event)"
+    (pointerup)="up()"
+    (pointerleave)="up()"
+    (keydown)="key($event)"
+  >
+    @for (paragraph of paragraphs(); track $index) {
+      <p>
+        <span class="time num">{{ time(words()[paragraph[0]].start) }}</span>
+
+        @for (index of paragraph; track index) {
+          @if (pause(index); as silence) {
+            <button class="pause num" title="Couper ce silence" (click)="cut([silence])">
+              {{ seconds(silence) }}
+            </button>
+          }
+
+          <span
+            class="word"
+            [attr.data-word]="index"
+            [class.current]="index === current()"
+            [class.stumble]="stumbling().has(index)"
+            [class.selected]="selected() && index >= selected()!.first && index <= selected()!.last"
+            >{{ words()[index].text }}</span>{{ ' ' }}
+        }
+      </p>
+    }
+  </div>
+} @else if (loaded()) {
+  <div class="empty">
+    <p>Montez comme dans un document : effacez des mots, la vidéo est coupée.</p>
+
+    <button
+      class="btn primary"
+      [disabled]="store.duration() === 0 || store.busy() !== null"
+      (click)="transcribe()"
+    >
+      {{ store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire la voix' }}
+    </button>
+  </div>
+}

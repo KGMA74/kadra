@@ -400,14 +400,36 @@ fn cut_ranges_closes_gaps_on_every_track_but_music() {
         clips.iter().map(|c| (c.start, c.end())).collect()
     };
 
-    assert_eq!(spans(0), [(1.0, 1.5), (1.5, 2.0)]);
+    // Un texte est écourté, pas haché.
+    assert_eq!(spans(0), [(1.0, 2.0)]);
     assert_eq!(spans(1), [(0.0, 1.5), (1.5, 3.0), (3.0, 4.0), (4.0, 6.5)]);
     assert_eq!(spans(2), [(0.5, 1.5), (1.5, 4.0), (4.0, 5.0)]);
     // La musique finissait avec le montage : écourtée, pas hachée.
     assert_eq!(spans(3), [(0.0, 6.5)]);
     // Le morceau de droite reprend la source après le passage coupé.
     assert_eq!(after.tracks[1].clips[1].in_point, 4.5);
-    assert_eq!(after.tracks[0].clips[1].in_point, 0.0);
+}
+
+#[test]
+fn cut_captions_lose_the_words_that_are_gone() {
+    let mut p = sample();
+    let caption = &mut p.tracks[0].clips[0];
+    (caption.start, caption.out_point) = (1.0, 4.0);
+    let text = caption.text.as_mut().unwrap();
+    text.content = "Alors euh *la clé* publique".into();
+    text.word_times = vec![0.0, 1.0, 1.6, 2.0, 3.0];
+
+    let after = check(p.clone(), CutRanges::new(vec![(2.0, 2.6)]));
+    let cut = &after.tracks[0].clips[0];
+    let text = cut.text.as_ref().unwrap();
+    assert_eq!(text.content, "Alors *la* *clé* publique");
+    assert_eq!((cut.start, cut.out_point), (1.0, 3.4));
+    let rounded: Vec<f64> = text.word_times.iter().map(|t| (t * 10.0).round()).collect();
+    assert_eq!(rounded, [0.0, 10.0, 14.0, 24.0]);
+
+    // Plus aucun mot : le sous-titre disparaît.
+    let after = check(p, CutRanges::new(vec![(0.9, 4.2)]));
+    assert!(after.tracks[0].clips.is_empty());
 }
 
 #[test]

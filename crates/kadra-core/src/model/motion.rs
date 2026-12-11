@@ -300,6 +300,18 @@ impl Clip {
         }
     }
 
+    /// Retire le passage de `from` à `to`.
+    pub fn cut_keys(&mut self, from: f64, to: f64) {
+        self.map_keys(|_, keys, _| {
+            let moved = |k: &Keyframe| Keyframe {
+                time: k.time.min(from).max(k.time - (to - from)),
+                ..*k
+            };
+
+            keys.iter().map(moved).collect()
+        });
+    }
+
     /// La durée du clip est multipliée par `ratio`.
     pub fn stretch_keys(&mut self, ratio: f64) {
         for key in &mut self.keyframes {

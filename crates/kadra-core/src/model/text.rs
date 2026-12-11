@@ -146,6 +146,31 @@ impl TextStyle {
         words
     }
 
+    /// Ne garde que certains mots, désignés par leur numéro. Faux s'il n'en reste aucun.
+    pub fn keep_words(&mut self, keep: impl Fn(usize) -> bool) -> bool {
+        let mut content = String::new();
+
+        for (_, word) in self.words().iter().enumerate().filter(|(i, _)| keep(*i)) {
+            if !content.is_empty() {
+                content.push(word.space.unwrap_or(' '));
+            }
+
+            match word.marked {
+                true => content += &format!("*{}*", word.text),
+                false => content += &word.text,
+            }
+        }
+
+        let mut index = 0;
+        self.word_times.retain(|_| {
+            index += 1;
+            keep(index - 1)
+        });
+        self.content = content;
+
+        !self.content.is_empty()
+    }
+
     /// Début de chaque mot, depuis le début du clip. Sans mesure, les mots se partagent la
     /// durée selon leur longueur.
     pub fn word_starts(&self, duration: f64) -> Vec<f64> {

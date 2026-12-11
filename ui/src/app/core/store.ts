@@ -22,6 +22,9 @@ import { pasteTime } from './timeline-math';
 
 const CLAUDE_KNOWN = 'kadra.claude-known';
 
+/** Traitement de la voix. */
+type Task = 'captions' | 'transcript' | 'clean' | 'silences';
+
 export interface Toast {
   id: number;
   message: string;
@@ -89,7 +92,7 @@ export class EditorStore {
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
-  readonly busy = signal<'captions' | 'clean' | 'silences' | null>(null);
+  readonly busy = signal<Task | null>(null);
 
   readonly project = computed(() => this.state()?.project ?? null);
   readonly tracks = computed(() => this.project()?.tracks ?? []);
@@ -172,7 +175,7 @@ export class EditorStore {
     // Un échec est déjà signalé par l'action qui l'attend.
     const awaited =
       job.kind === 'import' ||
-      (job.kind === 'transcribe' && this.busy() === 'captions') ||
+      (job.kind === 'transcribe' && ['captions', 'transcript'].includes(this.busy() ?? '')) ||
       (job.kind === 'clean' && this.busy() === 'clean');
     if (job.status === 'failed' && !awaited) {
       this.toast(`${job.label} : ${job.error ?? 'échec'}`, true);
@@ -455,10 +458,11 @@ export class EditorStore {
     if (saved) this.toast(`${saved.toFixed(1).replace('.', ',')} s de silence retirées`);
   }
 
-  private async whileBusy<T>(
-    task: 'captions' | 'clean' | 'silences',
-    action: () => Promise<T>,
-  ): Promise<T | null> {
+  async transcribeTimeline(): Promise<void> {
+    await this.whileBusy('transcript', () => this.backend.transcribeTimeline());
+  }
+
+  private async whileBusy<T>(task: Task, action: () => Promise<T>): Promise<T | null> {
     if (this.busy()) return null;
 
     this.busy.set(task);

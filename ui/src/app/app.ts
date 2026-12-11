@@ -15,6 +15,7 @@ import { Modal } from './modal';
 import { Preview } from './preview';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
+import { TranscriptPanel } from './transcript-panel';
 
 @Component({
   selector: 'app-root',
@@ -31,6 +32,7 @@ import { TopBar } from './top-bar';
     Preview,
     Timeline,
     TopBar,
+    TranscriptPanel,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -47,7 +49,7 @@ export class App {
   protected readonly fileName = fileName;
 
   /** Panneau affiché à côté des médias. */
-  protected readonly panel = signal<'clip' | 'mcp'>('clip');
+  protected readonly panel = signal<'clip' | 'text' | 'mcp'>('clip');
 
   protected readonly ratio = computed(() => {
     const p = this.store.project();

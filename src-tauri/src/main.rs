@@ -62,6 +62,8 @@ fn main() {
             commands::pick_media,
             commands::pick_project,
             commands::save_project,
+            commands::speech,
+            commands::transcribe_timeline,
             commands::caption_timeline,
             commands::clean_timeline,
             commands::cut_silences,

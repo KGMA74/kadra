@@ -84,7 +84,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Volume réglé à l'export
 
 ## 16. Ce qui rend Kadra unique
-- [ ] Monter en modifiant le texte
+- [x] Monter en modifiant le texte
 - [ ] Enregistrer sa voix, avec un prompteur
 - [ ] Bruitages et musiques générés
 - [ ] Scènes animées créées par Claude

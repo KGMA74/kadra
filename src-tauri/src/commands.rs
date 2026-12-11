@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use kadra_core::{
     command::Origin,
-    engine::{Filmstrip, JournalEntry, ProjectState, UndoMcp},
+    engine::{Filmstrip, JournalEntry, ProjectState, Speech, UndoMcp},
     intent::{BatchOutcome, EditIntent, EditOutcome},
     jobs::Job,
     model::MediaItem,
@@ -137,6 +137,17 @@ pub async fn pick_project(handle: AppHandle, app: State<'_, App>) -> Reply<bool>
 #[tauri::command]
 pub async fn save_project(app: State<'_, App>) -> Reply<()> {
     Ok(app.engine.save().await?)
+}
+
+/// Ce qui est dit dans le montage.
+#[tauri::command]
+pub async fn speech(app: State<'_, App>) -> Reply<Speech> {
+    Ok(app.engine.speech())
+}
+
+#[tauri::command]
+pub async fn transcribe_timeline(app: State<'_, App>) -> Reply<()> {
+    Ok(app.engine.transcribe_timeline().await?)
 }
 
 /// Transcrit la voix et sous-titre le montage. Retourne le nombre de sous-titres.

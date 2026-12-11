@@ -17,6 +17,15 @@
 
         <button
           role="tab"
+          [class.active]="panel() === 'text'"
+          [attr.aria-selected]="panel() === 'text'"
+          (click)="panel.set('text')"
+        >
+          Paroles
+        </button>
+
+        <button
+          role="tab"
           [class.active]="panel() === 'mcp'"
           [attr.aria-selected]="panel() === 'mcp'"
           (click)="panel.set('mcp')"
@@ -30,6 +39,8 @@
 
       @if (panel() === 'clip') {
         <k-inspector />
+      } @else if (panel() === 'text') {
+        <k-transcript />
       } @else {
         <k-mcp-journal />
       }

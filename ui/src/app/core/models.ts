@@ -176,6 +176,19 @@ export interface ProjectState {
   mcp_edits: number;
 }
 
+export interface Word {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** Ce qui est dit dans le montage, en temps de la timeline. */
+export interface Speech {
+  words: Word[];
+  findings: { kind: 'filler' | 'repeat' | 'pause'; start: number; end: number; text: string }[];
+  complete: boolean;
+}
+
 export interface Startup {
   state: ProjectState;
   error: string | null;
