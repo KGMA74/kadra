@@ -7,7 +7,7 @@
 use uuid::Uuid;
 
 use crate::{
-    model::{Clip, Project, TextStyle, Track, TrackKind, TrackRole},
+    model::{Clip, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole},
     Error, Result,
 };
 
@@ -116,6 +116,45 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
     }
     b.finish_video(size);
     Ok(b.build(1))
+}
+
+/// Planche d'images d'un média, chacune marquée de son instant, sortie `[vout]`.
+pub fn sheet(media: &MediaItem, times: &[f64]) -> Plan {
+    let count = times.len();
+    let columns = if media.height > media.width { 6 } else { 4 }.min(count.max(1));
+    let rows = count.div_ceil(columns).max(1);
+    let mut chains: Vec<String> = (0..count)
+        .map(|i| {
+            format!(
+                "[{i}:v:0]scale=-2:300,setsar=1,format=yuv420p,trim=end_frame=1,\
+                 setpts=PTS-STARTPTS,drawtext=fontfile={FONT_FILE}:textfile={}:fontsize=26:\
+                 fontcolor=white:borderw=3:bordercolor=black:x=8:y=8[c{i}]",
+                text_file(i)
+            )
+        })
+        .collect();
+    let pads: String = (0..count).map(|i| format!("[c{i}]")).collect();
+    let joined = if count > 1 {
+        format!("concat=n={count}:v=1:a=0,")
+    } else {
+        String::new()
+    };
+    chains.push(format!(
+        "{pads}{joined}tile={columns}x{rows}:nb_frames={count}:padding=4[vout]"
+    ));
+    Plan {
+        inputs: times
+            .iter()
+            .map(|time| Input {
+                media_id: media.id,
+                seek: *time,
+                duration: 1.0,
+            })
+            .collect(),
+        graph: chains.join(";\n"),
+        texts: times.iter().map(|time| format!("{time:.1}s")).collect(),
+        duration: 1.0,
+    }
 }
 
 struct Builder<'a> {
@@ -478,6 +517,13 @@ mod tests {
         let plan = frame(&sample(), 4.0, (1080, 1920)).unwrap();
         assert_eq!(plan.inputs[0].seek, 10.0);
         assert!(frame(&sample(), f64::NAN, (1080, 1920)).is_err());
+    }
+
+    #[test]
+    fn contact_sheet() {
+        let plan = sheet(&sample().media[0], &[0.5, 1.5, 2.5]);
+        assert_eq!(plan.texts, ["0.5s", "1.5s", "2.5s"]);
+        insta::assert_snapshot!(plan.graph);
     }
 
     #[test]

@@ -38,10 +38,14 @@ import { Modal } from './modal';
               <pre>{{ snippet.text }}</pre>
             </section>
           }
-          <p class="muted">Le jeton change à chaque démarrage de Kadra : recopiez-le alors.</p>
+          <p class="muted">
+            Le jeton donne accès à ce montage : ne le partagez pas. Un nouveau jeton déconnecte
+            Claude jusqu'à ce que vous le recopiiez.
+          </p>
         }
       }
       <div class="actions">
+        <button class="btn" (click)="store.regenerateMcpToken()">Nouveau jeton</button>
         <button class="btn primary" (click)="store.dialog.set(null)">Fermer</button>
       </div>
     </dialog>

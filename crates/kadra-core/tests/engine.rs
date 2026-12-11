@@ -97,6 +97,41 @@ fn open(ffmpeg: Ffmpeg, dir: &Path) -> Arc<Engine> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn contact_sheet_of_a_video() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    video(&dir.path().join("a.mp4"));
+    voice(&dir.path().join("b.wav"));
+    let engine = open(ffmpeg, dir.path());
+    let found = engine.list_files().await.unwrap();
+    assert_eq!(
+        found.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        ["a.mp4", "b.wav"]
+    );
+    let import = |name: &str| {
+        let (engine, path) = (Arc::clone(&engine), dir.path().join(name));
+        async move { engine.import_media(&path, Origin::Ui).await.unwrap().id }
+    };
+    let (video, voice) = (import("a.mp4").await, import("b.wav").await);
+    for count in [1, 6] {
+        let jpg = engine.media_sheet(video, None, None, count).await.unwrap();
+        assert_eq!(jpg[..2], [0xFF, 0xD8], "{count} images");
+    }
+    // Jusqu'à la toute fin du fichier.
+    engine
+        .media_sheet(video, Some(3.9), Some(4.0), 3)
+        .await
+        .unwrap();
+    assert!(engine.media_sheet(voice, None, None, 4).await.is_err());
+    assert!(engine
+        .list_files()
+        .await
+        .unwrap()
+        .iter()
+        .all(|f| f.imported));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn import_edit_export() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let outside = tempfile::tempdir().unwrap();

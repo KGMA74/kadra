@@ -1,12 +1,13 @@
 //! Intentions d'édition, communes à l'UI et au serveur MCP, traduites en commandes.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::{
     command::{
-        AddClip, AddText, EditCommand, MoveClip, RemoveClip, SetAudio, SetTrack, SplitClip,
-        TrimClip, UpdateText,
+        AddClip, AddText, Batch, CutRanges, EditCommand, MoveClip, RemoveClip, SetAudio, SetTrack,
+        SplitClip, TrimClip, UpdateText,
     },
     model::{Clip, Project, TextStyle, Track, TrackKind, TrackRole},
     Error, Result,
@@ -67,7 +68,56 @@ pub enum EditIntent {
         muted: Option<bool>,
         locked: Option<bool>,
     },
+    /// Retire des passages sur toutes les pistes (sauf la musique) et resserre.
+    CutRanges {
+        ranges: Vec<TimeRange>,
+    },
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct TimeRange {
+    pub start: f64,
+    pub end: f64,
+}
+
+/// Champs de chaque intention. serde ignore en silence un champ mal orthographié
+/// (`flatten` l'impose) : c'est ici qu'on le refuse.
+const FIELDS: &[(&str, &[&[&str]])] = &[
+    (
+        "add_clip",
+        &[&["media_id", "track_id", "start", "in_point", "out_point"]],
+    ),
+    ("remove_clip", &[&["clip_id", "ripple"]]),
+    ("move_clip", &[&["clip_id", "track_id", "start"]]),
+    (
+        "trim_clip",
+        &[&["clip_id", "start", "in_point", "out_point"]],
+    ),
+    ("split_clip", &[&["clip_id", "at"]]),
+    (
+        "add_text",
+        &[&["track_id", "start", "duration"], TEXT_FIELDS],
+    ),
+    ("update_text", &[&["clip_id"], TEXT_FIELDS]),
+    (
+        "set_audio",
+        &[&["clip_id", "volume_db", "fade_in", "fade_out"]],
+    ),
+    ("set_track", &[&["track_id", "muted", "locked"]]),
+    ("cut_ranges", &[&["ranges"]]),
+];
+const TEXT_FIELDS: &[&str] = &[
+    "content",
+    "size",
+    "color",
+    "background",
+    "outline",
+    "outline_color",
+    "x",
+    "y",
+];
+
+const MAX_BATCH: usize = 200;
 
 /// Modification partielle d'un style de texte.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -122,7 +172,86 @@ pub struct EditOutcome {
     pub revision: u64,
 }
 
+/// Résultat d'un groupe de modifications.
+#[derive(Debug, Clone, Serialize)]
+pub struct BatchOutcome {
+    pub label: String,
+    /// Clip créé ou modifié par chaque action.
+    pub clip_ids: Vec<Option<Uuid>>,
+    pub revision: u64,
+}
+
+/// Prépare un groupe d'actions. `"$0"` dans `clip_id` désigne le clip créé par
+/// l'action 0.
+pub fn build_batch(
+    project: &Project,
+    actions: Vec<Value>,
+    label: Option<String>,
+) -> Result<(Batch, Vec<Option<Uuid>>)> {
+    if actions.is_empty() || actions.len() > MAX_BATCH {
+        return Err(Error::invalid(format!(
+            "un groupe contient de 1 à {MAX_BATCH} actions"
+        )));
+    }
+    let label = label
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.trim().chars().take(60).collect())
+        .unwrap_or_else(|| format!("{} modifications", actions.len()));
+    let mut scratch = project.clone();
+    let mut commands = Vec::new();
+    let mut ids: Vec<Option<Uuid>> = Vec::new();
+    for (index, mut action) in actions.into_iter().enumerate() {
+        let step = resolve_reference(&mut action, &ids).and_then(|()| {
+            let (mut command, id) = EditIntent::from_json(action)?.into_command(&scratch)?;
+            command.apply(&mut scratch)?;
+            Ok((command, id))
+        });
+        let (command, id) =
+            step.map_err(|error| Error::invalid(format!("action {index} : {error}")))?;
+        commands.push(command);
+        ids.push(id);
+    }
+    Ok((Batch::new(label, commands), ids))
+}
+
+fn resolve_reference(action: &mut Value, ids: &[Option<Uuid>]) -> Result<()> {
+    let Some(target) = action.get_mut("clip_id") else {
+        return Ok(());
+    };
+    let Some(index) = target.as_str().and_then(|s| s.strip_prefix('$')) else {
+        return Ok(());
+    };
+    let id = index
+        .parse::<usize>()
+        .ok()
+        .and_then(|i| ids.get(i).copied().flatten())
+        .ok_or_else(|| Error::invalid(format!("${index} ne désigne aucun clip")))?;
+    *target = Value::String(id.to_string());
+    Ok(())
+}
+
 impl EditIntent {
+    /// Comme `Deserialize`, mais refuse les champs inconnus.
+    pub fn from_json(value: Value) -> Result<Self> {
+        let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+        let Some((_, fields)) = FIELDS.iter().find(|(name, _)| *name == kind) else {
+            let known: Vec<&str> = FIELDS.iter().map(|(name, _)| *name).collect();
+            return Err(Error::invalid(format!(
+                "type d'action inconnu : « {kind} » (possibles : {})",
+                known.join(", ")
+            )));
+        };
+        let unknown = value.as_object().and_then(|object| {
+            object
+                .keys()
+                .find(|key| *key != "type" && !fields.iter().any(|f| f.contains(&key.as_str())))
+        });
+        if let Some(key) = unknown {
+            return Err(Error::invalid(format!("champ inconnu pour {kind} : {key}")));
+        }
+        serde_json::from_value(value).map_err(|error| Error::invalid(format!("{error}")))
+    }
+
     /// Construit la commande et indique le clip créé ou modifié.
     pub fn into_command(self, project: &Project) -> Result<(Box<dyn EditCommand>, Option<Uuid>)> {
         Ok(match self {
@@ -252,6 +381,10 @@ impl EditIntent {
                 );
                 (Box::new(command), None)
             }
+            Self::CutRanges { ranges } => {
+                let ranges = ranges.iter().map(|r| (r.start, r.end)).collect();
+                (Box::new(CutRanges::new(ranges)), None)
+            }
         })
     }
 }
@@ -318,6 +451,52 @@ mod tests {
         .unwrap();
         let c = p.clip(id).unwrap().1;
         assert_eq!((c.start, c.in_point, c.out_point), (0.0, 2.0, 5.0));
+    }
+
+    #[test]
+    fn from_json_refuses_unknown_types_and_fields() {
+        use serde_json::json;
+        let id = Uuid::new_v4();
+        let ok = json!({"type": "update_text", "clip_id": id, "color": "#FF0000"});
+        assert!(EditIntent::from_json(ok).is_ok());
+        for bad in [
+            json!({"type": "update_text", "clip_id": id, "colour": "#FF0000"}),
+            json!({"type": "explode"}),
+            json!({"clip_id": id}),
+            json!([1]),
+        ] {
+            assert!(EditIntent::from_json(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn batch_references_clips_created_by_earlier_actions() {
+        use serde_json::json;
+        let mut p = sample();
+        let before = p.clone();
+        let clip = p.tracks[1].clips[0].id;
+        let actions = vec![
+            json!({"type": "split_clip", "clip_id": clip, "at": 2.0}),
+            json!({"type": "remove_clip", "clip_id": "$0", "ripple": true}),
+            json!({"type": "set_track", "track_id": p.tracks[3].id, "muted": true}),
+        ];
+        let (batch, ids) = build_batch(&p, actions, None).unwrap();
+        assert!(ids[0].is_some() && ids[1].is_none());
+        let mut history = History::default();
+        let label = history
+            .execute(&mut p, Box::new(batch), Origin::Mcp)
+            .unwrap();
+        assert_eq!(label, "3 modifications");
+        assert_eq!(p.tracks[1].clips.len(), 2);
+        assert_eq!(p.tracks[1].clips[1].start, 2.0);
+        assert!(p.tracks[3].muted);
+        history.undo(&mut p).unwrap();
+        assert_eq!(p, before);
+
+        let bad = vec![json!({"type": "remove_clip", "clip_id": "$4"})];
+        let error = build_batch(&p, bad, None).err().unwrap().to_string();
+        assert!(error.starts_with("action 0"), "{error}");
+        assert!(build_batch(&p, vec![], None).is_err());
     }
 
     #[test]

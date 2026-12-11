@@ -1,4 +1,7 @@
-use std::{net::Ipv4Addr, sync::Arc};
+use std::{
+    net::Ipv4Addr,
+    sync::{Arc, PoisonError, RwLock},
+};
 
 use axum::{
     extract::{Request, State},
@@ -24,15 +27,24 @@ pub fn generate_token() -> String {
 }
 
 /// Arrête le serveur quand on l'abandonne.
-#[derive(Debug)]
 pub struct ServerHandle {
     port: u16,
     cancel: CancellationToken,
+    guard: Arc<Guard>,
 }
 
 impl ServerHandle {
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// Remplace le jeton : les clients qui ont l'ancien sont aussitôt refusés.
+    pub fn set_token(&self, token: String) {
+        *self
+            .guard
+            .token
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = token;
     }
 }
 
@@ -44,7 +56,14 @@ impl Drop for ServerHandle {
 
 struct Guard {
     engine: Arc<Engine>,
-    token: String,
+    token: RwLock<String>,
+}
+
+impl Guard {
+    fn accepts(&self, token: &str) -> bool {
+        let expected = self.token.read().unwrap_or_else(PoisonError::into_inner);
+        token.as_bytes().ct_eq(expected.as_bytes()).into()
+    }
 }
 
 /// Démarre le serveur sur `http://127.0.0.1:{port}/mcp` (port 0 : choisi par l'OS).
@@ -60,7 +79,7 @@ pub async fn serve(engine: Arc<Engine>, port: u16, token: String) -> std::io::Re
         .with_cancellation_token(cancel.child_token());
     let guard = Arc::new(Guard {
         engine: Arc::clone(&engine),
-        token,
+        token: RwLock::new(token),
     });
     let service = StreamableHttpService::new(
         move || Ok(KadraServer::new(Arc::clone(&engine))),
@@ -69,7 +88,10 @@ pub async fn serve(engine: Arc<Engine>, port: u16, token: String) -> std::io::Re
     );
     let app = Router::new()
         .nest_service("/mcp", service)
-        .layer(middleware::from_fn_with_state(guard, authorize));
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&guard),
+            authorize,
+        ));
 
     let shutdown = cancel.clone();
     tokio::spawn(async move {
@@ -78,7 +100,11 @@ pub async fn serve(engine: Arc<Engine>, port: u16, token: String) -> std::io::Re
             tracing::error!(%error, "le serveur MCP s'est arrêté");
         }
     });
-    Ok(ServerHandle { port, cancel })
+    Ok(ServerHandle {
+        port,
+        cancel,
+        guard,
+    })
 }
 
 async fn authorize(State(guard): State<Arc<Guard>>, request: Request, next: Next) -> Response {
@@ -87,7 +113,7 @@ async fn authorize(State(guard): State<Arc<Guard>>, request: Request, next: Next
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| token.as_bytes().ct_eq(guard.token.as_bytes()).into());
+        .is_some_and(|token| guard.accepts(token));
     if !authorized {
         return (
             StatusCode::UNAUTHORIZED,

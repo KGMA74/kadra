@@ -14,6 +14,8 @@ const FILE: &str = "settings.json";
 pub struct Settings {
     pub last_project: Option<PathBuf>,
     pub mcp_port: u16,
+    /// Gardé d'un lancement à l'autre, pour ne pas avoir à reconnecter Claude.
+    pub mcp_token: Option<String>,
 }
 
 impl Default for Settings {
@@ -21,6 +23,7 @@ impl Default for Settings {
         Self {
             last_project: None,
             mcp_port: 7717,
+            mcp_token: None,
         }
     }
 }

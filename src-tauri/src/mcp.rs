@@ -8,13 +8,12 @@ use serde::Serialize;
 
 pub struct Mcp {
     engine: Arc<Engine>,
-    /// Nouveau à chaque démarrage de l'application.
-    token: String,
     server: Mutex<Server>,
 }
 
 struct Server {
     port: u16,
+    token: String,
     running: Result<ServerHandle, String>,
 }
 
@@ -27,30 +26,43 @@ pub struct McpInfo {
 }
 
 impl Mcp {
-    pub async fn start(engine: Arc<Engine>, port: u16) -> Self {
-        let token = generate_token();
+    pub async fn start(engine: Arc<Engine>, port: u16, token: String) -> Self {
         let running = listen(&engine, port, &token).await;
-        Self {
-            engine,
+        let server = Mutex::new(Server {
+            port,
             token,
-            server: Mutex::new(Server { port, running }),
-        }
+            running,
+        });
+        Self { engine, server }
     }
 
     /// Change de port. L'ancien serveur n'est arrêté que si le nouveau démarre.
     pub async fn set_port(&self, port: u16) -> Result<(), String> {
-        {
+        let token = {
             let server = self.lock();
             if server.port == port && server.running.is_ok() {
                 return Ok(());
             }
-        }
-        let handle = listen(&self.engine, port, &self.token).await?;
-        *self.lock() = Server {
-            port,
-            running: Ok(handle),
+            server.token.clone()
         };
+        let handle = listen(&self.engine, port, &token).await?;
+        let mut server = self.lock();
+        // Le jeton a pu changer pendant le démarrage.
+        handle.set_token(server.token.clone());
+        server.port = port;
+        server.running = Ok(handle);
         Ok(())
+    }
+
+    /// Nouveau jeton, effectif tout de suite.
+    pub fn regenerate_token(&self) -> String {
+        let token = generate_token();
+        let mut server = self.lock();
+        server.token.clone_from(&token);
+        if let Ok(handle) = &server.running {
+            handle.set_token(token.clone());
+        }
+        token
     }
 
     pub fn info(&self) -> McpInfo {
@@ -62,7 +74,7 @@ impl Mcp {
         McpInfo {
             port,
             url: format!("http://127.0.0.1:{port}/mcp"),
-            token: self.token.clone(),
+            token: server.token.clone(),
             error: server.running.as_ref().err().cloned(),
         }
     }

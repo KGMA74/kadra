@@ -126,7 +126,8 @@ export type EditIntent =
   | ({ type: 'add_text'; track_id?: string; start: number; duration: number } & TextPatch)
   | ({ type: 'update_text'; clip_id: string } & TextPatch)
   | { type: 'set_audio'; clip_id: string; volume_db?: number; fade_in?: number; fade_out?: number }
-  | { type: 'set_track'; track_id: string; muted?: boolean; locked?: boolean };
+  | { type: 'set_track'; track_id: string; muted?: boolean; locked?: boolean }
+  | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
 
 export interface EditOutcome {
   label: string;

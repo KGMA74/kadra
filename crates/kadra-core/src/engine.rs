@@ -9,6 +9,7 @@ use std::{
 };
 
 use serde::Serialize;
+use serde_json::Value;
 use tokio::sync::{broadcast, oneshot, Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -17,7 +18,7 @@ use crate::{
     analysis::{self, Loudness, Silence},
     command::{History, ImportMedia, Origin},
     ffmpeg::{Ffmpeg, MediaInfo},
-    intent::{EditIntent, EditOutcome},
+    intent::{self, BatchOutcome, EditIntent, EditOutcome},
     jobs::{Job, JobKind, Jobs},
     model::{file_name, MediaItem, Project},
     paths,
@@ -76,6 +77,15 @@ pub enum Event {
     ConfirmClosed(Uuid),
     /// Un client MCP authentifié vient d'appeler le serveur.
     McpActivity,
+}
+
+/// Fichier utilisable trouvé dans le dossier du projet.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FoundFile {
+    /// Relatif au dossier du projet, avec des `/`.
+    pub path: String,
+    pub bytes: u64,
+    pub imported: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -242,8 +252,39 @@ impl Engine {
         })
     }
 
+    /// Applique plusieurs actions d'un coup : toutes ou aucune, annulées ensemble.
+    pub fn edit_batch(
+        &self,
+        actions: Vec<Value>,
+        label: Option<String>,
+        origin: Origin,
+    ) -> Result<BatchOutcome> {
+        self.change(|editor| {
+            let (batch, clip_ids) = intent::build_batch(&editor.project, actions, label)?;
+            let label = editor
+                .history
+                .execute(&mut editor.project, Box::new(batch), origin)?;
+            Ok(BatchOutcome {
+                label,
+                clip_ids,
+                revision: editor.revision + 1,
+            })
+        })
+    }
+
     pub fn undo(&self) -> Result<String> {
         self.change(|editor| editor.history.undo(&mut editor.project))
+    }
+
+    /// Annule la dernière modification si elle vient du MCP : Claude ne défait pas
+    /// le travail de l'utilisateur.
+    pub fn undo_own(&self) -> Result<String> {
+        self.change(|editor| match editor.history.last_origin() {
+            Some(Origin::Ui) => Err(Error::invalid(
+                "la dernière modification est celle de l'utilisateur : lui seul peut l'annuler",
+            )),
+            _ => editor.history.undo(&mut editor.project),
+        })
     }
 
     pub fn redo(self: &Arc<Self>) -> Result<String> {
@@ -450,6 +491,15 @@ impl Engine {
         }
     }
 
+    /// Vidéos et sons du dossier du projet, importés ou non.
+    pub async fn list_files(&self) -> Result<Vec<FoundFile>> {
+        let (dir, project) = self.snapshot();
+        let files = tokio::task::spawn_blocking(move || find_files(&dir, &project));
+        files
+            .await
+            .map_err(|error| Error::Io(std::io::Error::other(error)))
+    }
+
     /// Inspecte un fichier du projet sans l'importer.
     pub async fn probe(&self, path: &Path) -> Result<MediaInfo> {
         check_extension(path)?;
@@ -493,6 +543,26 @@ impl Engine {
     pub async fn frame_png(&self, time: f64) -> Result<Vec<u8>> {
         let (dir, project) = self.snapshot();
         render::frame_png(&self.ffmpeg, &project, &dir, time).await
+    }
+
+    /// Planche JPEG d'images d'un média, réparties entre deux instants de la source.
+    pub async fn media_sheet(
+        &self,
+        media_id: Uuid,
+        start: Option<f64>,
+        end: Option<f64>,
+        count: usize,
+    ) -> Result<Vec<u8>> {
+        let (dir, project) = self.snapshot();
+        let media = project.media(media_id)?;
+        if !media.has_video() {
+            return Err(Error::invalid(format!(
+                "« {} » n'a pas d'image",
+                media.file_name()
+            )));
+        }
+        let times = render::sheet_times(media, start, end, count)?;
+        render::sheet_jpg(&self.ffmpeg, &project, &dir, media, &times).await
     }
 
     /// Lance un rendu en arrière-plan. Les exports vont dans `exports/`.
@@ -665,12 +735,48 @@ impl Editor {
     }
 }
 
-fn check_extension(path: &Path) -> Result<()> {
-    let known = path
-        .extension()
+/// Parcourt le dossier sans suivre les liens ni entrer dans le cache et les exports.
+fn find_files(dir: &Path, project: &Project) -> Vec<FoundFile> {
+    const MAX_FILES: usize = 500;
+    const MAX_DEPTH: usize = 6;
+    let mut found = Vec::new();
+    let mut pending = vec![(dir.to_path_buf(), 0)];
+    while let Some((folder, depth)) = pending.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if name.starts_with('.') || (depth == 0 && name == EXPORT_DIR) {
+                continue;
+            }
+            let path = entry.path();
+            if kind.is_dir() && depth < MAX_DEPTH {
+                pending.push((path, depth + 1));
+            } else if kind.is_file() && is_supported(&path) && found.len() < MAX_FILES {
+                let Ok(relative) = path.strip_prefix(dir) else {
+                    continue;
+                };
+                found.push(FoundFile {
+                    path: relative.to_string_lossy().replace('\\', "/"),
+                    bytes: entry.metadata().map_or(0, |m| m.len()),
+                    imported: project.media.iter().any(|m| m.path == relative),
+                });
+            }
+        }
+    }
+    found.sort_by(|a, b| a.path.cmp(&b.path));
+    found
+}
+
+fn is_supported(path: &Path) -> bool {
+    path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
-    if known {
+        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+fn check_extension(path: &Path) -> Result<()> {
+    if is_supported(path) {
         Ok(())
     } else {
         Err(Error::invalid(format!(

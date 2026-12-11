@@ -195,6 +195,11 @@ export class EditorStore {
     if (info) this.mcp.set(info);
   }
 
+  async regenerateMcpToken(): Promise<void> {
+    const info = await this.attempt(() => this.backend.regenerateMcpToken());
+    if (info) this.mcp.set(info);
+  }
+
   async answer(id: string, accepted: boolean): Promise<void> {
     this.confirmations.update((c) => c.filter((r) => r.id !== id));
     await this.attempt(() => this.backend.resolveConfirmation(id, accepted));

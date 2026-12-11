@@ -1,14 +1,18 @@
 //! Outils, ressources et prompts exposés à Claude.
+//!
+//! Les descriptions, lues par Claude, sont en anglais ; les lignes du journal, lues par
+//! l'utilisateur, en français.
 
-use std::{future::Future, path::Path, sync::Arc};
+use std::{future::Future, path::Path, sync::Arc, time::Duration};
 
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use kadra_core::{
     command::Origin,
-    intent::{EditIntent, TextPatch},
+    intent::EditIntent,
+    jobs::{JobKind, JobStatus},
     model::MediaItem,
     render::{Preset, Quality},
-    Engine, Result,
+    Engine, Error, Result,
 };
 use rmcp::{
     handler::server::wrapper::Parameters,
@@ -19,192 +23,20 @@ use rmcp::{
         Role, ServerCapabilities, ServerConfig,
     },
     prompt, prompt_handler, prompt_router,
-    schemars::JsonSchema,
     service::RequestContext,
     tool, tool_handler, tool_router, ErrorData, RoleServer, ServerHandler,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-const INSTRUCTIONS: &str = "\
-Kadra is a vertical video editor (1080×1920, about 60 s). You edit the timeline open on the \
-user's screen; they see every change and can undo it.
-- Answer, and write on-screen text, in the user's language.
-- All times are in seconds. `start` is the position on the timeline; `in_point` and \
-`out_point` are the bounds within the source file.
-- Start with get_project. Identifiers change after a split: read the project again.
-- Two clips on the same track cannot overlap: move them in the right order, or remove with \
-ripple=true to close the gap.
-- Check the visual result with get_frame.
-- import_media and export wait for the user's approval in the app.";
+use crate::{args::*, prompts};
+
+const MAX_FRAMES: usize = 8;
 
 #[derive(Clone)]
 pub struct KadraServer {
     engine: Arc<Engine>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct PathArgs {
-    /// Chemin du fichier, relatif au dossier du projet.
-    path: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct FrameArgs {
-    /// Instant sur la timeline, en secondes.
-    time: f64,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SilenceArgs {
-    /// Média à analyser : les silences sont en temps du fichier source.
-    media_id: Option<Uuid>,
-    /// Clip à analyser : les silences sont en temps de la timeline, prêts pour split_clip.
-    clip_id: Option<Uuid>,
-    /// Niveau sous lequel c'est un silence, en dB (défaut -35).
-    threshold_db: Option<f64>,
-    /// Durée minimale d'un silence, en secondes (défaut 0.4).
-    min_duration: Option<f64>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct MediaArgs {
-    media_id: Uuid,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct AddClipArgs {
-    media_id: Uuid,
-    /// Par défaut : piste vidéo, ou piste voix pour un fichier audio. À préciser pour la musique.
-    track_id: Option<Uuid>,
-    /// Position sur la timeline (par défaut : à la fin de la piste).
-    start: Option<f64>,
-    /// Début dans le fichier source (défaut 0).
-    in_point: Option<f64>,
-    /// Fin dans le fichier source (par défaut : fin du fichier).
-    out_point: Option<f64>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct RemoveClipArgs {
-    clip_id: Uuid,
-    /// Avance les clips suivants de la même piste pour combler le trou (défaut false).
-    #[serde(default)]
-    ripple: bool,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct MoveClipArgs {
-    clip_id: Uuid,
-    /// Nouvelle position sur la timeline, en secondes.
-    start: f64,
-    /// Piste de destination (par défaut : inchangée).
-    track_id: Option<Uuid>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct TrimClipArgs {
-    clip_id: Uuid,
-    /// Les valeurs absentes ne changent pas. Pour rogner le début sans décaler l'image,
-    /// ajoute la même durée à start et in_point.
-    start: Option<f64>,
-    in_point: Option<f64>,
-    out_point: Option<f64>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SplitClipArgs {
-    clip_id: Uuid,
-    /// Instant de la coupe sur la timeline, en secondes.
-    at: f64,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct AddTextArgs {
-    /// Texte affiché. Pas de retour à la ligne automatique : insère des \n, une vingtaine
-    /// de caractères par ligne à la taille par défaut.
-    content: String,
-    /// Position sur la timeline, en secondes.
-    start: f64,
-    /// Durée d'affichage, en secondes.
-    duration: f64,
-    /// Piste de texte (par défaut : la première).
-    track_id: Option<Uuid>,
-    /// Taille en pixels, sur 1080 de large (défaut 84).
-    size: Option<f64>,
-    /// Couleur #RRGGBB (défaut blanc).
-    color: Option<String>,
-    /// Fond #RRGGBB ou #RRGGBBAA ; chaîne vide pour aucun (défaut aucun).
-    background: Option<String>,
-    /// Contour en pixels (défaut 6).
-    outline: Option<f64>,
-    /// Couleur du contour (défaut noir).
-    outline_color: Option<String>,
-    /// Centre du texte, de 0 (gauche) à 1 (droite) (défaut 0.5).
-    x: Option<f64>,
-    /// Centre du texte, de 0 (haut) à 1 (bas) (défaut 0.6). L'interface de Shorts couvre le
-    /// bas de l'image : évite au-delà de 0.65.
-    y: Option<f64>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct UpdateTextArgs {
-    clip_id: Uuid,
-    content: Option<String>,
-    size: Option<f64>,
-    color: Option<String>,
-    /// Chaîne vide pour retirer le fond.
-    background: Option<String>,
-    outline: Option<f64>,
-    outline_color: Option<String>,
-    x: Option<f64>,
-    y: Option<f64>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetAudioArgs {
-    clip_id: Uuid,
-    /// De -60 à +12 dB.
-    volume_db: Option<f64>,
-    /// Fondu d'ouverture en secondes (image et son).
-    fade_in: Option<f64>,
-    /// Fondu de fermeture en secondes (image et son).
-    fade_out: Option<f64>,
-}
-
-#[derive(Clone, Copy, Deserialize, JsonSchema)]
-enum PresetArg {
-    #[serde(rename = "shorts_9x16")]
-    Shorts,
-    #[serde(rename = "youtube_16x9")]
-    Youtube,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct ExportArgs {
-    preset: PresetArg,
-    /// Nom du fichier sans extension (par défaut : nom du projet).
-    file_name: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct JobArgs {
-    job_id: Uuid,
 }
 
 #[derive(Serialize)]
@@ -228,7 +60,8 @@ impl KadraServer {
         let outcome = work
             .await
             .and_then(|value| Ok(serde_json::to_string(&value)?));
-        self.report(tool, summary.into(), edit, outcome.map(ContentBlock::text))
+        let content = outcome.map(|text| vec![ContentBlock::text(text)]);
+        self.report(tool, summary.into(), edit, content)
     }
 
     fn report(
@@ -236,12 +69,12 @@ impl KadraServer {
         tool: &str,
         summary: String,
         edit: bool,
-        outcome: Result<ContentBlock>,
+        outcome: Result<Vec<ContentBlock>>,
     ) -> CallToolResult {
         match outcome {
             Ok(content) => {
                 self.engine.log(tool, summary, true, edit);
-                CallToolResult::success(vec![content])
+                CallToolResult::success(content)
             }
             Err(error) => {
                 let message = error.to_string();
@@ -256,8 +89,15 @@ impl KadraServer {
         }
     }
 
-    async fn edit(&self, tool: &str, summary: String, intent: EditIntent) -> CallToolResult {
-        let work = async { self.engine.edit(intent, Origin::Mcp) };
+    /// Les arguments d'un outil d'édition sont ceux de l'intention du même nom.
+    async fn edit(&self, tool: &str, summary: String, args: impl Serialize) -> CallToolResult {
+        let work = async {
+            let mut value = serde_json::to_value(args)?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert("type".into(), tool.into());
+            }
+            self.engine.edit(EditIntent::from_json(value)?, Origin::Mcp)
+        };
         self.run(tool, summary, true, work).await
     }
 
@@ -290,6 +130,13 @@ impl KadraServer {
             .map_or_else(|_| "média inconnu".into(), MediaItem::file_name)
     }
 
+    fn track_name(&self, id: Uuid) -> String {
+        let project = self.engine.state().project;
+        project
+            .track(id)
+            .map_or_else(|_| "piste inconnue".into(), |t| t.name.clone())
+    }
+
     async fn silences(&self, args: SilenceArgs) -> Result<Value> {
         let threshold = args.threshold_db.unwrap_or(-35.0);
         let min_duration = args.min_duration.unwrap_or(0.4);
@@ -306,7 +153,7 @@ impl KadraServer {
                 let clip = project.clip(clip_id)?.1.clone();
                 let media_id = clip
                     .media_id
-                    .ok_or_else(|| kadra_core::Error::invalid("un clip de texte n'a pas de son"))?;
+                    .ok_or_else(|| Error::invalid("un clip de texte n'a pas de son"))?;
                 let silences: Vec<Value> = self
                     .engine
                     .detect_silences(media_id, threshold, min_duration)
@@ -321,10 +168,28 @@ impl KadraServer {
                     .collect();
                 Ok(json!({ "time": "timeline", "silences": silences }))
             }
-            _ => Err(kadra_core::Error::invalid(
-                "précise media_id ou clip_id, l'un des deux",
-            )),
+            _ => Err(Error::invalid("précise media_id ou clip_id, l'un des deux")),
         }
+    }
+
+    async fn frames(&self, times: &[f64]) -> Result<Vec<ContentBlock>> {
+        if times.is_empty() || times.len() > MAX_FRAMES {
+            return Err(Error::invalid(format!(
+                "demande de 1 à {MAX_FRAMES} images à la fois"
+            )));
+        }
+        let mut content = Vec::new();
+        for time in times {
+            let png = self.engine.frame_png(*time).await?;
+            if times.len() > 1 {
+                content.push(ContentBlock::text(format!("{time:.2} s")));
+            }
+            content.push(ContentBlock::image(
+                BASE64_STANDARD.encode(png),
+                "image/png",
+            ));
+        }
+        Ok(content)
     }
 }
 
@@ -333,7 +198,7 @@ impl KadraServer {
     // --- Lecture ----------------------------------------------------------
 
     #[tool(
-        description = "Projet complet : pistes, clips, médias et durée.",
+        description = "Full project: tracks, clips, media and duration.",
         annotations(read_only_hint = true)
     )]
     async fn get_project(&self) -> CallToolResult {
@@ -342,7 +207,16 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Médias importés, avec durée, dimensions et présence de son.",
+        description = "Video and audio files found in the project folder, imported or not.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_files(&self) -> CallToolResult {
+        self.run("list_files", "", false, self.engine.list_files())
+            .await
+    }
+
+    #[tool(
+        description = "Imported media, with duration, dimensions and whether they have sound.",
         annotations(read_only_hint = true)
     )]
     async fn list_media(&self) -> CallToolResult {
@@ -351,7 +225,7 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Inspecte un fichier du dossier du projet sans l'importer.",
+        description = "Inspect a file of the project folder without importing it.",
         annotations(read_only_hint = true)
     )]
     async fn probe_media(&self, Parameters(args): Parameters<PathArgs>) -> CallToolResult {
@@ -360,23 +234,52 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Image PNG de la timeline à un instant donné, textes compris.",
+        description = "Contact sheet of an imported video: images spread over an interval, each \
+                       stamped with its time in the source file. Use it to choose in and out \
+                       points.",
+        annotations(read_only_hint = true)
+    )]
+    async fn preview_media(
+        &self,
+        Parameters(args): Parameters<PreviewMediaArgs>,
+    ) -> CallToolResult {
+        let count = args.count.unwrap_or(12);
+        let sheet = self
+            .engine
+            .media_sheet(args.media_id, args.start, args.end, count)
+            .await
+            .map(|jpg| {
+                let data = BASE64_STANDARD.encode(jpg);
+                vec![ContentBlock::image(data, "image/jpeg")]
+            });
+        let name = self.media_name(args.media_id);
+        self.report("preview_media", name, false, sheet)
+    }
+
+    #[tool(
+        description = "PNG image of the timeline at a given time, text included.",
         annotations(read_only_hint = true)
     )]
     async fn get_frame(&self, Parameters(args): Parameters<FrameArgs>) -> CallToolResult {
-        let image = self
-            .engine
-            .frame_png(args.time)
-            .await
-            .map(|png| ContentBlock::image(BASE64_STANDARD.encode(png), "image/png"));
+        let image = self.frames(&[args.time]).await;
         self.report("get_frame", format!("à {:.2} s", args.time), false, image)
+    }
+
+    #[tool(
+        description = "Several PNG images of the timeline (1 to 8), text included. Use it to \
+                       check an edit.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_frames(&self, Parameters(args): Parameters<FramesArgs>) -> CallToolResult {
+        let images = self.frames(&args.times).await;
+        let summary = format!("{} images", args.times.len());
+        self.report("get_frames", summary, false, images)
     }
 
     // --- Analyse ----------------------------------------------------------
 
     #[tool(
-        description = "Détecte les silences d'un média (temps du fichier) ou d'un clip (temps \
-                       de la timeline).",
+        description = "Detect the silences of a media (file time) or of a clip (timeline time).",
         annotations(read_only_hint = true)
     )]
     async fn detect_silences(&self, Parameters(args): Parameters<SilenceArgs>) -> CallToolResult {
@@ -390,8 +293,8 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Mesure le volume perçu d'un média : LUFS intégrés, plage et crête. \
-                       Un short vise environ -14 LUFS.",
+        description = "Measure the perceived loudness of a media: integrated LUFS, range and \
+                       peak. A short aims for about -14 LUFS.",
         annotations(read_only_hint = true)
     )]
     async fn loudness(&self, Parameters(args): Parameters<MediaArgs>) -> CallToolResult {
@@ -403,8 +306,8 @@ impl KadraServer {
     // --- Édition ----------------------------------------------------------
 
     #[tool(
-        description = "Importe un fichier du dossier du projet. L'utilisateur doit accepter \
-                       dans l'application ; ne redemande pas s'il refuse."
+        description = "Import a file of the project folder. The user has to accept in the app; \
+                       do not ask again if they refuse."
     )]
     async fn import_media(&self, Parameters(args): Parameters<PathArgs>) -> CallToolResult {
         let work = async {
@@ -419,131 +322,106 @@ impl KadraServer {
         self.run("import_media", &args.path, true, work).await
     }
 
-    #[tool(description = "Place un média sur la timeline. Retourne l'identifiant du clip.")]
-    async fn add_clip(&self, Parameters(a): Parameters<AddClipArgs>) -> CallToolResult {
-        let summary = self.media_name(a.media_id);
-        let intent = EditIntent::AddClip {
-            media_id: a.media_id,
-            track_id: a.track_id,
-            start: a.start,
-            in_point: a.in_point,
-            out_point: a.out_point,
-        };
-        self.edit("add_clip", summary, intent).await
-    }
-
-    #[tool(description = "Supprime un clip de la timeline.")]
-    async fn remove_clip(&self, Parameters(a): Parameters<RemoveClipArgs>) -> CallToolResult {
-        let suffix = if a.ripple { " en resserrant" } else { "" };
-        let summary = format!("{}{suffix}", self.clip_name(a.clip_id));
-        let intent = EditIntent::RemoveClip {
-            clip_id: a.clip_id,
-            ripple: a.ripple,
-        };
-        self.edit("remove_clip", summary, intent).await
-    }
-
-    #[tool(description = "Déplace un clip dans le temps, ou vers une autre piste du même type.")]
-    async fn move_clip(&self, Parameters(a): Parameters<MoveClipArgs>) -> CallToolResult {
-        let summary = format!("{} à {:.2} s", self.clip_name(a.clip_id), a.start);
-        let intent = EditIntent::MoveClip {
-            clip_id: a.clip_id,
-            track_id: a.track_id,
-            start: a.start,
-        };
-        self.edit("move_clip", summary, intent).await
-    }
-
-    #[tool(description = "Change les bornes d'un clip.")]
-    async fn trim_clip(&self, Parameters(a): Parameters<TrimClipArgs>) -> CallToolResult {
-        let summary = self.clip_name(a.clip_id);
-        let intent = EditIntent::TrimClip {
-            clip_id: a.clip_id,
-            start: a.start,
-            in_point: a.in_point,
-            out_point: a.out_point,
-        };
-        self.edit("trim_clip", summary, intent).await
-    }
-
     #[tool(
-        description = "Coupe un clip en deux. La partie gauche garde son identifiant ; celui \
-                       de la partie droite est retourné."
+        description = "Apply several edits at once: all or nothing, a single undo step. Only \
+                       the final state has to be valid, so clips may overlap in between. \
+                       Returns the clip created or changed by each action."
     )]
-    async fn split_clip(&self, Parameters(a): Parameters<SplitClipArgs>) -> CallToolResult {
-        let summary = format!("{} à {:.2} s", self.clip_name(a.clip_id), a.at);
-        let intent = EditIntent::SplitClip {
-            clip_id: a.clip_id,
-            at: a.at,
+    async fn edit_batch(&self, Parameters(args): Parameters<BatchArgs>) -> CallToolResult {
+        let summary = args
+            .label
+            .clone()
+            .unwrap_or_else(|| format!("{} modifications", args.actions.len()));
+        let work = async {
+            let actions = args.actions.into_iter().map(Value::Object).collect();
+            self.engine.edit_batch(actions, args.label, Origin::Mcp)
         };
-        self.edit("split_clip", summary, intent).await
-    }
-
-    #[tool(description = "Ajoute un texte (titre, sous-titre). Retourne l'identifiant du clip.")]
-    async fn add_text(&self, Parameters(a): Parameters<AddTextArgs>) -> CallToolResult {
-        let summary = format!("« {} » à {:.2} s", a.content.replace('\n', " "), a.start);
-        let intent = EditIntent::AddText {
-            track_id: a.track_id,
-            start: a.start,
-            duration: a.duration,
-            style: TextPatch {
-                content: Some(a.content),
-                size: a.size,
-                color: a.color,
-                background: a.background,
-                outline: a.outline,
-                outline_color: a.outline_color,
-                x: a.x,
-                y: a.y,
-            },
-        };
-        self.edit("add_text", summary, intent).await
+        self.run("edit_batch", summary, true, work).await
     }
 
     #[tool(
-        description = "Modifie un texte. Les valeurs absentes ne changent pas. Pour le temps, \
-                       utilise move_clip et trim_clip."
+        description = "Remove passages from the whole timeline and close the gaps: every track \
+                       stays in sync, music is left whole. The best way to cut silences, \
+                       hesitations or bad takes."
     )]
-    async fn update_text(&self, Parameters(a): Parameters<UpdateTextArgs>) -> CallToolResult {
-        let summary = self.clip_name(a.clip_id);
-        let intent = EditIntent::UpdateText {
-            clip_id: a.clip_id,
-            style: TextPatch {
-                content: a.content,
-                size: a.size,
-                color: a.color,
-                background: a.background,
-                outline: a.outline,
-                outline_color: a.outline_color,
-                x: a.x,
-                y: a.y,
-            },
-        };
-        self.edit("update_text", summary, intent).await
+    async fn cut_ranges(&self, Parameters(args): Parameters<CutRangesArgs>) -> CallToolResult {
+        let removed: f64 = args.ranges.iter().map(|r| r.end - r.start).sum();
+        let summary = format!("{} passage(s), {removed:.1} s", args.ranges.len());
+        self.edit("cut_ranges", summary, args).await
     }
 
-    #[tool(description = "Règle le volume et les fondus d'un clip.")]
-    async fn set_audio(&self, Parameters(a): Parameters<SetAudioArgs>) -> CallToolResult {
-        let summary = self.clip_name(a.clip_id);
-        let intent = EditIntent::SetAudio {
-            clip_id: a.clip_id,
-            volume_db: a.volume_db,
-            fade_in: a.fade_in,
-            fade_out: a.fade_out,
-        };
-        self.edit("set_audio", summary, intent).await
+    #[tool(description = "Place a media on the timeline. Returns the clip identifier.")]
+    async fn add_clip(&self, Parameters(args): Parameters<AddClipArgs>) -> CallToolResult {
+        let summary = self.media_name(args.media_id);
+        self.edit("add_clip", summary, args).await
+    }
+
+    #[tool(description = "Remove a clip from the timeline.")]
+    async fn remove_clip(&self, Parameters(args): Parameters<RemoveClipArgs>) -> CallToolResult {
+        let suffix = if args.ripple { " en resserrant" } else { "" };
+        let summary = format!("{}{suffix}", self.clip_name(args.clip_id));
+        self.edit("remove_clip", summary, args).await
+    }
+
+    #[tool(description = "Move a clip in time, or to another track of the same kind.")]
+    async fn move_clip(&self, Parameters(args): Parameters<MoveClipArgs>) -> CallToolResult {
+        let summary = format!("{} à {:.2} s", self.clip_name(args.clip_id), args.start);
+        self.edit("move_clip", summary, args).await
+    }
+
+    #[tool(description = "Change the bounds of a clip.")]
+    async fn trim_clip(&self, Parameters(args): Parameters<TrimClipArgs>) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("trim_clip", summary, args).await
     }
 
     #[tool(
-        description = "Annule la dernière modification, y compris celle de l'utilisateur : \
-                       vérifie que c'est bien la tienne."
+        description = "Split a clip in two. The left part keeps its identifier; the one of the \
+                       right part is returned."
+    )]
+    async fn split_clip(&self, Parameters(args): Parameters<SplitClipArgs>) -> CallToolResult {
+        let summary = format!("{} à {:.2} s", self.clip_name(args.clip_id), args.at);
+        self.edit("split_clip", summary, args).await
+    }
+
+    #[tool(description = "Add a text (title, subtitle). Returns the clip identifier.")]
+    async fn add_text(&self, Parameters(args): Parameters<AddTextArgs>) -> CallToolResult {
+        let content = args.content.replace('\n', " ");
+        let summary = format!("« {content} » à {:.2} s", args.start);
+        self.edit("add_text", summary, args).await
+    }
+
+    #[tool(
+        description = "Change a text. Missing values do not change. For timing, use move_clip \
+                       and trim_clip."
+    )]
+    async fn update_text(&self, Parameters(args): Parameters<UpdateTextArgs>) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("update_text", summary, args).await
+    }
+
+    #[tool(description = "Set the volume and fades of a clip.")]
+    async fn set_audio(&self, Parameters(args): Parameters<SetAudioArgs>) -> CallToolResult {
+        let summary = self.clip_name(args.clip_id);
+        self.edit("set_audio", summary, args).await
+    }
+
+    #[tool(description = "Mute, hide or lock a track.")]
+    async fn set_track(&self, Parameters(args): Parameters<SetTrackArgs>) -> CallToolResult {
+        let summary = self.track_name(args.track_id);
+        self.edit("set_track", summary, args).await
+    }
+
+    #[tool(
+        description = "Undo your last edit. Fails if the last edit was made by the user: only \
+                       they can undo it."
     )]
     async fn undo(&self) -> CallToolResult {
-        let work = async { self.engine.undo().map(|label| Done { label }) };
+        let work = async { self.engine.undo_own().map(|label| Done { label }) };
         self.run("undo", "", true, work).await
     }
 
-    #[tool(description = "Rétablit la dernière modification annulée.")]
+    #[tool(description = "Redo the last undone edit.")]
     async fn redo(&self) -> CallToolResult {
         let work = async { self.engine.redo().map(|label| Done { label }) };
         self.run("redo", "", true, work).await
@@ -552,8 +430,8 @@ impl KadraServer {
     // --- Rendu ------------------------------------------------------------
 
     #[tool(
-        description = "Lance un rendu rapide 540p dans le cache. Retourne une tâche à suivre \
-                       avec get_job."
+        description = "Start a quick 540p render into the cache. Returns a job to follow with \
+                       get_job."
     )]
     async fn render_preview(&self) -> CallToolResult {
         let work = async { self.engine.start_render(Quality::Preview, None) };
@@ -561,9 +439,8 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Exporte la vidéo finale dans le dossier exports du projet. \
-                       L'utilisateur doit accepter dans l'application. Retourne une tâche à \
-                       suivre avec get_job."
+        description = "Export the final video to the project's exports folder. The user has to \
+                       accept in the app. Returns a job to follow with get_job."
     )]
     async fn export(&self, Parameters(args): Parameters<ExportArgs>) -> CallToolResult {
         let (preset, label) = match args.preset {
@@ -581,63 +458,85 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Avancement d'un rendu : statut, progression (0 à 1) et fichier produit.",
+        description = "Progress of a job: status, progress (0 to 1) and output file. Set \
+                       wait_seconds instead of polling.",
         annotations(read_only_hint = true)
     )]
-    async fn get_job(&self, Parameters(args): Parameters<JobArgs>) -> CallToolResult {
+    async fn get_job(&self, Parameters(args): Parameters<GetJobArgs>) -> CallToolResult {
         // Interrogé en boucle : seuls les échecs méritent le journal.
-        match self.engine.jobs().get(args.job_id) {
-            Ok(job) => CallToolResult::success(vec![ContentBlock::text(json!(job).to_string())]),
+        match self.wait_job(args.job_id, args.wait_seconds).await {
+            Ok(job) => CallToolResult::success(vec![ContentBlock::text(job.to_string())]),
             Err(error) => self.report("get_job", String::new(), false, Err(error)),
         }
     }
+
+    #[tool(
+        description = "Every job of this session: imports, proxies, previews and exports.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_jobs(&self) -> CallToolResult {
+        let work = async { Ok(self.engine.jobs().list()) };
+        self.run("list_jobs", "", false, work).await
+    }
+
+    #[tool(description = "Cancel a running preview or export.")]
+    async fn cancel_job(&self, Parameters(args): Parameters<JobArgs>) -> CallToolResult {
+        let work = async {
+            let job = self.engine.jobs().get(args.job_id)?;
+            if matches!(job.kind, JobKind::Import | JobKind::Proxy) {
+                return Err(Error::invalid("cette tâche ne s'annule pas"));
+            }
+            self.engine.jobs().cancel(job.id)
+        };
+        self.run("cancel_job", "", false, work).await
+    }
+}
+
+impl KadraServer {
+    async fn wait_job(&self, id: Uuid, seconds: Option<f64>) -> Result<Value> {
+        // `clamp` laisse passer NaN, que `from_secs_f64` refuse.
+        let seconds = seconds.filter(|s| s.is_finite()).unwrap_or(0.0);
+        let deadline =
+            tokio::time::Instant::now() + Duration::from_secs_f64(seconds.clamp(0.0, 25.0));
+        loop {
+            let job = self.engine.jobs().get(id)?;
+            if job.status != JobStatus::Running || tokio::time::Instant::now() >= deadline {
+                return Ok(json!(job));
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+}
+
+fn user_prompt(text: &str) -> Vec<PromptMessage> {
+    vec![PromptMessage::new_text(Role::User, text)]
 }
 
 #[prompt_router]
 impl KadraServer {
     #[prompt(
-        name = "caler_la_voix",
-        description = "Caler la voix sur les scènes : chaque phrase démarre avec la scène \
-                       qu'elle raconte."
+        name = "make_short",
+        description = "Turn raw footage into a finished vertical short."
     )]
-    async fn align_voice(&self) -> Vec<PromptMessage> {
-        vec![PromptMessage::new_text(
-            Role::User,
-            "Cale la voix off sur les scènes de mon montage.\n\
-             1. Lis le projet avec get_project et repère les clips de la piste Voix et de la \
-             piste Vidéo.\n\
-             2. Repère les pauses entre les phrases avec detect_silences sur chaque clip de \
-             voix (clip_id).\n\
-             3. Regarde chaque scène avec get_frame. Tu n'entends pas la voix : si tu ne sais \
-             pas quelle phrase va avec quelle scène, demande-moi avant de modifier quoi que ce \
-             soit.\n\
-             4. Coupe la voix au milieu des pauses (split_clip), puis déplace chaque phrase au \
-             début de sa scène (move_clip), de la dernière à la première quand tu décales vers \
-             la droite.\n\
-             5. Si une phrase dépasse sa scène, dis-le-moi plutôt que de la tronquer.\n\
-             Termine par un résumé des déplacements.",
-        )]
+    async fn make_short(&self) -> Vec<PromptMessage> {
+        user_prompt(prompts::MAKE_SHORT)
     }
 
     #[prompt(
-        name = "couper_les_silences",
-        description = "Couper les silences de la voix et resserrer la piste."
+        name = "align_voice",
+        description = "Align the voice with the scenes: each sentence starts with the scene it \
+                       describes."
+    )]
+    async fn align_voice(&self) -> Vec<PromptMessage> {
+        user_prompt(prompts::ALIGN_VOICE)
+    }
+
+    #[prompt(
+        name = "cut_silences",
+        description = "Cut the silences and close the gaps."
     )]
     async fn cut_silences(&self) -> Vec<PromptMessage> {
-        vec![PromptMessage::new_text(
-            Role::User,
-            "Coupe les silences de ma voix off.\n\
-             1. Lis le projet avec get_project et prends les clips de la piste Voix.\n\
-             2. Pour chaque clip, appelle detect_silences avec son clip_id.\n\
-             3. Garde 0,1 s de respiration de chaque côté d'un silence ; ignore ceux de moins \
-             de 0,4 s.\n\
-             4. Traite les silences du dernier au premier, pour que les temps restent justes : \
-             split_clip à la fin du silence, split_clip à son début, puis remove_clip du \
-             morceau central avec ripple=true.\n\
-             5. Vérifie avec get_project. Les autres pistes ne bougent pas : signale-moi les \
-             décalages avec les scènes et les textes.\n\
-             Termine par la durée gagnée.",
-        )]
+        user_prompt(prompts::CUT_SILENCES)
     }
 }
 
@@ -654,7 +553,7 @@ impl ServerHandler for KadraServer {
             .with_server_info(
                 Implementation::new("kadra", env!("CARGO_PKG_VERSION")).with_title("Kadra"),
             )
-            .with_instructions(INSTRUCTIONS)
+            .with_instructions(prompts::INSTRUCTIONS)
     }
 
     async fn list_resources(
@@ -662,8 +561,8 @@ impl ServerHandler for KadraServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> std::result::Result<ListResourcesResult, ErrorData> {
-        let project = Resource::new("kadra://project", "Projet")
-            .with_description("Timeline et médias du projet ouvert")
+        let project = Resource::new("kadra://project", "Project")
+            .with_description("Timeline and media of the open project")
             .with_mime_type("application/json");
         let media = self.engine.state().project.media;
         let resources = std::iter::once(project)
@@ -680,8 +579,8 @@ impl ServerHandler for KadraServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> std::result::Result<ListResourceTemplatesResult, ErrorData> {
-        let media = ResourceTemplate::new("kadra://media/{id}", "Média")
-            .with_description("Fiche d'un média importé")
+        let media = ResourceTemplate::new("kadra://media/{id}", "Media")
+            .with_description("Details of an imported media")
             .with_mime_type("application/json");
         Ok(ListResourceTemplatesResult::with_all_items(vec![media]))
     }
@@ -691,7 +590,7 @@ impl ServerHandler for KadraServer {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> std::result::Result<ReadResourceResponse, ErrorData> {
-        let unknown = || ErrorData::resource_not_found("ressource inconnue", None);
+        let unknown = || ErrorData::resource_not_found("unknown resource", None);
         let value = match request.uri.strip_prefix("kadra://") {
             Some("project") => self.project(),
             Some(path) => {

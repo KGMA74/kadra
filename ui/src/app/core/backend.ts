@@ -63,6 +63,7 @@ export class Backend {
   mcpJournal = () => invoke<JournalEntry[]>('mcp_journal');
   mcpInfo = () => invoke<McpInfo>('mcp_info');
   setMcpPort = (port: number) => invoke<McpInfo>('set_mcp_port', { port });
+  regenerateMcpToken = () => invoke<McpInfo>('regenerate_mcp_token');
   resolveConfirmation = (id: string, accepted: boolean) =>
     invoke<void>('resolve_confirmation', { id, accepted });
 }

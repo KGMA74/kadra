@@ -163,6 +163,13 @@ pub async fn set_mcp_port(app: State<'_, App>, port: u16) -> Reply<McpInfo> {
 }
 
 #[tauri::command]
+pub async fn regenerate_mcp_token(app: State<'_, App>) -> Reply<McpInfo> {
+    let token = app.mcp.regenerate_token();
+    app.settings.update(|s| s.mcp_token = Some(token));
+    Ok(app.mcp.info())
+}
+
+#[tauri::command]
 pub async fn resolve_confirmation(app: State<'_, App>, id: Uuid, accepted: bool) -> Reply<()> {
     app.engine.resolve_confirmation(id, accepted);
     Ok(())

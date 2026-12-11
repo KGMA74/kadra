@@ -1,0 +1,232 @@
+//! Arguments des outils. Les commentaires de documentation deviennent le schéma lu par
+//! Claude : ils sont en anglais.
+
+use rmcp::schemars::{self, JsonSchema};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use uuid::Uuid;
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PathArgs {
+    /// File path, relative to the project folder.
+    pub path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FrameArgs {
+    /// Time on the timeline, in seconds.
+    pub time: f64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FramesArgs {
+    /// Times on the timeline, in seconds (1 to 8).
+    pub times: Vec<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewMediaArgs {
+    pub media_id: Uuid,
+    /// Start of the interval in the source file, in seconds (default: beginning).
+    pub start: Option<f64>,
+    /// End of the interval in the source file, in seconds (default: end).
+    pub end: Option<f64>,
+    /// Number of images, 1 to 24 (default 12).
+    pub count: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SilenceArgs {
+    /// Media to analyse: silences are in source file time.
+    pub media_id: Option<Uuid>,
+    /// Clip to analyse: silences are in timeline time, ready for cut_ranges.
+    pub clip_id: Option<Uuid>,
+    /// Level below which it counts as silence, in dB (default -35).
+    pub threshold_db: Option<f64>,
+    /// Minimum duration of a silence, in seconds (default 0.4).
+    pub min_duration: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MediaArgs {
+    pub media_id: Uuid,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddClipArgs {
+    pub media_id: Uuid,
+    /// Default: the video track, or the voice track for an audio file. Set it for music.
+    pub track_id: Option<Uuid>,
+    /// Position on the timeline (default: end of the track).
+    pub start: Option<f64>,
+    /// Start within the source file (default 0).
+    pub in_point: Option<f64>,
+    /// End within the source file (default: end of the file).
+    pub out_point: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveClipArgs {
+    pub clip_id: Uuid,
+    /// Move the following clips of the same track back to close the gap (default false).
+    #[serde(default)]
+    pub ripple: bool,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MoveClipArgs {
+    pub clip_id: Uuid,
+    /// New position on the timeline, in seconds.
+    pub start: f64,
+    /// Destination track (default: unchanged).
+    pub track_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TrimClipArgs {
+    pub clip_id: Uuid,
+    /// Missing values do not change. To trim the beginning without shifting the picture,
+    /// add the same amount to start and in_point.
+    pub start: Option<f64>,
+    pub in_point: Option<f64>,
+    pub out_point: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SplitClipArgs {
+    pub clip_id: Uuid,
+    /// Time of the cut on the timeline, in seconds.
+    pub at: f64,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CutRangesArgs {
+    /// Passages to remove, in timeline seconds, all measured before the cut.
+    pub ranges: Vec<RangeArg>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RangeArg {
+    pub start: f64,
+    pub end: f64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchArgs {
+    /// Actions applied in order. Each one is `{"type": <tool name>, ...arguments of that tool}`.
+    /// Allowed types: every editing tool. `"clip_id": "$0"` refers to the clip created by
+    /// action 0.
+    pub actions: Vec<Map<String, Value>>,
+    /// Short name shown in the undo history, in the user's language.
+    pub label: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddTextArgs {
+    /// Displayed text. No automatic line wrapping: insert \n, about twenty characters per
+    /// line at the default size.
+    pub content: String,
+    /// Position on the timeline, in seconds.
+    pub start: f64,
+    /// Display duration, in seconds.
+    pub duration: f64,
+    /// Text track (default: the first one).
+    pub track_id: Option<Uuid>,
+    /// Size in pixels, for a width of 1080 (default 84).
+    pub size: Option<f64>,
+    /// #RRGGBB colour (default white).
+    pub color: Option<String>,
+    /// Background #RRGGBB or #RRGGBBAA; empty string for none (default none).
+    pub background: Option<String>,
+    /// Outline in pixels (default 6).
+    pub outline: Option<f64>,
+    /// Outline colour (default black).
+    pub outline_color: Option<String>,
+    /// Centre of the text, from 0 (left) to 1 (right) (default 0.5).
+    pub x: Option<f64>,
+    /// Centre of the text, from 0 (top) to 1 (bottom) (default 0.6). The Shorts interface
+    /// covers the bottom of the picture: avoid going past 0.65.
+    pub y: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateTextArgs {
+    pub clip_id: Uuid,
+    pub content: Option<String>,
+    pub size: Option<f64>,
+    pub color: Option<String>,
+    /// Empty string to remove the background.
+    pub background: Option<String>,
+    pub outline: Option<f64>,
+    pub outline_color: Option<String>,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetAudioArgs {
+    pub clip_id: Uuid,
+    /// From -60 to +12 dB.
+    pub volume_db: Option<f64>,
+    /// Fade in, in seconds (picture and sound).
+    pub fade_in: Option<f64>,
+    /// Fade out, in seconds (picture and sound).
+    pub fade_out: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetTrackArgs {
+    pub track_id: Uuid,
+    /// Mute an audio or video track, hide a text track.
+    pub muted: Option<bool>,
+    /// A locked track refuses every edit.
+    pub locked: Option<bool>,
+}
+
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+pub enum PresetArg {
+    #[serde(rename = "shorts_9x16")]
+    Shorts,
+    #[serde(rename = "youtube_16x9")]
+    Youtube,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExportArgs {
+    pub preset: PresetArg,
+    /// File name without extension (default: project name).
+    pub file_name: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct JobArgs {
+    pub job_id: Uuid,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GetJobArgs {
+    pub job_id: Uuid,
+    /// Wait up to this many seconds for the job to finish, 0 to 25 (default 0).
+    pub wait_seconds: Option<f64>,
+}

@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc};
 
 use kadra_core::{command::Origin, engine::Event, ffmpeg::Ffmpeg, Engine};
 use kadra_mcp::{generate_token, serve, ServerHandle};
@@ -130,6 +130,14 @@ async fn lists_everything_from_the_spec() {
         .collect();
     tools.sort();
     let mut expected = vec![
+        "list_files",
+        "preview_media",
+        "get_frames",
+        "edit_batch",
+        "cut_ranges",
+        "set_track",
+        "list_jobs",
+        "cancel_job",
         "get_project",
         "list_media",
         "probe_media",
@@ -155,8 +163,8 @@ async fn lists_everything_from_the_spec() {
     assert_eq!(tools, expected);
 
     let prompts = h.client.list_all_prompts().await.unwrap();
-    assert_eq!(prompts.len(), 2);
-    let prompt = GetPromptRequestParams::new("couper_les_silences");
+    assert_eq!(prompts.len(), 3);
+    let prompt = GetPromptRequestParams::new("cut_silences");
     assert_eq!(h.client.get_prompt(prompt).await.unwrap().messages.len(), 1);
 
     let resources = h.client.list_all_resources().await.unwrap();
@@ -217,6 +225,75 @@ async fn cuts_a_silence_then_user_undoes_everything() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn finds_files_and_edits_in_one_step() {
+    let Some(h) = start().await else { return };
+    h.write_voice();
+    std::fs::create_dir(h.dir.path().join(".secret")).unwrap();
+    std::fs::write(h.dir.path().join(".secret/a.wav"), "x").unwrap();
+    std::fs::write(h.dir.path().join("notes.txt"), "x").unwrap();
+    let files = h.ok("list_files", json!({})).await;
+    assert_eq!(files.as_array().unwrap().len(), 1, "{files}");
+    assert_eq!(files[0]["path"], "voix.wav");
+    assert_eq!(files[0]["imported"], false);
+
+    h.answer_next(true);
+    let media = h.ok("import_media", json!({"path": "voix.wav"})).await;
+    let batch = h
+        .ok(
+            "edit_batch",
+            json!({"label": "Montage", "actions": [
+                {"type": "add_clip", "media_id": media["id"]},
+                {"type": "set_audio", "clip_id": "$0", "volume_db": -3},
+                {"type": "add_text", "content": "Salut", "start": 0, "duration": 3},
+                {"type": "cut_ranges", "ranges": [{"start": 1, "end": 2}]},
+            ]}),
+        )
+        .await;
+    assert_eq!(batch["label"], "Montage");
+    let state = h.engine.state();
+    assert_eq!(state.project.tracks[2].clips.len(), 2);
+    assert!((state.duration - 2.0).abs() < 1e-6);
+    assert_eq!(state.project.tracks[2].clips[0].volume_db, -3.0);
+
+    // Une seule annulation défait tout le groupe.
+    h.ok("undo", json!({})).await;
+    assert_eq!(h.engine.state().duration, 0.0);
+
+    let bad = json!({"actions": [{"type": "add_clip", "media_id": media["id"], "begin": 1}]});
+    let error = h.fails("edit_batch", bad).await;
+    assert!(error.contains("begin"), "{error}");
+
+    // Le son n'a pas d'images à montrer.
+    h.fails("preview_media", json!({"media_id": media["id"]}))
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn never_undoes_the_user() {
+    let Some(h) = start().await else { return };
+    let track = h.engine.state().project.tracks[0].id;
+    h.ok("set_track", json!({"track_id": track, "locked": true}))
+        .await;
+    let unlock = json!({"type": "set_track", "track_id": track, "locked": false});
+    let intent = serde_json::from_value(unlock).unwrap();
+    h.engine.edit(intent, Origin::Ui).unwrap();
+    h.fails("undo", json!({})).await;
+    assert!(!h.engine.state().project.tracks[0].locked);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_token_replaces_the_old_one() {
+    let Some(h) = start().await else { return };
+    let fresh = generate_token();
+    h.server.set_token(fresh.clone());
+    let arguments = CallToolRequestParams::new("get_project");
+    assert!(h.client.call_tool(arguments).await.is_err());
+    let config = StreamableHttpClientTransportConfig::with_uri(url(&h.server)).auth_header(fresh);
+    let transport = StreamableHttpClientTransport::from_config(config);
+    assert!(().serve(transport).await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn text_frame_and_render() {
     let Some(h) = start().await else { return };
     let text = h
@@ -251,17 +328,15 @@ async fn text_frame_and_render() {
     let frame = h.call("get_frame", json!({"time": 0.6})).await;
     let image = frame.content[0].as_image().unwrap();
     assert_eq!(image.mime_type, "image/png");
+    let frames = h.call("get_frames", json!({"times": [0.6, 0.7]})).await;
+    assert_eq!(frames.content.len(), 4);
+    h.fails("get_frames", json!({"times": []})).await;
 
     let job = h.ok("render_preview", json!({})).await;
-    for _ in 0..200 {
-        let state = h.ok("get_job", json!({"job_id": job["id"]})).await;
-        match state["status"].as_str().unwrap() {
-            "running" => tokio::time::sleep(Duration::from_millis(100)).await,
-            "done" => return,
-            other => panic!("{other} : {state}"),
-        }
-    }
-    panic!("rendu trop long");
+    let state = h
+        .ok("get_job", json!({"job_id": job["id"], "wait_seconds": 25}))
+        .await;
+    assert_eq!(state["status"], "done", "{state}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

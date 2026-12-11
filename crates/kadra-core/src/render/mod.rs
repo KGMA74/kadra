@@ -11,7 +11,12 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::{ffmpeg::Ffmpeg, model::Project, storage::CACHE_DIR, Error, Result};
+use crate::{
+    ffmpeg::Ffmpeg,
+    model::{MediaItem, Project},
+    storage::CACHE_DIR,
+    Error, Result,
+};
 use graph::{Plan, FONT_FILE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,9 +194,58 @@ pub async fn frame_png(
     Ok(tokio::fs::read(work.0.join("frame.png")).await?)
 }
 
+/// Instants régulièrement répartis, au milieu de chaque tranche.
+pub fn sheet_times(
+    media: &MediaItem,
+    start: Option<f64>,
+    end: Option<f64>,
+    count: usize,
+) -> Result<Vec<f64>> {
+    let from = start.unwrap_or(0.0).max(0.0);
+    let to = end.unwrap_or(media.duration).min(media.duration);
+    if !from.is_finite() || !to.is_finite() || to <= from {
+        return Err(Error::invalid("l'intervalle demandé est vide"));
+    }
+    let count = count.clamp(1, 24);
+    let slice = (to - from) / count as f64;
+    // Garde une marge : rien à décoder après la dernière image.
+    let last = (media.duration - 0.1).max(0.0);
+    Ok((0..count)
+        .map(|i| (from + slice * (i as f64 + 0.5)).min(last))
+        .collect())
+}
+
+/// Planche d'images d'un média.
+pub async fn sheet_jpg(
+    ffmpeg: &Ffmpeg,
+    project: &Project,
+    project_dir: &Path,
+    media: &MediaItem,
+    times: &[f64],
+) -> Result<Vec<u8>> {
+    let plan = graph::sheet(media, times);
+    let work = WorkDir::prepare(project_dir, &plan)?;
+    let mut args = input_args(project, project_dir, &plan)?;
+    args.extend(["-frames:v", "1", "-update", "1", "-q:v", "4", "sheet.jpg"].map(OsString::from));
+    ffmpeg
+        .run_with_progress(args, &work.0, 1.0, &CancellationToken::new(), |_| {})
+        .await?;
+    Ok(tokio::fs::read(work.0.join("sheet.jpg")).await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheet_times_cover_the_interval() {
+        let media = &crate::model::tests::sample().media[0];
+        let times = sheet_times(media, None, None, 4).unwrap();
+        assert_eq!(times, [2.5, 7.5, 12.5, 17.5]);
+        assert_eq!(sheet_times(media, Some(4.0), Some(6.0), 1).unwrap(), [5.0]);
+        assert!(sheet_times(media, Some(6.0), Some(4.0), 1).is_err());
+        assert_eq!(sheet_times(media, None, None, 999).unwrap().len(), 24);
+    }
 
     #[test]
     fn preview_size_is_540p() {

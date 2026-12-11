@@ -14,7 +14,10 @@ use std::{
 use kadra_core::{ffmpeg::Ffmpeg, Engine};
 use tauri::{AppHandle, Manager, RunEvent};
 
-use crate::{mcp::Mcp, settings::SettingsStore};
+use crate::{
+    mcp::Mcp,
+    settings::{Settings, SettingsStore},
+};
 
 pub struct App {
     pub engine: Arc<Engine>,
@@ -54,6 +57,7 @@ fn main() {
             commands::mcp_journal,
             commands::mcp_info,
             commands::set_mcp_port,
+            commands::regenerate_mcp_token,
             commands::resolve_confirmation,
         ])
         .build(tauri::generate_context!());
@@ -96,7 +100,18 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
     tokio::spawn(Arc::clone(&engine).autosave());
     engine.derive_missing();
 
-    let mcp = Mcp::start(Arc::clone(&engine), settings.get().mcp_port).await;
+    let Settings {
+        mcp_port,
+        mcp_token,
+        ..
+    } = settings.get();
+    // Un jeton trop court viendrait d'un fichier modifié à la main.
+    let token = mcp_token.filter(|t| t.len() >= 32).unwrap_or_else(|| {
+        let token = kadra_mcp::generate_token();
+        settings.update(|s| s.mcp_token = Some(token.clone()));
+        token
+    });
+    let mcp = Mcp::start(Arc::clone(&engine), mcp_port, token).await;
     Ok(App {
         engine,
         settings,

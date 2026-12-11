@@ -1,0 +1,8 @@
+---
+source: crates/kadra-core/src/render/graph.rs
+expression: plan.graph
+---
+[0:v:0]scale=-2:300,setsar=1,format=yuv420p,trim=end_frame=1,setpts=PTS-STARTPTS,drawtext=fontfile=font.ttf:textfile=t0.txt:fontsize=26:fontcolor=white:borderw=3:bordercolor=black:x=8:y=8[c0];
+[1:v:0]scale=-2:300,setsar=1,format=yuv420p,trim=end_frame=1,setpts=PTS-STARTPTS,drawtext=fontfile=font.ttf:textfile=t1.txt:fontsize=26:fontcolor=white:borderw=3:bordercolor=black:x=8:y=8[c1];
+[2:v:0]scale=-2:300,setsar=1,format=yuv420p,trim=end_frame=1,setpts=PTS-STARTPTS,drawtext=fontfile=font.ttf:textfile=t2.txt:fontsize=26:fontcolor=white:borderw=3:bordercolor=black:x=8:y=8[c2];
+[c0][c1][c2]concat=n=3:v=1:a=0,tile=3x1:nb_frames=3:padding=4[vout]

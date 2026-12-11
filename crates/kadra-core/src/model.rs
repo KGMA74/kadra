@@ -145,6 +145,35 @@ impl Clip {
         self.start + self.duration()
     }
 
+    /// Instant de la source joué à l'instant `time` de la timeline.
+    pub fn source_at(&self, time: f64) -> f64 {
+        self.in_point + (time - self.start)
+    }
+
+    /// Partie du clip qui précède `time`.
+    pub fn before(&self, time: f64) -> Self {
+        let mut part = self.clone();
+        part.out_point = self.source_at(time);
+        part.fade_out = 0.0;
+        part.fit_fades();
+        part
+    }
+
+    /// Partie du clip qui commence à `time`.
+    pub fn after(&self, time: f64) -> Self {
+        let mut part = self.clone();
+        part.start = time;
+        part.in_point = self.source_at(time);
+        part.fade_in = 0.0;
+        if part.text.is_some() {
+            // Un texte n'a pas de source : il repart de zéro.
+            part.out_point -= part.in_point;
+            part.in_point = 0.0;
+        }
+        part.fit_fades();
+        part
+    }
+
     /// Réduit les fondus pour qu'ils tiennent dans la durée du clip.
     pub fn fit_fades(&mut self) {
         let total = self.fade_in + self.fade_out;

@@ -5,7 +5,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    model::{Clip, MediaItem, Project, TextStyle, EPSILON, MIN_CLIP_DURATION},
+    model::{Clip, MediaItem, Project, TextStyle, TrackRole, EPSILON, MIN_CLIP_DURATION},
     Error, Result,
 };
 
@@ -98,6 +98,11 @@ impl History {
             count += 1;
         }
         Ok(count)
+    }
+
+    /// Auteur de la dernière modification.
+    pub fn last_origin(&self) -> Option<Origin> {
+        self.done.last().map(|e| e.origin)
     }
 
     /// Nombre de commandes MCP encore annulables.
@@ -312,23 +317,10 @@ clip_command!(
             )));
         }
         saved.edit(project, &[track_id], |p| {
-            let left = clip_in(p, track_id, this.clip_id)?;
-            let mut right = left.clone();
-            let cut = left.in_point + offset;
-
-            left.out_point = cut;
-            left.fade_out = 0.0;
-            left.fit_fades();
-
+            let clip = clip_in(p, track_id, this.clip_id)?;
+            let mut right = clip.after(this.at);
             right.id = this.right_id;
-            right.start = this.at;
-            right.in_point = cut;
-            right.fade_in = 0.0;
-            if right.text.is_some() {
-                right.out_point -= cut;
-                right.in_point = 0.0;
-            }
-            right.fit_fades();
+            *clip = clip.before(this.at);
             p.track_mut(track_id)?.clips.push(right);
             Ok(())
         })
@@ -413,6 +405,7 @@ pub struct SetTrack {
     track_id: Uuid,
     muted: bool,
     locked: bool,
+    before: (bool, bool),
 }
 
 impl SetTrack {
@@ -421,28 +414,211 @@ impl SetTrack {
             track_id,
             muted,
             locked,
+            before: (muted, locked),
         }
-    }
-
-    fn swap(&mut self, project: &mut Project) -> Result<()> {
-        let track = project.track_mut(self.track_id)?;
-        std::mem::swap(&mut track.muted, &mut self.muted);
-        std::mem::swap(&mut track.locked, &mut self.locked);
-        Ok(())
     }
 }
 
 impl EditCommand for SetTrack {
     fn apply(&mut self, project: &mut Project) -> Result<()> {
-        self.swap(project)
+        let track = project.track_mut(self.track_id)?;
+        self.before = (track.muted, track.locked);
+        (track.muted, track.locked) = (self.muted, self.locked);
+        Ok(())
     }
 
     fn undo(&mut self, project: &mut Project) -> Result<()> {
-        self.swap(project)
+        let track = project.track_mut(self.track_id)?;
+        (track.muted, track.locked) = self.before;
+        Ok(())
     }
 
     fn label(&self) -> String {
         "Régler une piste".into()
+    }
+}
+
+/// Retire des passages de la timeline, sur toutes les pistes, et resserre la suite.
+/// La musique n'est pas hachée : elle est seulement écourtée si elle s'arrêtait
+/// avec le montage.
+pub struct CutRanges {
+    ranges: Vec<(f64, f64)>,
+    /// Pistes après la coupe, gardées pour que `redo` retrouve les mêmes identifiants.
+    result: Option<Vec<(Uuid, Vec<Clip>)>>,
+    saved: Saved,
+}
+
+impl CutRanges {
+    pub fn new(ranges: Vec<(f64, f64)>) -> Self {
+        Self {
+            ranges,
+            result: None,
+            saved: Saved::default(),
+        }
+    }
+
+    fn compute(&self, project: &Project) -> Result<Vec<(Uuid, Vec<Clip>)>> {
+        let ranges = merge_ranges(&self.ranges)?;
+        let first = ranges[0].0;
+        let (music, others): (Vec<_>, Vec<_>) = project
+            .tracks
+            .iter()
+            .filter(|t| t.end() > first + EPSILON)
+            .partition(|t| t.role == TrackRole::Music);
+
+        let mut result: Vec<(Uuid, Vec<Clip>)> = others
+            .iter()
+            .map(|t| (t.id, cut_clips(&t.clips, &ranges)))
+            .collect();
+
+        let end = |clips: &[Clip]| clips.iter().map(Clip::end).fold(0.0, f64::max);
+        let old_end = others.iter().map(|t| t.end()).fold(0.0, f64::max);
+        let new_end = project
+            .tracks
+            .iter()
+            .filter(|t| t.role != TrackRole::Music)
+            .map(|t| {
+                let cut = result.iter().find(|(id, _)| *id == t.id);
+                cut.map_or_else(|| t.end(), |(_, clips)| end(clips))
+            })
+            .fold(0.0, f64::max);
+        for track in music {
+            let ended_with_the_edit = track.end() <= old_end + 0.05;
+            if ended_with_the_edit && track.end() > new_end + EPSILON && !track.locked {
+                let tail = (new_end, track.end());
+                result.push((track.id, cut_clips(&track.clips, &[tail])));
+            }
+        }
+        if result.is_empty() {
+            return Err(Error::invalid("il n'y a rien à couper à cet endroit"));
+        }
+        Ok(result)
+    }
+}
+
+impl EditCommand for CutRanges {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        let result = match self.result.take() {
+            Some(result) => result,
+            None => self.compute(project)?,
+        };
+        let ids: Vec<Uuid> = result.iter().map(|(id, _)| *id).collect();
+        self.saved.edit(project, &ids, |p| {
+            for (id, clips) in &result {
+                p.track_mut(*id)?.clips.clone_from(clips);
+            }
+            Ok(())
+        })?;
+        self.result = Some(result);
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        self.saved.restore(project)
+    }
+
+    fn label(&self) -> String {
+        match self.ranges.len() {
+            1 => "Couper un passage".into(),
+            n => format!("Couper {n} passages"),
+        }
+    }
+}
+
+/// Trie et fusionne les passages.
+fn merge_ranges(ranges: &[(f64, f64)]) -> Result<Vec<(f64, f64)>> {
+    if ranges.is_empty() {
+        return Err(Error::invalid("aucun passage à couper"));
+    }
+    for (start, end) in ranges {
+        if !start.is_finite() || !end.is_finite() || *start < 0.0 || *end - *start < 0.01 {
+            return Err(Error::invalid(format!(
+                "passage invalide : de {start:.2} à {end:.2} s"
+            )));
+        }
+    }
+    let mut sorted = ranges.to_vec();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (start, end) in sorted {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 + EPSILON => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    Ok(merged)
+}
+
+/// `ranges` triés et disjoints ; traités du dernier au premier pour que les instants
+/// restent justes.
+fn cut_clips(clips: &[Clip], ranges: &[(f64, f64)]) -> Vec<Clip> {
+    let mut clips = clips.to_vec();
+    for &(start, end) in ranges.iter().rev() {
+        clips = clips
+            .into_iter()
+            .flat_map(|clip| cut_clip(clip, start, end))
+            .collect();
+    }
+    clips
+}
+
+fn cut_clip(mut clip: Clip, start: f64, end: f64) -> Vec<Clip> {
+    if clip.end() <= start + EPSILON {
+        return vec![clip];
+    }
+    if clip.start >= end - EPSILON {
+        clip.start = (clip.start - (end - start)).max(0.0);
+        return vec![clip];
+    }
+    let mut parts = Vec::new();
+    if start - clip.start >= MIN_CLIP_DURATION {
+        parts.push(clip.before(start));
+    }
+    if clip.end() - end >= MIN_CLIP_DURATION {
+        let mut right = clip.after(end);
+        right.start = start;
+        if !parts.is_empty() {
+            right.id = Uuid::new_v4();
+        }
+        parts.push(right);
+    }
+    parts
+}
+
+/// Plusieurs commandes annulées ensemble.
+pub struct Batch {
+    label: String,
+    commands: Vec<Box<dyn EditCommand>>,
+}
+
+impl Batch {
+    pub fn new(label: String, commands: Vec<Box<dyn EditCommand>>) -> Self {
+        Self { label, commands }
+    }
+}
+
+impl EditCommand for Batch {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        for index in 0..self.commands.len() {
+            if let Err(error) = self.commands[index].apply(project) {
+                for command in self.commands[..index].iter_mut().rev() {
+                    command.undo(project)?;
+                }
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        for command in self.commands.iter_mut().rev() {
+            command.undo(project)?;
+        }
+        Ok(())
+    }
+
+    fn label(&self) -> String {
+        self.label.clone()
     }
 }
 
@@ -652,6 +828,68 @@ mod tests {
         let id = p.tracks[0].id;
         let after = check(p, SetTrack::new(id, true, true));
         assert!(after.tracks[0].muted && after.tracks[0].locked);
+    }
+
+    #[test]
+    fn cut_ranges_closes_gaps_on_every_track_but_music() {
+        let p = sample();
+        let after = check(p, CutRanges::new(vec![(5.0, 5.5), (1.5, 2.5)]));
+        let spans = |i: usize| -> Vec<(f64, f64)> {
+            let clips = &after.tracks[i].clips;
+            clips.iter().map(|c| (c.start, c.end())).collect()
+        };
+        assert_eq!(spans(0), [(1.0, 1.5), (1.5, 2.0)]);
+        assert_eq!(spans(1), [(0.0, 1.5), (1.5, 3.0), (3.0, 4.0), (4.0, 6.5)]);
+        assert_eq!(spans(2), [(0.5, 1.5), (1.5, 4.0), (4.0, 5.0)]);
+        // La musique finissait avec le montage : écourtée, pas hachée.
+        assert_eq!(spans(3), [(0.0, 6.5)]);
+        // Le morceau de droite reprend la source après le passage coupé.
+        assert_eq!(after.tracks[1].clips[1].in_point, 4.5);
+        assert_eq!(after.tracks[0].clips[1].in_point, 0.0);
+    }
+
+    #[test]
+    fn cut_ranges_drops_whole_clips_and_keeps_long_music() {
+        let mut p = sample();
+        p.tracks[3].clips[0].out_point = 30.0;
+        let after = check(p, CutRanges::new(vec![(0.0, 4.0)]));
+        assert_eq!(after.tracks[1].clips.len(), 1);
+        assert_eq!(after.tracks[1].clips[0].start, 0.0);
+        assert!(after.tracks[0].clips.is_empty());
+        assert_eq!(after.tracks[3].clips[0].end(), 30.0);
+    }
+
+    #[test]
+    fn cut_ranges_refuses_bad_input_and_locked_tracks() {
+        for bad in [
+            vec![],
+            vec![(2.0, 1.0)],
+            vec![(f64::NAN, 1.0)],
+            vec![(-1.0, 1.0)],
+            vec![(20.0, 21.0)],
+        ] {
+            check_refused(sample(), CutRanges::new(bad));
+        }
+        let mut p = sample();
+        p.tracks[2].locked = true;
+        check_refused(p, CutRanges::new(vec![(1.0, 2.0)]));
+    }
+
+    #[test]
+    fn batch_is_one_step_and_all_or_nothing() {
+        let p = sample();
+        let (video, music) = (p.tracks[1].clips[0].id, p.tracks[3].clips[0].id);
+        let commands = |db: f64| -> Vec<Box<dyn EditCommand>> {
+            vec![
+                Box::new(RemoveClip::new(video, true)),
+                Box::new(SetAudio::new(music, db, 0.0, 0.0)),
+            ]
+        };
+        check(p.clone(), Batch::new("Groupe".into(), commands(-6.0)));
+        check_refused(p.clone(), Batch::new("Groupe".into(), commands(99.0)));
+        let mut broken = commands(-6.0);
+        broken.push(Box::new(RemoveClip::new(video, false)));
+        check_refused(p, Batch::new("Groupe".into(), broken));
     }
 
     #[test]
