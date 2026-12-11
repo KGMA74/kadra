@@ -9,6 +9,7 @@ use kadra_core::{
     jobs::Job,
     model::MediaItem,
     render::{ExportOptions, Quality},
+    synth::Sound,
 };
 
 use serde::Serialize;
@@ -93,6 +94,12 @@ pub async fn add_media(app: State<'_, App>, request: tauri::ipc::Request<'_>) ->
         }
         _ => Err("fichier illisible".into()),
     }
+}
+
+/// Fabrique un bruitage ou une musique.
+#[tauri::command]
+pub async fn generate_sound(app: State<'_, App>, sound: Sound) -> Reply<MediaItem> {
+    Ok(app.engine.add_sound(sound).await?)
 }
 
 /// Ajoute un enregistrement du micro.

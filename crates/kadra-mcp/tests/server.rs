@@ -184,6 +184,7 @@ async fn lists_everything_from_the_spec() {
         "set_keyframes",
         "set_effects",
         "set_script",
+        "generate_sound",
     ];
 
     expected.sort_unstable();

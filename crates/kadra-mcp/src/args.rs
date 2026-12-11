@@ -660,6 +660,54 @@ pub struct SetProjectArgs {
     pub height: Option<u32>,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectArg {
+    /// Air swept across the frame: a cut, a slide, something flying in.
+    Whoosh,
+    /// Something appearing: an emoji, a bubble, a word.
+    Pop,
+    /// Bright bell: a good answer, a tip, a key point.
+    Ding,
+    /// Deep impact: a reveal, a title, a big number.
+    Boom,
+    /// Tension that builds for 2.6 s and stops dead: put its end on the reveal.
+    Rise,
+    /// Short click: a tap, a counter, a checkbox.
+    Click,
+    /// Broken digital noise: an error, a glitch, a hack.
+    Glitch,
+    /// Video-game coin: money, a reward, a level up.
+    Coin,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MusicArg {
+    /// Laid-back lo-fi: electric piano, soft drums, vinyl crackle. Storytelling, vlogs.
+    Chill,
+    /// Bright four-on-the-floor pop. Tips, lists, energetic shorts.
+    Upbeat,
+    /// Electronic arpeggios. Tech, science, explanations.
+    Tech,
+    /// Slow pads and bells, no drums. Serious or emotional moments.
+    Ambient,
+}
+
+/// Exactly one of `effect` or `music`.
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateSoundArgs {
+    /// A short sound effect.
+    pub effect: Option<EffectArg>,
+    /// A background music in this style.
+    pub music: Option<MusicArg>,
+    /// Music length in seconds, 5 to 300. Default: the length of the video.
+    pub duration: Option<f64>,
+    /// Same seed, same music; another seed gives another tune. Default: random.
+    pub seed: Option<u64>,
+}
+
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetScriptArgs {

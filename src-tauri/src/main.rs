@@ -60,6 +60,7 @@ fn main() {
             commands::import_media,
             commands::add_media,
             commands::add_recording,
+            commands::generate_sound,
             commands::pick_media,
             commands::pick_project,
             commands::save_project,

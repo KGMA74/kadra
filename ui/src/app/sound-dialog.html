@@ -1,0 +1,90 @@
+<dialog kModal aria-labelledby="sound-title" (cancel)="close()">
+  <header>
+    <h2 id="sound-title">Sons</h2>
+    <span class="muted">Fabriqués sur cet ordinateur : originaux, libres de droits.</span>
+  </header>
+
+  <h3>Bruitages</h3>
+  <p class="muted">Écoutez, puis posez-le à la tête de lecture.</p>
+
+  <ul class="effects">
+    @for (effect of effects; track effect.id) {
+      <li>
+        <button
+          class="btn ghost icon"
+          [attr.aria-label]="'Écouter ' + effect.name"
+          [disabled]="busy()"
+          (click)="listen(effect.id)"
+        >
+          ▶
+        </button>
+        <button class="effect" [disabled]="busy()" (click)="place(effect.id)">
+          <strong>{{ effect.name }}</strong>
+          <span class="muted">{{ effect.hint }}</span>
+        </button>
+      </li>
+    }
+  </ul>
+
+  <h3>Musique</h3>
+
+  <div class="styles" role="radiogroup" aria-label="Style de musique">
+    @for (item of styles; track item.id) {
+      <button
+        role="radio"
+        [attr.aria-checked]="style() === item.id"
+        [class.on]="style() === item.id"
+        (click)="style.set(item.id); music.set(null)"
+      >
+        <strong>{{ item.name }}</strong>
+        <span class="muted">{{ item.hint }}</span>
+      </button>
+    }
+  </div>
+
+  <label class="length">
+    <span>Durée</span>
+    <input
+      type="range"
+      min="5"
+      max="300"
+      step="1"
+      aria-label="Durée de la musique"
+      [value]="length()"
+      (input)="length.set($any($event.target).valueAsNumber); music.set(null)"
+    />
+    <span class="num muted">{{ time(length()) }}</span>
+  </label>
+
+  @if (musicUrl(); as url) {
+    <audio controls autoplay [src]="url"></audio>
+  } @else if (music()) {
+    <p class="muted wait">Préparation de l'écoute…</p>
+  }
+
+  @if (music() && current().length > 0) {
+    <label class="replace">
+      <input
+        type="checkbox"
+        [checked]="replace()"
+        (change)="replace.set($any($event.target).checked)"
+      />
+      Remplacer la musique déjà dans le montage
+    </label>
+  }
+
+  <div class="actions">
+    <button class="btn" (click)="close()">Fermer</button>
+
+    @if (music()) {
+      <button class="btn" [disabled]="busy()" (click)="compose()">Une autre</button>
+      <button class="btn primary" [disabled]="busy()" (click)="addMusic()">
+        Ajouter au montage
+      </button>
+    } @else {
+      <button class="btn primary" [disabled]="busy()" (click)="compose()">
+        {{ busy() ? 'Composition…' : 'Composer' }}
+      </button>
+    }
+  </div>
+</dialog>

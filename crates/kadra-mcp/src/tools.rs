@@ -632,6 +632,41 @@ impl KadraServer {
     }
 
     #[tool(
+        description = "Create an original, royalty-free sound on this computer and add it to the \
+                       project's media: a sound effect, or a background music in a style. \
+                       Returns the media item; place it with add_clip (effects on their own \
+                       audio track, music on the music track, usually around -18 dB under a \
+                       voice). Nothing is downloaded."
+    )]
+    async fn generate_sound(
+        &self,
+        Parameters(args): Parameters<GenerateSoundArgs>,
+    ) -> CallToolResult {
+        let summary = match (&args.effect, &args.music) {
+            (Some(effect), _) => format!("bruitage {}", serde_json::json!(effect)),
+            (_, Some(music)) => format!("musique {}", serde_json::json!(music)),
+            _ => "son".into(),
+        };
+
+        let work = async {
+            let sound = match (args.effect, args.music) {
+                (Some(effect), None) => json!({ "type": "effect", "effect": effect }),
+                (None, Some(style)) => {
+                    let length = self.engine.state().duration;
+                    let duration = args.duration.unwrap_or(length).clamp(5.0, 300.0);
+                    let seed = args.seed.unwrap_or_else(|| Uuid::new_v4().as_u64_pair().0);
+                    json!({ "type": "music", "style": style, "duration": duration, "seed": seed })
+                }
+                _ => return Err(Error::invalid("give either effect or music")),
+            };
+
+            self.engine.add_sound(serde_json::from_value(sound)?).await
+        };
+
+        self.run("generate_sound", summary, true, work).await
+    }
+
+    #[tool(
         description = "Write the script the user reads on Kadra's teleprompter while recording \
                        their voice (Record button). Replaces the previous script; the project \
                        shows it in get_project."

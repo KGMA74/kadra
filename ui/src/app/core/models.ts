@@ -155,6 +155,15 @@ export interface MediaItem {
   thumbnail_path: string | null;
 }
 
+export type SoundEffect = 'whoosh' | 'pop' | 'ding' | 'boom' | 'rise' | 'click' | 'glitch' | 'coin';
+
+export type MusicStyle = 'chill' | 'upbeat' | 'tech' | 'ambient';
+
+/** Son fabriqué par Kadra. */
+export type Sound =
+  | { type: 'effect'; effect: SoundEffect }
+  | { type: 'music'; style: MusicStyle; duration: number; seed: number };
+
 export interface Project {
   id: string;
   name: string;

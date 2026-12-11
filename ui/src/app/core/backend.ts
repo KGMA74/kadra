@@ -13,6 +13,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  Sound,
   MediaItem,
   ProjectState,
   Speech,
@@ -62,6 +63,7 @@ export class Backend {
   addMedia = (name: string, bytes: Uint8Array) =>
     invoke<MediaItem>('add_media', bytes, { headers: { name } });
   addRecording = (bytes: Uint8Array) => invoke<MediaItem>('add_recording', bytes);
+  generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
   saveProject = () => invoke<void>('save_project');

@@ -72,6 +72,9 @@
   @case ('record') {
     <k-recorder />
   }
+  @case ('sounds') {
+    <k-sound-dialog />
+  }
 }
 
 @for (request of store.confirmations(); track request.id) {

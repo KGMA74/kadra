@@ -12,6 +12,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  Sound,
   MediaItem,
   ProjectState,
   Property,
@@ -88,7 +89,7 @@ export class EditorStore {
   /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
-  readonly dialog = signal<'export' | 'mcp' | 'record' | null>(null);
+  readonly dialog = signal<'export' | 'mcp' | 'record' | 'sounds' | null>(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
@@ -429,6 +430,10 @@ export class EditorStore {
 
   async importFiles(paths: string[]): Promise<void> {
     for (const path of paths) await this.attempt(() => this.backend.importMedia(path));
+  }
+
+  generateSound(sound: Sound) {
+    return this.attempt(() => this.backend.generateSound(sound));
   }
 
   addRecording(bytes: Uint8Array) {

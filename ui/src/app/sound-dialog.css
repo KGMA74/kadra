@@ -1,0 +1,96 @@
+dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+h3 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+}
+
+.effects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.effects li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.effect,
+.styles button {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.effect:hover,
+.styles button:hover {
+  background: var(--hover);
+}
+
+.effect span,
+.styles span {
+  font-size: 12px;
+}
+
+.styles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.styles button {
+  border-color: var(--line);
+}
+
+.styles .on {
+  border-color: var(--accent);
+}
+
+.length {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.length input {
+  flex: 1;
+}
+
+.replace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wait {
+  margin-top: 12px;
+}
+
+audio {
+  width: 100%;
+  margin-top: 12px;
+}

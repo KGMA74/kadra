@@ -1,6 +1,7 @@
 //! Médias du projet : import, proxies et vignettes.
 
 use super::*;
+use crate::synth::Sound;
 
 /// Fichiers importables.
 pub const EXTENSIONS: [&str; 18] = [
@@ -44,11 +45,6 @@ impl Engine {
 
     /// Ajoute un fichier créé par l'interface : emoji, enregistrement…
     pub async fn add_media(self: &Arc<Self>, name: &str, bytes: &[u8]) -> Result<MediaItem> {
-        let (session, dir) = {
-            let editor = lock(&self.editor);
-            (editor.session, editor.dir.clone())
-        };
-
         let name = Path::new(name);
         check_extension(name)?;
 
@@ -57,10 +53,34 @@ impl Engine {
                 .unwrap_or_default()
         };
 
+        let stem = paths::sanitize_file_stem(&part(name.file_stem()));
+        self.save_media(&stem, &part(name.extension()), bytes).await
+    }
+
+    /// Fabrique un bruitage ou une musique et l'ajoute aux médias.
+    pub async fn add_sound(self: &Arc<Self>, sound: Sound) -> Result<MediaItem> {
+        let wav = tokio::task::spawn_blocking(move || sound.render())
+            .await
+            .map_err(|_| Error::invalid("la fabrication du son a échoué"))??;
+
+        self.save_media(&sound.name(), "wav", &wav).await
+    }
+
+    /// Écrit un fichier dans le dossier des médias et l'ajoute au projet.
+    async fn save_media(
+        self: &Arc<Self>,
+        stem: &str,
+        extension: &str,
+        bytes: &[u8],
+    ) -> Result<MediaItem> {
+        let (session, dir) = {
+            let editor = lock(&self.editor);
+            (editor.session, editor.dir.clone())
+        };
+
         let media_dir = dir.join(MEDIA_DIR);
         tokio::fs::create_dir_all(&media_dir).await?;
-        let stem = paths::sanitize_file_stem(&part(name.file_stem()));
-        let target = paths::unique_path(&media_dir, &stem, &part(name.extension()));
+        let target = paths::unique_path(&media_dir, stem, extension);
         tokio::fs::write(&target, bytes).await?;
 
         let relative = Path::new(MEDIA_DIR).join(file_name(&target));

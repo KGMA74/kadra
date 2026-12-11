@@ -14,6 +14,7 @@ import { MediaLibrary } from './media-library';
 import { Modal } from './modal';
 import { Preview } from './preview';
 import { Recorder } from './recorder';
+import { SoundDialog } from './sound-dialog';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
 import { TranscriptPanel } from './transcript-panel';
@@ -32,6 +33,7 @@ import { TranscriptPanel } from './transcript-panel';
     Modal,
     Preview,
     Recorder,
+    SoundDialog,
     Timeline,
     TopBar,
     TranscriptPanel,

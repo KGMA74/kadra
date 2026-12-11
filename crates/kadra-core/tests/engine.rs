@@ -16,7 +16,9 @@ use kadra_core::{
     intent::EditIntent,
     jobs::{Job, JobStatus},
     render::{ExportOptions, Preset, Quality},
-    storage, Engine, Error,
+    storage,
+    synth::{Effect, Sound, Style},
+    Engine, Error,
 };
 
 use serde_json::json;
@@ -584,6 +586,21 @@ async fn files_made_by_the_interface() {
     assert!(voice.has_audio && voice.path.extension().unwrap() == "wav");
     assert!((voice.duration - 1.0).abs() < 0.1, "{}", voice.duration);
     assert!(engine.add_recording(b"rien").await.is_err());
+
+    let pop = Sound::Effect {
+        effect: Effect::Pop,
+    };
+    let sound = engine.add_sound(pop).await.unwrap();
+    assert!(sound.path.ends_with("bruitage-pop.wav"));
+    assert!((sound.duration - 0.18).abs() < 0.02, "{}", sound.duration);
+
+    let music = Sound::Music {
+        style: Style::Tech,
+        duration: 6.0,
+        seed: 4,
+    };
+    let music = engine.add_sound(music).await.unwrap();
+    assert!((music.duration - 6.0).abs() < 0.02, "{}", music.duration);
 
     assert!(engine.add_media("emoji.exe", &bytes).await.is_err());
     assert!(engine.add_media("faux.png", b"rien").await.is_err());

@@ -96,18 +96,19 @@ Trois modèles de demande sont fournis :
 | `cut_silences` | Coupe les silences et referme les trous |
 
 <details>
-<summary><b>Les 36 outils MCP</b></summary>
+<summary><b>Les 47 outils MCP</b></summary>
 
 <br>
 
 | Domaine | Outils |
 | --- | --- |
-| Projet | `get_project` `list_files` `list_media` `import_media` `probe_media` |
+| Projet | `get_project` `set_project` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
 | Voir et entendre | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` |
-| Montage | `add_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `set_track` `edit_batch` `undo` `redo` |
-| Image | `set_framing` `set_speed` `set_transition` |
+| Montage | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `edit_batch` `undo` `redo` |
+| Pistes | `add_track` `remove_track` `move_track` `set_track` |
+| Image | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` |
 | Texte | `add_text` `update_text` `add_captions` |
-| Son et voix | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` |
+| Son et voix | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
 | Export et tâches | `export` `get_job` `list_jobs` `cancel_job` |
 
 </details>
