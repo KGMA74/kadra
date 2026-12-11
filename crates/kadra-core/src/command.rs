@@ -7,7 +7,7 @@ use uuid::Uuid;
 mod project;
 mod tracks;
 
-pub use project::{ImportMedia, ProjectSettings, RemoveMedia, SetProject};
+pub use project::{ImportMedia, ProjectSettings, RemoveMedia, SetProject, SetScript};
 pub use tracks::{AddTrack, MoveTrack, RemoveTrack, SetTrack, TrackSettings};
 
 use crate::{

@@ -631,6 +631,16 @@ impl KadraServer {
         self.edit("move_track", summary, args).await
     }
 
+    #[tool(
+        description = "Write the script the user reads on Kadra's teleprompter while recording \
+                       their voice (Record button). Replaces the previous script; the project \
+                       shows it in get_project."
+    )]
+    async fn set_script(&self, Parameters(args): Parameters<SetScriptArgs>) -> CallToolResult {
+        let words = args.script.split_whitespace().count();
+        self.edit("set_script", format!("{words} mots"), args).await
+    }
+
     #[tool(description = "Change the name, frame rate or canvas size of the project.")]
     async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
         self.edit("set_project", String::new(), args).await

@@ -163,6 +163,9 @@ export interface Project {
   height: number;
   tracks: Track[];
   media: MediaItem[];
+
+  /** Texte à lire au prompteur. */
+  script: string;
 }
 
 export interface ProjectState {
@@ -298,6 +301,7 @@ export type EditIntent =
   | { type: 'remove_track'; track_id: string }
   | { type: 'move_track'; track_id: string; index: number }
   | { type: 'set_project'; name?: string; fps?: number; width?: number; height?: number }
+  | { type: 'set_script'; script: string }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
 
 export interface EditOutcome {

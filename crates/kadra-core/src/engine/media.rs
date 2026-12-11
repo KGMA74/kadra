@@ -75,6 +75,40 @@ impl Engine {
         result
     }
 
+    /// Ajoute un enregistrement du micro (WebM), gardé en WAV.
+    pub async fn add_recording(self: &Arc<Self>, bytes: &[u8]) -> Result<MediaItem> {
+        let (session, dir) = {
+            let editor = lock(&self.editor);
+            (editor.session, editor.dir.clone())
+        };
+
+        let work = dir.join(CACHE_DIR).join("tmp");
+        tokio::fs::create_dir_all(&work).await?;
+        let source = work.join(format!("{}.webm", Uuid::new_v4()));
+        tokio::fs::write(&source, bytes).await?;
+
+        let media_dir = dir.join(MEDIA_DIR);
+        tokio::fs::create_dir_all(&media_dir).await?;
+        let target = paths::unique_path(&media_dir, "voix", "wav");
+        let converted = self.ffmpeg.voice_wav(&source, &target).await;
+        let _ = tokio::fs::remove_file(&source).await;
+
+        let result = match converted {
+            Ok(()) => {
+                let relative = Path::new(MEDIA_DIR).join(file_name(&target));
+                self.register_media(session, &dir, &relative, Origin::Ui)
+                    .await
+            }
+            Err(_) => Err(Error::invalid("l'enregistrement est illisible")),
+        };
+
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(&target).await;
+        }
+
+        result
+    }
+
     async fn copy_into_project(&self, source: &Path, dir: &Path) -> Result<PathBuf> {
         let media_dir = dir.join(MEDIA_DIR);
         tokio::fs::create_dir_all(&media_dir).await?;

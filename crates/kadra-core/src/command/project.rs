@@ -86,6 +86,43 @@ impl EditCommand for RemoveMedia {
     }
 }
 
+pub const MAX_SCRIPT: usize = 20_000;
+
+/// Texte du prompteur.
+pub struct SetScript {
+    script: String,
+}
+
+impl SetScript {
+    pub fn new(script: String) -> Self {
+        Self { script }
+    }
+}
+
+impl EditCommand for SetScript {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        if self.script.chars().count() > MAX_SCRIPT {
+            return Err(Error::invalid(format!(
+                "le texte du prompteur dépasse {MAX_SCRIPT} caractères"
+            )));
+        }
+
+        // Annuler, c'est remettre l'ancien.
+        std::mem::swap(&mut project.script, &mut self.script);
+
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        std::mem::swap(&mut project.script, &mut self.script);
+        Ok(())
+    }
+
+    fn label(&self) -> String {
+        "Écrire le texte du prompteur".into()
+    }
+}
+
 /// Nom, cadence et taille de l'image.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectSettings {

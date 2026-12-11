@@ -1,0 +1,84 @@
+<dialog kModal aria-labelledby="recorder-title" (cancel)="$event.preventDefault(); cancel()">
+  <header>
+    <h2 id="recorder-title">Enregistrer la voix</h2>
+
+    @if (phase() === 'recording') {
+      <span class="live num">● {{ time(elapsed()) }}</span>
+    }
+  </header>
+
+  @if (phase() === 'ready') {
+    <label class="field">
+      <span class="muted">Texte à lire au prompteur (une ligne vide entre deux paragraphes)</span>
+      <textarea
+        rows="9"
+        placeholder="Écrivez votre texte, ou demandez-le à Claude."
+        [value]="script()"
+        (input)="script.set($any($event.target).value)"
+        (blur)="saveScript()"
+      ></textarea>
+    </label>
+
+    <div class="options">
+      <label>
+        <span>Vitesse</span>
+        <input
+          type="range"
+          min="80"
+          max="220"
+          step="10"
+          aria-label="Vitesse de défilement"
+          [value]="speed()"
+          (input)="setSpeed($any($event.target).valueAsNumber)"
+        />
+        <span class="num muted">{{ speed() }} mots/min</span>
+      </label>
+
+      <label>
+        <input
+          type="checkbox"
+          [checked]="withVideo()"
+          [disabled]="store.duration() === 0"
+          (change)="withVideo.set($any($event.target).checked)"
+        />
+        Lire le montage pendant l'enregistrement (avec un casque)
+      </label>
+    </div>
+  } @else {
+    <div #prompter class="prompter" (wheel)="wheel($event)">
+      @if (phase() === 'count') {
+        <p class="count num">{{ count() }}</p>
+      }
+
+      @for (paragraph of paragraphs(); track $index) {
+        <p>{{ paragraph }}</p>
+      } @empty {
+        <p class="muted">Parlez quand vous êtes prêt.</p>
+      }
+    </div>
+  }
+
+  <div class="meter" aria-hidden="true">
+    <div [style.width.%]="level() * 100" [class.loud]="level() > 0.9"></div>
+  </div>
+
+  @if (error(); as message) {
+    <p class="error">{{ message }}</p>
+  }
+
+  <div class="actions">
+    <button class="btn" [disabled]="phase() === 'saving'" (click)="cancel()">Annuler</button>
+
+    @switch (phase()) {
+      @case ('ready') {
+        <button class="btn primary" (click)="begin()">Enregistrer</button>
+      }
+      @case ('recording') {
+        <button class="btn primary" (click)="stop()">Terminer</button>
+      }
+      @case ('saving') {
+        <button class="btn primary" disabled>Ajout au montage…</button>
+      }
+    }
+  </div>
+</dialog>

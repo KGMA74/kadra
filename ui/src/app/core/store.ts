@@ -88,7 +88,7 @@ export class EditorStore {
   /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
-  readonly dialog = signal<'export' | 'mcp' | null>(null);
+  readonly dialog = signal<'export' | 'mcp' | 'record' | null>(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
@@ -429,6 +429,10 @@ export class EditorStore {
 
   async importFiles(paths: string[]): Promise<void> {
     for (const path of paths) await this.attempt(() => this.backend.importMedia(path));
+  }
+
+  addRecording(bytes: Uint8Array) {
+    return this.attempt(() => this.backend.addRecording(bytes));
   }
 
   addMedia(name: string, bytes: Uint8Array) {

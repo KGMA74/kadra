@@ -61,6 +61,7 @@ export class Backend {
   importMedia = (path: string) => invoke<MediaItem>('import_media', { path });
   addMedia = (name: string, bytes: Uint8Array) =>
     invoke<MediaItem>('add_media', bytes, { headers: { name } });
+  addRecording = (bytes: Uint8Array) => invoke<MediaItem>('add_recording', bytes);
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
   saveProject = () => invoke<void>('save_project');

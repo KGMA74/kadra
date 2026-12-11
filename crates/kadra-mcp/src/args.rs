@@ -660,6 +660,14 @@ pub struct SetProjectArgs {
     pub height: Option<u32>,
 }
 
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetScriptArgs {
+    /// What the user will say, as they will read it: short sentences, one idea per
+    /// paragraph, no stage directions. Empty to clear it.
+    pub script: String,
+}
+
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 pub enum PresetArg {
     #[serde(rename = "shorts_9x16")]

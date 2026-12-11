@@ -34,6 +34,10 @@ pub struct Project {
     /// Ordonnées de haut en bas : la première piste est au premier plan.
     pub tracks: Vec<Track>,
     pub media: Vec<MediaItem>,
+
+    /// Texte à lire au prompteur.
+    #[serde(default)]
+    pub script: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -418,6 +422,7 @@ impl Project {
                 Track::new(TrackKind::Audio, TrackRole::Music, "Musique"),
             ],
             media: Vec::new(),
+            script: String::new(),
         }
     }
 

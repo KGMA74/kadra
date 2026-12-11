@@ -13,6 +13,7 @@ import { MenuPopup } from './menu-popup';
 import { MediaLibrary } from './media-library';
 import { Modal } from './modal';
 import { Preview } from './preview';
+import { Recorder } from './recorder';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
 import { TranscriptPanel } from './transcript-panel';
@@ -30,6 +31,7 @@ import { TranscriptPanel } from './transcript-panel';
     MenuPopup,
     Modal,
     Preview,
+    Recorder,
     Timeline,
     TopBar,
     TranscriptPanel,

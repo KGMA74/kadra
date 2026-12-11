@@ -1,0 +1,87 @@
+dialog {
+  width: min(760px, calc(100vw - 48px));
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+}
+
+.live {
+  color: var(--danger);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+textarea {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.options {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.options input[type='range'] {
+  width: 180px;
+}
+
+.prompter {
+  position: relative;
+  height: min(52vh, 420px);
+  padding: 30% 24px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #000;
+  font-size: 30px;
+  line-height: 1.45;
+  text-align: center;
+  mask-image: linear-gradient(transparent, #000 18%, #000 70%, transparent);
+}
+
+.prompter p {
+  margin-bottom: 0.8em;
+}
+
+.count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.75);
+  color: var(--accent);
+  font-size: 96px;
+}
+
+.meter {
+  height: 4px;
+  margin-top: 12px;
+  overflow: hidden;
+  background: var(--well);
+}
+
+.meter div {
+  height: 100%;
+  background: var(--ok);
+  transition: width 60ms linear;
+}
+
+.meter .loud {
+  background: var(--danger);
+}
+
+.error {
+  margin-top: 10px;
+  color: var(--danger);
+}

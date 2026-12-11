@@ -411,6 +411,18 @@ fn cut_ranges_closes_gaps_on_every_track_but_music() {
 }
 
 #[test]
+fn script_is_written_and_restored() {
+    let mut p = sample();
+    p.script = "Avant".into();
+    let after = check(p, SetScript::new("Bonjour à tous".into()));
+    assert_eq!(after.script, "Bonjour à tous");
+
+    let mut p = sample();
+    let mut long = SetScript::new("a".repeat(20_001));
+    assert!(long.apply(&mut p).is_err());
+}
+
+#[test]
 fn cut_captions_lose_the_words_that_are_gone() {
     let mut p = sample();
     let caption = &mut p.tracks[0].clips[0];

@@ -95,6 +95,18 @@ pub async fn add_media(app: State<'_, App>, request: tauri::ipc::Request<'_>) ->
     }
 }
 
+/// Ajoute un enregistrement du micro.
+#[tauri::command]
+pub async fn add_recording(
+    app: State<'_, App>,
+    request: tauri::ipc::Request<'_>,
+) -> Reply<MediaItem> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => Ok(app.engine.add_recording(bytes).await?),
+        _ => Err("enregistrement illisible".into()),
+    }
+}
+
 /// Choix de fichiers à importer.
 #[tauri::command]
 pub async fn pick_media(handle: AppHandle) -> Reply<Vec<PathBuf>> {

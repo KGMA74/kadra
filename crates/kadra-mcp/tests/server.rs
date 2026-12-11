@@ -183,6 +183,7 @@ async fn lists_everything_from_the_spec() {
         "set_transform",
         "set_keyframes",
         "set_effects",
+        "set_script",
     ];
 
     expected.sort_unstable();

@@ -292,6 +292,17 @@ impl Ffmpeg {
         self.run(args).await.map(|_| ())
     }
 
+    /// Son mono 48 kHz, sans perte : un enregistrement du micro gardé dans le projet.
+    pub async fn voice_wav(&self, source: &Path, target: &Path) -> Result<()> {
+        let options = "-map 0:a:0 -vn -ac 1 -ar 48000 -c:a pcm_s16le";
+        let args = input(&[], source)
+            .into_iter()
+            .chain(options.split_whitespace().map(OsStr::new))
+            .chain([target.as_os_str()]);
+
+        self.run(args).await.map(|_| ())
+    }
+
     /// Son mono 16 kHz, le format qu'attend whisper.
     pub async fn speech_wav(&self, source: &Path, target: &Path) -> Result<()> {
         let options = "-map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le";

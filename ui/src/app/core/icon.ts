@@ -13,6 +13,7 @@ const PATHS = {
   split: 'M10 2v16M7 6H2v8h5M13 6h5v8h-5',
   trash: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11',
   text: 'M5 6V4h10v2M10 4v12M8 16h4',
+  mic: 'M8 3h4v8H8zM5 9a5 5 0 0 0 10 0M10 14v3M7 17h6',
   emoji: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M7 11.5a3.4 3.4 0 0 0 6 0M7.5 8h.01M12.5 8h.01',
   magnet: 'M5 3v7a5 5 0 0 0 10 0V3h-3v7a2 2 0 0 1-4 0V3zM5 6h3M12 6h3',
   minus: 'M5 10h10',

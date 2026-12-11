@@ -54,6 +54,7 @@ function state(revision: number, start = 0): ProjectState {
       width: 1080,
       height: 1920,
       media: [],
+      script: '',
       tracks: [
         { ...track, id: 't1', kind: 'text', name: 'Texte', clips: [clip] },
         { ...track, id: 't2', kind: 'video', name: 'Vidéo', clips: [] },

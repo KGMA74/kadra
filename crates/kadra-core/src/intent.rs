@@ -8,8 +8,8 @@ use crate::{
     command::{
         AddClip, AddText, AddTrack, Batch, CutRanges, EditCommand, MoveClip, MoveTrack,
         ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, SetAudio, SetEffects, SetFraming,
-        SetKeyframes, SetProject, SetSpeed, SetTrack, SetTransform, SetTransition, SplitClip,
-        TrackSettings, TrimClip, UpdateText,
+        SetKeyframes, SetProject, SetScript, SetSpeed, SetTrack, SetTransform, SetTransition,
+        SplitClip, TrackSettings, TrimClip, UpdateText,
     },
     model::{
         Animation, Clip, Easing, Fit, Framing, Keyframe, Project, Property, TextStyle, Track,
@@ -178,6 +178,10 @@ pub enum EditIntent {
         height: Option<u32>,
     },
 
+    SetScript {
+        script: String,
+    },
+
     /// Retire des passages sur toutes les pistes (sauf la musique) et resserre.
     CutRanges {
         ranges: Vec<TimeRange>,
@@ -256,6 +260,7 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("remove_track", &[&["track_id"]]),
     ("move_track", &[&["track_id", "index"]]),
     ("set_project", &[&["name", "fps", "width", "height"]]),
+    ("set_script", &[&["script"]]),
     ("cut_ranges", &[&["ranges"]]),
 ];
 
@@ -786,6 +791,8 @@ impl EditIntent {
 
                 (Box::new(SetProject::new(settings)), None)
             }
+
+            Self::SetScript { script } => (Box::new(SetScript::new(script)), None),
 
             Self::CutRanges { ranges } => {
                 let ranges = ranges.iter().map(|r| (r.start, r.end)).collect();

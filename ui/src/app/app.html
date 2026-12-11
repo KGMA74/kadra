@@ -69,6 +69,9 @@
   @case ('mcp') {
     <k-mcp-dialog />
   }
+  @case ('record') {
+    <k-recorder />
+  }
 }
 
 @for (request of store.confirmations(); track request.id) {

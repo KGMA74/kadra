@@ -569,6 +569,22 @@ async fn files_made_by_the_interface() {
         assert!(item.path.starts_with("media"), "{:?}", item.path);
     }
 
+    let webm = dir.path().join("micro.webm");
+    generate(
+        &webm,
+        &"-f lavfi -i sine=d=1 -c:a libopus"
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+    );
+
+    let voice = engine
+        .add_recording(&std::fs::read(&webm).unwrap())
+        .await
+        .unwrap();
+    assert!(voice.has_audio && voice.path.extension().unwrap() == "wav");
+    assert!((voice.duration - 1.0).abs() < 0.1, "{}", voice.duration);
+    assert!(engine.add_recording(b"rien").await.is_err());
+
     assert!(engine.add_media("emoji.exe", &bytes).await.is_err());
     assert!(engine.add_media("faux.png", b"rien").await.is_err());
     assert!(!dir.path().join("media/faux.png").exists());
