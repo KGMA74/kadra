@@ -1,0 +1,135 @@
+import { Component, computed, inject, signal } from '@angular/core';
+
+import { EditorStore } from './core/store';
+import { Modal } from './modal';
+
+@Component({
+  selector: 'k-mcp-dialog',
+  imports: [Modal],
+  template: `
+    <dialog kModal aria-labelledby="mcp-title" (closed)="store.dialog.set(null)">
+      <h2 id="mcp-title">Connexion MCP</h2>
+      @if (store.mcp(); as mcp) {
+        @if (mcp.error) {
+          <p class="error">{{ mcp.error }}. Choisissez un autre port.</p>
+        } @else {
+          <p>
+            Claude peut modifier ce montage tant que Kadra est ouvert. Vous gardez la main : il
+            vous demande votre accord pour importer et exporter.
+          </p>
+        }
+
+        <label class="port">
+          Port
+          <input #port type="number" min="1024" max="65535" [value]="mcp.port" />
+          <button class="btn" (click)="store.setMcpPort(port.valueAsNumber)">Appliquer</button>
+        </label>
+
+        @if (!mcp.error) {
+          @for (snippet of snippets(); track snippet.id) {
+            <section>
+              <header>
+                <h3>{{ snippet.title }}</h3>
+                <button class="btn" (click)="copy(snippet.id, snippet.text)">
+                  {{ copied() === snippet.id ? 'Copié' : 'Copier' }}
+                </button>
+              </header>
+              <p class="muted">{{ snippet.help }}</p>
+              <pre>{{ snippet.text }}</pre>
+            </section>
+          }
+          <p class="muted">Le jeton change à chaque démarrage de Kadra : recopiez-le alors.</p>
+        }
+      }
+      <div class="actions">
+        <button class="btn primary" (click)="store.dialog.set(null)">Fermer</button>
+      </div>
+    </dialog>
+  `,
+  styles: `
+    dialog {
+      width: min(640px, calc(100vw - 48px));
+    }
+    .port {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .port input {
+      width: 100px;
+    }
+    section {
+      margin-bottom: 14px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h3 {
+      font-size: 13px;
+    }
+    pre {
+      max-height: 190px;
+      margin: 6px 0 0;
+      padding: 10px;
+      overflow: auto;
+      border-radius: var(--radius);
+      background: var(--bg);
+      font:
+        12px/1.5 'Cascadia Mono',
+        Consolas,
+        monospace;
+      user-select: text;
+    }
+    .error {
+      color: var(--danger);
+    }
+  `,
+})
+export class McpDialog {
+  protected readonly store = inject(EditorStore);
+  protected readonly copied = signal<string | null>(null);
+
+  protected readonly snippets = computed(() => {
+    const mcp = this.store.mcp();
+    if (!mcp) return [];
+    // Claude Desktop ne parle pas HTTP avec jeton depuis son fichier de configuration :
+    // mcp-remote fait le pont. Le jeton passe par `env`, un argument avec espace étant
+    // mal transmis sous Windows.
+    const desktop = {
+      mcpServers: {
+        kadra: {
+          command: 'npx',
+          args: ['-y', 'mcp-remote', mcp.url, '--header', 'Authorization:${KADRA_AUTH}'],
+          env: { KADRA_AUTH: `Bearer ${mcp.token}` },
+        },
+      },
+    };
+    return [
+      {
+        id: 'desktop',
+        title: 'Claude Desktop',
+        help: 'Paramètres › Développeur › Modifier la configuration, puis redémarrez Claude.',
+        text: JSON.stringify(desktop, null, 2),
+      },
+      {
+        id: 'code',
+        title: 'Claude Code',
+        help: 'À lancer dans un terminal.',
+        text: `claude mcp add --transport http kadra ${mcp.url} --header "Authorization: Bearer ${mcp.token}"`,
+      },
+    ];
+  });
+
+  protected async copy(id: string, text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied.set(id);
+      setTimeout(() => this.copied.set(null), 2000);
+    } catch {
+      this.store.toast('Copie impossible : sélectionnez le texte à la main.', true);
+    }
+  }
+}

@@ -1,0 +1,68 @@
+import { Injectable } from '@angular/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+
+import {
+  ConfirmRequest,
+  EditIntent,
+  EditOutcome,
+  Job,
+  JournalEntry,
+  McpInfo,
+  MediaItem,
+  Preset,
+  ProjectState,
+  Startup,
+} from './models';
+
+export interface Events {
+  'project-changed': ProjectState;
+  'job-updated': Job;
+  'mcp-log': JournalEntry;
+  'confirm-request': ConfirmRequest;
+  'confirm-closed': string;
+  'mcp-activity': null;
+}
+
+export type FileDrop = { type: 'over' } | { type: 'leave' } | { type: 'drop'; paths: string[] };
+
+/** Seul point de contact avec le backend Rust. */
+@Injectable({ providedIn: 'root' })
+export class Backend {
+  on<K extends keyof Events>(event: K, handler: (payload: Events[K]) => void): Promise<unknown> {
+    return listen<Events[K]>(event, (e) => handler(e.payload));
+  }
+
+  onFileDrop(handler: (drop: FileDrop) => void): Promise<unknown> {
+    return getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === 'drop') handler({ type: 'drop', paths: payload.paths });
+      else handler({ type: payload.type === 'leave' ? 'leave' : 'over' });
+    });
+  }
+
+  /** URL lisible par `<video>` / `<img>` d'un fichier du projet. */
+  fileUrl(dir: string, relative: string): string {
+    const separator = dir.includes('\\') ? '\\' : '/';
+    return convertFileSrc(`${dir}${separator}${relative.replace(/[\\/]/g, separator)}`);
+  }
+
+  getState = () => invoke<Startup>('get_state');
+  edit = (intent: EditIntent) => invoke<EditOutcome>('edit', { intent });
+  undo = () => invoke<string>('undo');
+  redo = () => invoke<string>('redo');
+  undoMcp = () => invoke<{ undone: number; remaining: number }>('undo_mcp');
+  importMedia = (path: string) => invoke<MediaItem>('import_media', { path });
+  pickMedia = () => invoke<string[]>('pick_media');
+  pickProject = () => invoke<boolean>('pick_project');
+  saveProject = () => invoke<void>('save_project');
+  export = (preset: Preset, name: string | null) => invoke<Job>('export', { preset, name });
+  listJobs = () => invoke<Job[]>('list_jobs');
+  cancelJob = (id: string) => invoke<void>('cancel_job', { id });
+  reveal = (id: string) => invoke<void>('reveal', { id });
+  mcpJournal = () => invoke<JournalEntry[]>('mcp_journal');
+  mcpInfo = () => invoke<McpInfo>('mcp_info');
+  setMcpPort = (port: number) => invoke<McpInfo>('set_mcp_port', { port });
+  resolveConfirmation = (id: string, accepted: boolean) =>
+    invoke<void>('resolve_confirmation', { id, accepted });
+}

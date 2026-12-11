@@ -1,0 +1,171 @@
+/** Miroir des types de `kadra-core`. Tous les temps sont en secondes. */
+
+export type TrackKind = 'video' | 'audio' | 'text';
+export type TrackRole = 'main' | 'voice' | 'music';
+
+export interface TextStyle {
+  content: string;
+  size: number;
+  color: string;
+  background: string | null;
+  outline: number;
+  outline_color: string;
+  x: number;
+  y: number;
+}
+
+export interface Clip {
+  id: string;
+  media_id: string | null;
+  start: number;
+  in_point: number;
+  out_point: number;
+  volume_db: number;
+  fade_in: number;
+  fade_out: number;
+  text: TextStyle | null;
+}
+
+export interface Track {
+  id: string;
+  kind: TrackKind;
+  role: TrackRole;
+  name: string;
+  muted: boolean;
+  locked: boolean;
+  clips: Clip[];
+}
+
+export interface MediaItem {
+  id: string;
+  path: string;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  has_audio: boolean;
+  proxy_path: string | null;
+  thumbnail_path: string | null;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  fps: number;
+  width: number;
+  height: number;
+  tracks: Track[];
+  media: MediaItem[];
+}
+
+export interface ProjectState {
+  revision: number;
+  dir: string;
+  project: Project;
+  duration: number;
+  dirty: boolean;
+  undo_label: string | null;
+  redo_label: string | null;
+  mcp_edits: number;
+}
+
+export interface Startup {
+  state: ProjectState;
+  error: string | null;
+}
+
+export interface Job {
+  id: string;
+  kind: 'import' | 'proxy' | 'preview' | 'export';
+  label: string;
+  status: 'running' | 'done' | 'failed' | 'cancelled';
+  progress: number;
+  output: string | null;
+  error: string | null;
+}
+
+export interface JournalEntry {
+  id: string;
+  time: number;
+  tool: string;
+  summary: string;
+  ok: boolean;
+  edit: boolean;
+}
+
+export interface ConfirmRequest {
+  id: string;
+  title: string;
+  detail: string;
+}
+
+export interface McpInfo {
+  port: number;
+  url: string;
+  token: string;
+  error: string | null;
+}
+
+export type Preset = 'shorts_9x16' | 'youtube_16x9';
+
+export type TextPatch = Partial<Omit<TextStyle, 'background'>> & { background?: string };
+
+export type EditIntent =
+  | {
+      type: 'add_clip';
+      media_id: string;
+      track_id?: string;
+      start?: number;
+      in_point?: number;
+      out_point?: number;
+    }
+  | { type: 'remove_clip'; clip_id: string; ripple?: boolean }
+  | { type: 'move_clip'; clip_id: string; track_id?: string; start: number }
+  | { type: 'trim_clip'; clip_id: string; start?: number; in_point?: number; out_point?: number }
+  | { type: 'split_clip'; clip_id: string; at: number }
+  | ({ type: 'add_text'; track_id?: string; start: number; duration: number } & TextPatch)
+  | ({ type: 'update_text'; clip_id: string } & TextPatch)
+  | { type: 'set_audio'; clip_id: string; volume_db?: number; fade_in?: number; fade_out?: number }
+  | { type: 'set_track'; track_id: string; muted?: boolean; locked?: boolean };
+
+export interface EditOutcome {
+  label: string;
+  clip_id: string | null;
+  revision: number;
+}
+
+export function clipDuration(clip: Clip): number {
+  return clip.out_point - clip.in_point;
+}
+
+export function clipEnd(clip: Clip): number {
+  return clip.start + clipDuration(clip);
+}
+
+export function hasVideo(media: MediaItem): boolean {
+  return media.width > 0 && media.height > 0;
+}
+
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+/** Une piste accepte-t-elle ce média ? */
+export function accepts(track: Track, media: MediaItem): boolean {
+  if (track.locked) return false;
+  if (track.kind === 'video') return hasVideo(media);
+  return track.kind === 'audio' && media.has_audio;
+}
+
+export function clipName(clip: Clip, media: MediaItem | undefined): string {
+  if (clip.text) return clip.text.content.replace(/\n/g, ' ');
+  return media ? fileName(media.path) : 'Clip';
+}
+
+/** `75.34` → `1:15.3`. */
+export function formatTime(seconds: number): string {
+  const tenths = Math.max(0, Math.round(seconds * 10));
+  const minutes = Math.floor(tenths / 600);
+  const rest = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
+  return `${minutes}:${rest}`;
+}
