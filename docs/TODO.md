@@ -47,7 +47,8 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 
 ## 10. Voix
 - [x] Transcription locale, sous-titres automatiques, coupe des silences, repérage des hésitations
-- [ ] Essai avec le vrai whisper (`scripts/fetch-whisper.ps1` jamais lancé) et une vraie voix
+- [x] Essai avec le vrai whisper et une voix de synthèse : calage des mots à 0,1 s près
+- [ ] Essai avec une vraie voix
 
 ## 11. Cadrage
 - [x] Cadrage, zoom fixe ou progressif, vitesse, images fixes
