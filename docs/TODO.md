@@ -117,7 +117,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] FPS du projet : indiquer d'où vient la valeur dans `get_project` et permettre de la fixer avec `set_project`
 - [ ] `import_media` : une seule approbation pour plusieurs fichiers hors dossier projet
 - [ ] `remove_media` : option pour supprimer aussi le fichier du dossier
-- [ ] Écart `list_markers` / `get_project` : 6 repères affichés au lieu de 7 juste après l'ajout
+- [x] Écart `list_markers` / `get_project` : 6 repères affichés au lieu de 7 juste après l'ajout
 - [ ] Écouter la musique afrobeat générée et décider si elle sonne assez naturelle (les autres aussi : équilibrées par la mesure seulement)
 
 ### Réduire les tokens consommés par l'IA

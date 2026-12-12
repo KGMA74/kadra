@@ -578,6 +578,9 @@ async fn one_scene_changes_alone() {
         .await;
     h.ok("add_marker", json!({"time": 0.5})).await;
     let scenes = h.ok("list_markers", json!({})).await;
+    let revision = h.engine.state().revision;
+    assert_eq!(scenes["revision"], revision, "{scenes}");
+    let scenes = &scenes["markers"];
     assert_eq!(scenes[0]["marker_id"], first["marker_id"], "{scenes}");
     assert_eq!(scenes[0]["end"], 0.5, "{scenes}");
     assert_eq!(scenes[1]["name"], "Scène 2", "{scenes}");

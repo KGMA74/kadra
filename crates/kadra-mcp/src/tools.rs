@@ -292,7 +292,9 @@ impl KadraServer {
     #[tool(
         description = "The markers of the timeline, which name its scenes. Each one gives the \
                        start and end of its scene (up to the next marker), ready for \
-                       replace_range, get_frames or add_captions.",
+                       replace_range, get_frames or add_captions. revision is that of the \
+                       project: edits sent at the same time as this call may not be in it yet, \
+                       so wait for the answer of add_marker before reading the list.",
         annotations(read_only_hint = true)
     )]
     async fn list_markers(&self) -> CallToolResult {
@@ -313,7 +315,7 @@ impl KadraServer {
                 })
                 .collect();
 
-            Ok(scenes)
+            Ok(json!({ "revision": state.revision, "markers": scenes }))
         };
 
         self.run("list_markers", "", false, work).await
