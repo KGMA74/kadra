@@ -11,12 +11,22 @@ Kadra n'installe une mise à jour que si elle est signée avec la clé dont la p
 publique est dans `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
 
 La clé privée a été générée dans `~/.tauri/kadra.key`, sans mot de passe. Elle ne
-doit jamais entrer dans le dépôt. Pour que le workflow puisse signer :
+doit jamais entrer dans le dépôt. Pour que le workflow puisse signer, depuis le dossier
+du dépôt :
+
+```powershell
+# PowerShell
+Get-Content -Raw "$HOME\.tauri\kadra.key" | gh secret set TAURI_SIGNING_PRIVATE_KEY
+```
 
 ```sh
+# Git Bash, macOS, Linux
 gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/kadra.key
-gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --body ""
 ```
+
+Le secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` n'est utile que si la clé a un mot de
+passe : GitHub refuse les secrets vides, et un secret absent vaut une chaîne vide dans
+le workflow.
 
 Perdre cette clé, c'est ne plus pouvoir mettre à jour les Kadra déjà installés :
 gardez-en une copie hors de cette machine. Pour en changer, générez-en une autre
