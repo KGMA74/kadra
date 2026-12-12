@@ -23,6 +23,7 @@ uuid.workspace = true
 [dev-dependencies]
 rmcp = { version = "3.13", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true
+rustls.workspace = true
 
 [lints]
 workspace = true

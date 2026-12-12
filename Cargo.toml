@@ -25,6 +25,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["serde", "v4"] }
 insta = "1"
 tempfile = "3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

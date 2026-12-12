@@ -29,6 +29,12 @@ struct Harness {
 }
 
 async fn start() -> Option<Harness> {
+    // Avec tout l'espace de travail, reqwest est compilé sans fournisseur de chiffrement
+    // (fonctionnalité `rustls-no-provider` du plugin de mise à jour).
+    // ring est déjà compilé (rustls) ; aws-lc-rs demanderait cmake et NASM pour construire.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     let binaries = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/binaries");
     let Ok(ffmpeg) = Ffmpeg::discover(std::slice::from_ref(&binaries)) else {
         eprintln!("ffmpeg absent : test ignoré");

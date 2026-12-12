@@ -35,6 +35,13 @@ pub struct App {
 
 fn main() {
     let launched = std::time::Instant::now();
+
+    // Le plugin de mise à jour compile reqwest sans fournisseur de chiffrement : sans
+    // celui-ci, sa première requête HTTPS paniquerait.
+    // ring est déjà compilé (rustls) ; aws-lc-rs demanderait cmake et NASM pour construire.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
