@@ -111,7 +111,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [ ] Essayer un installeur macOS et Linux avec whisper
 
 ## 19. Retours du 12 décembre
-- [ ] Générateur de scènes natif : carte, écran de téléphone, liste de points (ne plus dépendre d'un script externe)
+- [ ] Générateur de scènes natif : carte, écran de téléphone, liste de points (ne plus dépendre d'un script externe) : détaillé en section 20
 - [x] `replace_range` en ripple : raccourcir la musique avec un fondu (`trim_music`) et renvoyer la liste des clips touchés (bruitages décalés ou coupés)
 - [x] `fix_transcript` : normaliser la ponctuation (« ? » orphelin, majuscules en milieu de phrase)
 - [x] FPS du projet : indiquer d'où vient la valeur dans `get_project` et permettre de la fixer avec `set_project`
@@ -124,6 +124,33 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] `analyze_mix` : option `summary_only: true` (marge et passages masqués seulement) ou tableaux à pas de 2 s ; ~2 000 tokens par appel pour trois tableaux de 105 valeurs
 - [x] `get_transcript` : format compact (texte avec index par phrase) au lieu d'un objet JSON par mot ; ~3 000 tokens pour 148 mots
 - [x] `get_project` : mode `fields: "captions_text"` qui ne renvoie que les textes et les temps des sous-titres ; ~4 000 à 5 000 tokens en mode complet
+
+## 20. Moteur de scènes
+Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marque dans le code : textes, couleurs et polices viennent du JSON et du thème.
+
+### Moteur 2D
+- [ ] Thème réutilisable : polices, couleurs nommées, fond, carte, arrondis ; enregistré sous son nom
+- [ ] Fond transparent par défaut (la scène se pose sur le montage), fond du thème ou uni au choix, fondu de sortie de 0,22 s
+- [ ] Animations nommées, avec `delay` et `speed` : `fade_in`, `pop`, `slide_in`, `shake`, `float`, `pulse`, `stamp`, `rotate_in`, `draw_line`, `type_fill`
+- [ ] Mise en page : `stack`, `grid`, `free`, conteneurs imbriqués, en 9:16 comme en 16:9
+- [ ] Primitives simples : `text`, `line`, `chip`, `badge`, `button`, `stamp`, `card`
+- [ ] Téléphone et ses écrans successifs : `phone`, `field`, `option`, `list_row`, `panel`, `success`
+- [ ] Déclencheurs : `at` en secondes ou sur un mot de la voix, avec `offset`
+- [ ] Outils MCP : `create_scene` avec `start` et `theme`, `list_primitives`, images de contrôle d'une scène
+
+### 3D, niveau 1 : un élément plat mis en perspective (`transform3d`)
+- [ ] Homographie, copie inverse bilinéaire, bords lissés, alpha prémultiplié
+- [ ] Face arrière (`back`, `card_back`) lisible, ombre qui suit l'inclinaison
+- [ ] Animations `flip`, `tilt`, `swing_in`, `orbit`, `push_in`, `follow_pointer`, déclenchées aussi sur un mot
+- [ ] Reflet qui glisse sur la carte, léger flou de mouvement pendant un `flip`
+- [ ] Objectif : moins de 2 s de calcul par seconde de vidéo à 60 i/s, sans bords crénelés ni scintillement
+
+### 3D, niveau 2 : objets en volume (`wgpu`, hors écran)
+- [ ] Plan texturé rendu hors écran (MSAA 4x, fond transparent), composé avec le 2D ; vitesse mesurée sur un PC modeste
+- [ ] `card3d` avec épaisseur, éclairage Blinn-Phong, ombre au sol, caméra
+- [ ] `phone3d`, `coin`, `plane` ; caméra animée (`dolly`, `orbit`, `pan`)
+- [ ] Repli logiciel sans carte graphique, ou message clair qui renvoie à `transform3d`
+- [ ] Texte extrudé (`extrude_text`)
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?
