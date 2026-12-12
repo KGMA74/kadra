@@ -99,5 +99,16 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Installeur sur GitHub, mises à jour automatiques : release en brouillon sur un tag `v*`, mises à jour signées (docs/RELEASE.md)
 - [x] Version Mac et Linux : construite et testée par la CI (macOS Apple Silicon, Ubuntu)
 
+## 18. Retours d'usage de Claude
+- [x] Créer, lister et ouvrir des projets ; importer un fichier par son chemin absolu
+- [x] Transcription complète et corrigeable : vocabulaire, texte lu, `fix_transcript`
+- [x] Remplacer un média ou un passage ; repères de scènes ; sous-titres refaits sur une zone
+- [x] `get_project` allégé, pistes muettes signalées avant l'export
+- [x] Niveaux du mixage, ducking réglable, aperçu d'un passage, TikTok et Reels, débit
+- [x] Styles de sous-titres enregistrés, sous-titres qui évitent ce qui est à l'écran
+- [x] Afrobeat, amapiano, coupé-décalé, joués par des instruments échantillonnés
+- [ ] Écouter ces musiques : équilibrées par la mesure seulement
+
 ## À décider
+- [ ] Joindre whisper et les instruments aux installeurs publiés ?
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

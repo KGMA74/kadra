@@ -49,13 +49,13 @@ gives Claude the same commands as you, on the same timeline, right before your e
 | **Voice** | Noise removal, local transcription with whisper, automatic captions, silence and filler cutting |
 | **Sound** | Volume, fades, music automatically lowered under the voice |
 | **Recording** | Record your voice in Kadra, with a teleprompter whose text Claude can write |
-| **Sound effects and music** | Made on your computer: original and royalty-free |
+| **Sound effects and music** | Made on your computer: original and royalty-free, including afrobeat, amapiano and coupé-décalé |
 | **Animated scenes** | Titles, counters, charts and shapes, drawn by Kadra from Claude's description |
 | **Shorts** | Several shorts from one long video, each in its own project |
 | **Chat** | A tab to talk to Claude inside Kadra, through Claude Code |
 | **Templates** | Start from a tutorial, a top 3 or a before/after, or save your own project as a template |
 | **Languages** | English or French interface |
-| **Export** | Shorts 1080×1920 or YouTube 1920×1080, in H.264/AAC |
+| **Export** | Shorts, TikTok and Reels 1080×1920 or YouTube 1920×1080, in H.264/AAC |
 | **Publishing** | Title, description and hashtags ready to paste, checks, and the YouTube and TikTok upload pages one click away |
 | **Updates** | Installers for Windows, macOS and Linux; Kadra offers each new version, signed, and installs it when you choose |
 
@@ -93,6 +93,12 @@ Transcription is optional, and weighs about 200 MB:
 pwsh scripts/fetch-whisper.ps1
 ```
 
+To have the music played by real sampled instruments instead of synthetic sounds (30 MB):
+
+```powershell
+pwsh scripts/fetch-instruments.ps1
+```
+
 <details>
 <summary><b>Build the installer</b></summary>
 
@@ -104,6 +110,9 @@ It is created in `target/release/bundle` (`nsis` on Windows, `dmg` on macOS, `ap
 ```powershell
 npm run build                                                 # without whisper
 npm run build -- --config src-tauri/tauri.whisper.conf.json   # with whisper
+
+# with whisper and the instruments
+npm run build -- --config src-tauri/tauri.whisper.conf.json --config src-tauri/tauri.instruments.conf.json
 ```
 
 </details>
@@ -127,19 +136,20 @@ Four request templates are included:
 | `long_to_shorts` | Pulls several shorts out of a long video |
 
 <details>
-<summary><b>The 50 MCP tools</b></summary>
+<summary><b>The 65 MCP tools</b></summary>
 
 <br>
 
 | Area | Tools |
 | --- | --- |
-| Project | `get_project` `set_project` `make_shorts` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
-| See and hear | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` |
-| Editing | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `cut_ranges` `edit_batch` `undo` `redo` |
+| Project | `list_projects` `create_project` `open_project` `get_project_folder` `get_project` `set_project` `make_shorts` `list_files` `list_media` `import_media` `remove_media` `probe_media` |
+| See and hear | `get_frame` `get_frames` `preview_media` `render_preview` `loudness` `analyze_mix` |
+| Editing | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `replace_media` `replace_range` `cut_ranges` `edit_batch` `undo` `redo` |
+| Markers | `list_markers` `add_marker` `update_marker` `remove_marker` |
 | Tracks | `add_track` `remove_track` `move_track` `set_track` |
 | Picture | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` |
-| Text | `add_text` `update_text` `add_captions` |
-| Sound and voice | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
+| Text | `add_text` `update_text` `add_captions` `save_caption_style` `list_caption_styles` `apply_caption_style` |
+| Sound and voice | `set_audio` `clean_voice` `transcribe` `get_transcript` `fix_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
 | Export and tasks | `export` `set_publish` `get_job` `list_jobs` `cancel_job` |
 
 </details>
@@ -147,8 +157,10 @@ Four request templates are included:
 ### You stay in control
 
 - The server only listens on `127.0.0.1` and requires a token.
-- Claude only sees the project folder.
-- Import and export wait for your approval, unless you tick “Accept without asking”.
+- Claude only sees the project folder. To import a file from elsewhere, it gives the path and
+  you accept each time, even with “Accept without asking”.
+- Importing, exporting and switching projects wait for your approval, unless you tick “Accept
+  without asking”.
 - Every action shows up in the **MCP log**. **Undo all** reverts Claude's actions without
   touching yours.
 
@@ -204,4 +216,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 Kadra is released under the [MIT](LICENSE) license.
 
 ffmpeg, downloaded separately and shipped with the installer, is under
-[GPL v3](https://www.ffmpeg.org/legal.html). whisper.cpp is under MIT.
+[GPL v3](https://www.ffmpeg.org/legal.html). whisper.cpp is under MIT. The
+instruments come from [GeneralUser GS](https://www.schristiancollins.com/generaluser) by
+S. Christian Collins.

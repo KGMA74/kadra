@@ -18,7 +18,9 @@ correct it with fix_transcript before add_captions.
 - Two clips on the same track cannot overlap.
 - Prefer edit_batch for several related edits (one undo step, all or nothing, only the final \
 state has to be valid) and cut_ranges to remove passages from the whole timeline.
-- Check the visual result with get_frames.
+- Check the visual result with get_frames, and the balance of voice and music with \
+analyze_mix.
+- If the picture already holds text or an interface, call add_captions with avoid_overlap.
 - import_media and export may wait for the user's approval in the app. Never ask again after \
 a refusal.";
 
@@ -72,6 +74,7 @@ and name each scene with add_marker.
 7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
 someone speaks, transcribe the voice, correct it with fix_transcript, and call add_captions, \
 last of all.
-8. Check the result with get_frames at each cut and fix what is wrong.
+8. Check the result with get_frames at each cut, and the sound with analyze_mix, and fix what \
+is wrong.
 9. Write a title, a description and hashtags with set_publish.
 Finish with a short summary, and offer to export. Answer in my language.";

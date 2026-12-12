@@ -56,7 +56,18 @@
   graphe ffmpeg, ce qui évite l'injection de filtres. Les textes animés passent par un
   fichier ASS (`render/ass.rs`), où les balises de l'utilisateur sont neutralisées.
 - **Transcription** (`transcribe.rs`) : whisper.cpp, cherché dans `whisper/` à côté des
-  sidecars et facultatif. Les paroles vont dans `.kadra/transcripts/`, hors du projet.
+  sidecars et facultatif. Les paroles vont dans `.kadra/transcripts/`, hors du projet. Le son
+  est coupé aux pauses en passages de 25 s au plus : d'un bloc, whisper saute parfois des
+  phrases entières. Un texte fourni est calé mot à mot sur ce qui est entendu (`align.rs`).
+- **Ducking** : un compresseur piloté par la voix. Avec `Track.duck_db`, il coupe presque
+  tout et se mélange au son d'origine, pour que la baisse demandée soit celle qu'on entend.
+- **Sous-titres sans gêne** (`render/room.rs`) : `avoid_overlap` cherche, sur quelques images,
+  la hauteur où il y a le moins de contours nets, donc de texte déjà à l'écran. Les visages ne
+  sont pas reconnus.
+- **Musiques** (`synth/`) : chaque style écrit des notes, jouées par une banque
+  d'échantillons (`instruments/`, facultative) ou, à défaut, par des sons de synthèse, au même
+  niveau : l'équilibre ne s'écrit qu'une fois.
+- **Repères** (`Project.markers`) : ils nomment les scènes et suivent les coupes.
 - **Nettoyage de la voix** (`denoise.rs`) : le bruit est retiré en Rust, puis ffmpeg règle
   le timbre et le niveau. Le résultat est un nouveau média de même durée, qui remplace
   l'original dans les clips : rien à recalculer au rendu, et une seule annulation.
@@ -67,8 +78,10 @@
 - **Claude n'annule que ses propres modifications** (`Engine::undo_own`).
 - **Confirmations** : l'utilisateur peut s'en passer (« Accepter sans demander »). Ce
   réglage n'est accessible que depuis l'UI, jamais par un outil MCP.
-- **Fichiers** : le MCP ne sort pas du dossier du projet (`paths.rs`) ; ffmpeg ne lit
-  que des fichiers locaux (`-protocol_whitelist`).
+- **Fichiers** : le MCP ne sort pas du dossier du projet (`paths.rs`), sauf pour importer un
+  fichier d'un disque local, copié dans le projet après un accord demandé à chaque fois, même
+  avec « Accepter sans demander ». ffmpeg ne lit que des fichiers locaux
+  (`-protocol_whitelist`).
 - **Modèles** (`template.rs`) : trois livrés dans le code, ceux de l'utilisateur dans le
   dossier de l'application ; un modèle garde pistes et textes, jamais les médias.
 - **Publication** : titre, description et hashtags sont dans le projet (`Project.publish`),
