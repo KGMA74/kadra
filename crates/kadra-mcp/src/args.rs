@@ -908,6 +908,12 @@ pub enum MusicArg {
     Tech,
     /// Slow pads and bells, no drums. Serious or emotional moments.
     Ambient,
+    /// Afrobeats: highlife guitar, congas, syncopated rim shots, marimba. Warm and sunny.
+    Afrobeat,
+    /// South African house: log drum, shakers, electric piano. Laid-back but dancing.
+    Amapiano,
+    /// Ivorian dance music: fast soukous guitars, brass, a kick on every beat. Festive.
+    CoupeDecale,
 }
 
 /// Exactly one of `effect` or `music`.

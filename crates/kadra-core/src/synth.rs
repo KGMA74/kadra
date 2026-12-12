@@ -1,16 +1,26 @@
 //! Sons fabriqués sur place : bruitages et musiques originales, libres de droits.
 
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
+mod band;
 mod effects;
+mod instruments;
+mod local;
 mod music;
+mod sampler;
 
 pub use effects::Effect;
 pub use music::Style;
+pub use sampler::find as find_instruments;
+
+use sampler::Sampler;
 
 pub const RATE: u32 = 48_000;
 const RATE_F: f32 = RATE as f32;
@@ -41,8 +51,9 @@ impl Sound {
         }
     }
 
-    /// Fichier WAV, 48 kHz stéréo.
-    pub fn render(&self) -> Result<Vec<u8>> {
+    /// Fichier WAV, 48 kHz stéréo. `instruments` : banque d'échantillons pour les
+    /// musiques ; sans elle, tout est synthétisé.
+    pub fn render(&self, instruments: Option<&Path>) -> Result<Vec<u8>> {
         let mut out = match *self {
             Self::Effect { effect } => effect.render(),
             Self::Music {
@@ -54,7 +65,13 @@ impl Sound {
                     return Err(Error::invalid("une musique dure de 5 à 300 secondes"));
                 }
 
-                style.render(duration as f32, seed)
+                let sampler = instruments.and_then(|file| {
+                    Sampler::load(file)
+                        .inspect_err(|error| tracing::warn!(%error, "instruments de synthèse"))
+                        .ok()
+                });
+
+                style.render(duration as f32, seed, sampler)
             }
         };
 
@@ -355,8 +372,12 @@ mod tests {
                 seed: 7,
             }));
 
-        for sound in sounds {
-            let wav = sound.render().unwrap();
+        // Avec les vrais instruments aussi, s'ils sont installés.
+        let binaries = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/binaries");
+        let bank = find_instruments(&[binaries]);
+
+        for (sound, bank) in sounds.flat_map(|s| [(s, None), (s, bank.as_deref())]) {
+            let wav = sound.render(bank).unwrap();
             assert_eq!(&wav[..4], b"RIFF", "{sound:?}");
 
             // Pas de silence, pas de saturation.
@@ -377,15 +398,21 @@ mod tests {
             seed,
         };
 
-        assert_eq!(music(1).render().unwrap(), music(1).render().unwrap());
-        assert_ne!(music(1).render().unwrap(), music(2).render().unwrap());
-        assert!(music(2).render().is_ok());
+        assert_eq!(
+            music(1).render(None).unwrap(),
+            music(1).render(None).unwrap()
+        );
+        assert_ne!(
+            music(1).render(None).unwrap(),
+            music(2).render(None).unwrap()
+        );
+        assert!(music(2).render(None).is_ok());
 
         let long = Sound::Music {
             style: Style::Chill,
             duration: 400.0,
             seed: 1,
         };
-        assert!(long.render().is_err());
+        assert!(long.render(None).is_err());
     }
 }

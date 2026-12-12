@@ -142,6 +142,9 @@ export const EN: Record<string, string> = {
   'Baisser beaucoup sous la voix': 'Lower a lot under the voice',
   'Ne pas baisser sous la voix': 'Do not lower under the voice',
   Lien: 'Link',
+  'Guitare highlife et congas': 'Highlife guitar and congas',
+  'Log drum, shaker et piano': 'Log drum, shaker and piano',
+  'Guitares rapides et cuivres': 'Fast guitars and brass',
   '1080×1920, fichier plus léger': '1080×1920, smaller file',
   'Ajouté à la description YouTube ; sur TikTok, mettez-le en bio':
     'Added to the YouTube description; on TikTok, put it in your bio',

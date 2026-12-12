@@ -163,7 +163,8 @@ export interface MediaItem {
 
 export type SoundEffect = 'whoosh' | 'pop' | 'ding' | 'boom' | 'rise' | 'click' | 'glitch' | 'coin';
 
-export type MusicStyle = 'chill' | 'upbeat' | 'tech' | 'ambient';
+export type MusicStyle =
+  'chill' | 'upbeat' | 'tech' | 'ambient' | 'afrobeat' | 'amapiano' | 'coupe_decale';
 
 /** Son fabriqué par Kadra. */
 export type Sound =

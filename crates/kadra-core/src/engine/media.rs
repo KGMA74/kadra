@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     scene::{self, Scene},
-    synth::Sound,
+    synth::{self, Sound},
 };
 
 /// Fichiers importables.
@@ -100,7 +100,8 @@ impl Engine {
 
     /// Fabrique un bruitage ou une musique et l'ajoute aux médias.
     pub async fn add_sound(self: &Arc<Self>, sound: Sound) -> Result<MediaItem> {
-        let wav = tokio::task::spawn_blocking(move || sound.render())
+        let instruments = synth::find_instruments(&self.tool_dirs);
+        let wav = tokio::task::spawn_blocking(move || sound.render(instruments.as_deref()))
             .await
             .map_err(|_| Error::invalid("la fabrication du son a échoué"))??;
 

@@ -23,6 +23,9 @@ const STYLES: { id: MusicStyle; name: string; hint: string }[] = [
   { id: 'upbeat', name: 'Entraînante', hint: 'Pop rythmée' },
   { id: 'tech', name: 'Tech', hint: 'Arpèges électroniques' },
   { id: 'ambient', name: 'Ambiance', hint: 'Nappes lentes, sans batterie' },
+  { id: 'afrobeat', name: 'Afrobeat', hint: 'Guitare highlife et congas' },
+  { id: 'amapiano', name: 'Amapiano', hint: 'Log drum, shaker et piano' },
+  { id: 'coupe_decale', name: 'Coupé-décalé', hint: 'Guitares rapides et cuivres' },
 ];
 
 const EFFECTS_TRACK = 'Bruitages';

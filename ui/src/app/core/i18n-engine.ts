@@ -180,6 +180,7 @@ const MESSAGES: [string, string][] = [
   ["le montage n'a pas de son", 'the edit has no sound'],
   ["le montage n'a pas de sous-titres", 'the edit has no captions'],
   ['aucun dossier pour les styles', 'no folder for styles'],
+  ['instruments illisibles : {}', 'unreadable instruments: {}'],
   ["le nom d'un style fait de 1 à {} caractères", 'a style name has 1 to {} characters'],
   [
     '« {} » est un modèle livré : choisis un autre nom',
