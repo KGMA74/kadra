@@ -3,6 +3,7 @@
 mod ass;
 pub mod graph;
 pub mod mix;
+pub mod room;
 
 use std::{
     ffi::OsString,

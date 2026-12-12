@@ -178,6 +178,18 @@ const MESSAGES: [string, string][] = [
   ['nettoyage interrompu : {}', 'cleaning interrupted: {}'],
   ['aucun silence à couper', 'no silence to cut'],
   ["le montage n'a pas de son", 'the edit has no sound'],
+  ["le montage n'a pas de sous-titres", 'the edit has no captions'],
+  ['aucun dossier pour les styles', 'no folder for styles'],
+  ["le nom d'un style fait de 1 à {} caractères", 'a style name has 1 to {} characters'],
+  [
+    '« {} » est un modèle livré : choisis un autre nom',
+    '“{}” is a built-in preset: choose another name',
+  ],
+  ['{} styles enregistrés au plus', 'at most {} saved styles'],
+  [
+    'style de sous-titres inconnu : {} (possibles : {})',
+    'unknown caption style: {} (possible: {})',
+  ],
   ['la musique baisse de 0 à 30 dB sous la voix', 'music is lowered 0 to 30 dB under the voice'],
   ['seule une piste musique baisse sous la voix', 'only a music track is lowered under the voice'],
   ['le débit va de 1 à 80 Mbit/s', 'the bitrate goes from 1 to 80 Mbit/s'],

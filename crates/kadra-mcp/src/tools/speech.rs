@@ -1,7 +1,7 @@
 //! Outils des paroles : nettoyage, transcription, corrections et sous-titres.
 
 use kadra_core::{
-    engine::{Replacement, WordEdit},
+    engine::{Replacement, SavedStyle, WordEdit},
     transcribe::{Hints, Word},
 };
 
@@ -160,12 +160,99 @@ impl KadraServer {
         };
 
         let work = async {
+            let style = match &args.saved_style {
+                Some(name) => TextPatch::look(style.apply(self.engine.caption_look(name)?)?),
+                None => style,
+            };
+
+            if args.avoid_overlap {
+                let placed = self
+                    .engine
+                    .add_captions_clear(limits, style, zone, Origin::Mcp);
+                let (captions, y) = placed.await?;
+                return Ok(json!({ "captions": captions, "y": y }));
+            }
+
             let captions = self.engine.add_captions(limits, style, zone, Origin::Mcp)?;
             Ok(json!({ "captions": captions }))
         };
 
         self.run("add_captions", "", true, work).await
     }
+
+    #[tool(
+        description = "Keep the look of the current captions (font, colours, size, position, \
+                       animation) under a name, to reuse it in any project with add_captions \
+                       saved_style or apply_caption_style."
+    )]
+    async fn save_caption_style(
+        &self,
+        Parameters(args): Parameters<SaveCaptionStyleArgs>,
+    ) -> CallToolResult {
+        let work = async { Ok(described(&self.engine.save_caption_style(&args.name)?)) };
+        self.run("save_caption_style", &args.name, false, work)
+            .await
+    }
+
+    #[tool(
+        description = "Caption looks saved with save_caption_style, in every project.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_caption_styles(&self) -> CallToolResult {
+        let work = async {
+            let saved = self.engine.caption_styles()?;
+            Ok(saved.iter().map(described).collect::<Vec<_>>())
+        };
+        self.run("list_caption_styles", "", false, work).await
+    }
+
+    #[tool(
+        description = "Change the look or the height of the captions already there, without \
+                       generating them again: their words, corrections and times stay."
+    )]
+    async fn apply_caption_style(
+        &self,
+        Parameters(args): Parameters<ApplyCaptionStyleArgs>,
+    ) -> CallToolResult {
+        let summary = args.name.clone().unwrap_or_default();
+        let work = async {
+            let mut captions = self.engine.captions();
+            let current = captions.iter().find_map(|c| c.text.clone());
+            let mut look = match (&args.name, current) {
+                (Some(name), _) => self.engine.caption_look(name)?,
+                (None, Some(current)) => current,
+                (None, None) => {
+                    return Err(Error::invalid("le montage n'a pas de sous-titres"));
+                }
+            };
+            look.y = args.y.unwrap_or(look.y);
+
+            if args.avoid_overlap {
+                // La place à trouver dépend de la taille et de la hauteur voulues.
+                for text in captions.iter_mut().filter_map(|c| c.text.as_mut()) {
+                    (text.size, text.outline, text.y) = (look.size, look.outline, look.y);
+                }
+                look.y = self.engine.free_caption_height(&captions).await?;
+            }
+
+            let count = self.engine.restyle_captions(&look, Origin::Mcp)?;
+            Ok(json!({ "captions": count, "y": look.y }))
+        };
+
+        self.run("apply_caption_style", summary, true, work).await
+    }
+}
+
+/// Un style sans le texte, qu'il n'a pas.
+fn described(saved: &SavedStyle) -> Value {
+    let mut style = json!(saved.style);
+    if let Some(fields) = style.as_object_mut() {
+        fields.remove("content");
+        fields.remove("word_times");
+        fields.insert("name".into(), json!(saved.name));
+    }
+
+    style
 }
 
 /// Les mots et leur rang, qu'on ne peut pas demander à Claude de compter.

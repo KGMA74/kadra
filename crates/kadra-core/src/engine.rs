@@ -2,6 +2,7 @@
 //! de vérité, et publie chaque changement.
 
 mod assistant;
+mod looks;
 mod media;
 mod output;
 mod projects;
@@ -45,6 +46,7 @@ use crate::{
     Error, Result,
 };
 
+pub use looks::SavedStyle;
 pub use media::EXTENSIONS;
 pub use projects::{NewProject, ProjectInfo};
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
@@ -145,6 +147,9 @@ pub struct Engine {
 
     /// Où ranger les projets que Claude crée.
     projects_dir: OnceLock<PathBuf>,
+
+    /// Styles de sous-titres gardés d'un projet à l'autre.
+    styles_file: OnceLock<PathBuf>,
     editor: Mutex<Editor>,
     jobs: Jobs,
     events: broadcast::Sender<Event>,
@@ -183,6 +188,7 @@ impl Engine {
             ffmpeg,
             tool_dirs: tool_dirs.to_vec(),
             projects_dir: OnceLock::new(),
+            styles_file: OnceLock::new(),
             editor: Mutex::new(Editor::open(dir, 1)?),
             jobs: Jobs::default(),
             events: broadcast::channel(256).0,

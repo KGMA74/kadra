@@ -186,6 +186,7 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
     };
 
     engine.set_projects_dir(projects);
+    engine.set_styles_file(handle.path().app_data_dir()?.join("caption-styles.json"));
     allow_preview(handle, &engine.dir());
     tokio::spawn(events::forward(handle.clone(), Arc::clone(&engine)));
     tokio::spawn(Arc::clone(&engine).autosave());

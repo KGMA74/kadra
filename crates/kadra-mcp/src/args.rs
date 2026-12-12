@@ -268,6 +268,14 @@ pub struct CaptionsArgs {
     /// Look of the captions (default: that of the captions being replaced, else karaoke).
     pub preset: Option<StyleArg>,
 
+    /// Start from a look saved with save_caption_style instead of a preset.
+    pub saved_style: Option<String>,
+
+    /// Choose y by itself, where the captions cover the least text and detail already on
+    /// screen. It does not recognise faces: check with get_frames.
+    #[serde(default)]
+    pub avoid_overlap: bool,
+
     /// Words per caption (default 4; 1 for one word at a time).
     pub max_words: Option<usize>,
 
@@ -299,6 +307,29 @@ pub struct CaptionsArgs {
 
     /// Vertical position, from 0 (top) to 1 (bottom) (default 0.6, at most 0.65 for Shorts).
     pub y: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaveCaptionStyleArgs {
+    /// Name to find it again, at most 60 characters. An existing one is replaced.
+    pub name: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyCaptionStyleArgs {
+    /// A saved style, or a preset of add_captions. Default: keep the look and only move the
+    /// captions.
+    pub name: Option<String>,
+
+    /// Vertical position, from 0 (top) to 1 (bottom) (default: that of the style).
+    pub y: Option<f64>,
+
+    /// Choose y by itself, where the captions cover the least text and detail already on
+    /// screen.
+    #[serde(default)]
+    pub avoid_overlap: bool,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

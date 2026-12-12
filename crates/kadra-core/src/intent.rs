@@ -380,6 +380,25 @@ pub struct TextPatch {
 }
 
 impl TextPatch {
+    /// Toute l'allure d'un style, position comprise, sans son texte.
+    pub fn look(style: TextStyle) -> Self {
+        Self {
+            preset: None,
+            content: None,
+            size: Some(style.size),
+            color: Some(style.color),
+            background: Some(style.background.unwrap_or_default()),
+            outline: Some(style.outline),
+            outline_color: Some(style.outline_color),
+            x: Some(style.x),
+            y: Some(style.y),
+            animation: Some(style.animation),
+            highlight_color: Some(style.highlight_color),
+            font: Some(style.font),
+            shadow: Some(style.shadow),
+        }
+    }
+
     pub fn apply(mut self, style: TextStyle) -> Result<TextStyle> {
         Ok(match self.preset.take() {
             Some(name) => self.set(styles::preset(&name)?.set(style)),

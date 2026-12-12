@@ -149,6 +149,9 @@ async fn lists_everything_from_the_spec() {
         "get_frames",
         "edit_batch",
         "analyze_mix",
+        "save_caption_style",
+        "list_caption_styles",
+        "apply_caption_style",
         "cut_ranges",
         "set_track",
         "list_jobs",
@@ -650,5 +653,84 @@ async fn switches_projects() {
     }
     h.fails("create_project", json!({"name": "  "})).await;
     h.fails("create_project", json!({"name": "a", "width": 3}))
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn captions_keep_a_look_and_avoid_what_is_on_screen() {
+    let Some(h) = start().await else { return };
+    h.engine.set_styles_file(h.dir.path().join("styles.json"));
+    h.write_voice();
+    h.answer_next(true);
+    let media = h.ok("import_media", json!({ "path": "voix.wav" })).await;
+    let media = media["id"].as_str().unwrap();
+    h.ok("add_clip", json!({ "media_id": media })).await;
+
+    let cache = h.dir.path().join(".kadra/transcripts");
+    std::fs::create_dir_all(&cache).unwrap();
+    let words = json!({ "language": "fr", "words": [
+        { "start": 0.1, "end": 0.5, "text": "Bonjour" },
+        { "start": 2.1, "end": 2.9, "text": "salut" },
+    ]});
+    std::fs::write(cache.join(format!("{media}.json")), words.to_string()).unwrap();
+
+    // Rien à éviter : la place habituelle.
+    let done = h.ok("add_captions", json!({ "avoid_overlap": true })).await;
+    assert_eq!((&done["captions"], &done["y"]), (&json!(2), &json!(0.6)));
+
+    // Un texte à cette place, d'un bord à l'autre.
+    let content = "PRIX PRIX PRIX\nPRIX PRIX PRIX";
+    h.ok(
+        "add_text",
+        json!({ "content": content, "start": 0, "duration": 3, "y": 0.6, "size": 110 }),
+    )
+    .await;
+
+    let done = h
+        .ok("apply_caption_style", json!({ "avoid_overlap": true }))
+        .await;
+    let y = done["y"].as_f64().unwrap();
+    assert!((0.2..0.53).contains(&y), "{done}");
+
+    // Style gardé, puis remis après un changement.
+    h.ok("apply_caption_style", json!({ "name": "boxed", "y": 0.4 }))
+        .await;
+    h.ok("save_caption_style", json!({ "name": "Ma marque" }))
+        .await;
+    h.ok("apply_caption_style", json!({ "name": "karaoke" }))
+        .await;
+    h.ok("apply_caption_style", json!({ "name": "ma marque" }))
+        .await;
+
+    let saved = h.ok("list_caption_styles", json!({})).await;
+    assert_eq!(saved[0]["name"], "Ma marque");
+    assert_eq!(saved[0]["y"], 0.4);
+    assert!(saved[0].get("content").is_none());
+
+    let captions = h.engine.captions();
+    let text = captions[0].text.as_ref().unwrap();
+    assert_eq!(
+        (text.content.as_str(), text.size, text.y),
+        ("Bonjour", 72.0, 0.4)
+    );
+    assert_eq!(text.word_times.len(), 1);
+
+    h.ok(
+        "add_captions",
+        json!({ "saved_style": "Ma marque", "size": 60 }),
+    )
+    .await;
+    let captions = h.engine.captions();
+    let text = captions[0].text.as_ref().unwrap();
+    assert_eq!(
+        (text.size, text.background.as_deref()),
+        (60.0, Some("#FFFFFF"))
+    );
+
+    let unknown = h
+        .fails("apply_caption_style", json!({ "name": "autre" }))
+        .await;
+    assert!(unknown.contains("Ma marque") && unknown.contains("karaoke"));
+    h.fails("save_caption_style", json!({ "name": "karaoke" }))
         .await;
 }

@@ -1,7 +1,7 @@
 //! Les paroles : transcription, corrections et sous-titres.
 
 use super::*;
-use crate::align;
+use crate::{align, model::Clip};
 
 /// Ce qui est dit dans le montage, en temps de la timeline.
 #[derive(Debug, Clone, Serialize)]
@@ -128,16 +128,43 @@ impl Engine {
         zone: Option<(f64, f64)>,
         origin: Origin,
     ) -> Result<usize> {
+        let (clips, kept) = self.draft_captions(limits, style, zone)?;
+
+        let count = clips.len();
+        self.change(|editor| {
+            let command = Box::new(SetCaptions::new(kept.into_iter().chain(clips).collect()));
+            editor.history.execute(&mut editor.project, command, origin)
+        })?;
+
+        Ok(count)
+    }
+
+    /// Comme `add_captions`, là où ils couvrent le moins ce qui est à l'écran. Retourne
+    /// aussi la hauteur choisie.
+    pub async fn add_captions_clear(
+        &self,
+        limits: CaptionLimits,
+        mut style: TextPatch,
+        zone: Option<(f64, f64)>,
+        origin: Origin,
+    ) -> Result<(usize, f64)> {
+        let (clips, _) = self.draft_captions(limits, style.clone(), zone)?;
+        let y = self.free_caption_height(&clips).await?;
+
+        style.y = Some(y);
+        Ok((self.add_captions(limits, style, zone, origin)?, y))
+    }
+
+    /// Nouveaux sous-titres, et ceux qui restent tels quels.
+    fn draft_captions(
+        &self,
+        limits: CaptionLimits,
+        style: TextPatch,
+        zone: Option<(f64, f64)>,
+    ) -> Result<(Vec<Clip>, Vec<Clip>)> {
         // De nouveaux sous-titres gardent l'allure des précédents.
         let project = self.state().project;
-        let current = project
-            .tracks
-            .iter()
-            .filter(|t| t.role == TrackRole::Captions)
-            .flat_map(|t| &t.clips)
-            .find_map(|c| c.text.clone());
-
-        let base = match current {
+        let base = match looks::current_look(&project) {
             Some(style) => style,
             None => styles::preset(styles::CAPTIONS)?.apply(TextStyle::default())?,
         };
@@ -154,13 +181,7 @@ impl Engine {
             return Err(Error::invalid(self.why_no_words()));
         }
 
-        let count = clips.len();
-        self.change(|editor| {
-            let command = Box::new(SetCaptions::new(kept.into_iter().chain(clips).collect()));
-            editor.history.execute(&mut editor.project, command, origin)
-        })?;
-
-        Ok(count)
+        Ok((clips, kept))
     }
 
     /// Pourquoi le montage n'a pas de paroles, et quoi faire.
