@@ -45,6 +45,10 @@ pub enum FieldsArg {
     /// Tracks with their number of clips, media, markers: enough to find identifiers.
     Summary,
 
+    /// Only the captions and on-screen texts, one line each: start-end | text. The shortest way
+    /// to read them again; ask for full on the part to change to get the clip identifiers.
+    CaptionsText,
+
     /// Every clip.
     Full,
 }

@@ -123,7 +123,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 ### Réduire les tokens consommés par l'IA
 - [x] `analyze_mix` : option `summary_only: true` (marge et passages masqués seulement) ou tableaux à pas de 2 s ; ~2 000 tokens par appel pour trois tableaux de 105 valeurs
 - [x] `get_transcript` : format compact (texte avec index par phrase) au lieu d'un objet JSON par mot ; ~3 000 tokens pour 148 mots
-- [ ] `get_project` : mode `fields: "captions_text"` qui ne renvoie que les textes et les temps des sous-titres ; ~4 000 à 5 000 tokens en mode complet
+- [x] `get_project` : mode `fields: "captions_text"` qui ne renvoie que les textes et les temps des sous-titres ; ~4 000 à 5 000 tokens en mode complet
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

@@ -271,7 +271,7 @@ impl KadraServer {
         description = "The project: tracks, clips, media, markers, duration, and warnings such \
                        as a muted track that the export would leave out. On a long edit, start \
                        with fields \"summary\" (no clips), then ask for the tracks or the part \
-                       you need. To stay short, a clip leaves out every field that has its \
+                       you need; \"captions_text\" gives only the texts and their times. To stay short, a clip leaves out every field that has its \
                        default value: media_id null, volume_db 0, fade_in 0, fade_out 0, speed \
                        1, framing cover (zoom 1, centered), transform neutral (x 0, y 0, scale \
                        1, rotation 0, opacity 1), no keyframes, neutral effects, no transition, \
@@ -285,6 +285,7 @@ impl KadraServer {
     async fn get_project(&self, Parameters(args): Parameters<ProjectArgs>) -> CallToolResult {
         let view = View {
             summary: matches!(args.fields, Some(FieldsArg::Summary)),
+            captions_text: matches!(args.fields, Some(FieldsArg::CaptionsText)),
             tracks: args.tracks,
             from: args.from.unwrap_or(0.0),
             to: args.to.unwrap_or(f64::INFINITY),

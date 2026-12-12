@@ -4,7 +4,7 @@
 //! retirés, et les nombres arrondis à la milliseconde.
 
 use kadra_core::{
-    model::{Clip, Effects, Framing, Project, TextStyle, Transform},
+    model::{Clip, Effects, Framing, Project, TextStyle, TrackKind, Transform},
     transcribe::Word,
 };
 use std::ops::Range;
@@ -40,6 +40,9 @@ pub struct View {
     /// Sans les clips.
     pub summary: bool,
 
+    /// Seulement les textes à l'écran et leurs instants.
+    pub captions_text: bool,
+
     /// Vide : toutes les pistes.
     pub tracks: Vec<Uuid>,
     pub from: f64,
@@ -62,6 +65,10 @@ pub fn project(project: &Project, view: &View) -> Value {
 
     if view.summary {
         return summary(&project);
+    }
+
+    if view.captions_text {
+        return captions_text(&project, view);
     }
 
     let totals: Vec<usize> = project.tracks.iter().map(|t| t.clips.len()).collect();
@@ -101,6 +108,26 @@ pub fn project(project: &Project, view: &View) -> Value {
 
     round(&mut value);
     value
+}
+
+fn captions_text(project: &Project, view: &View) -> Value {
+    let tracks: Vec<Value> = project
+        .tracks
+        .iter()
+        .filter(|track| track.kind == TrackKind::Text)
+        .map(|track| {
+            let lines: Vec<String> = track
+                .clips
+                .iter()
+                .filter(|clip| view.shows(clip))
+                .filter_map(|clip| Some(line(clip.start, clip.end(), &clip.text.as_ref()?.content)))
+                .collect();
+
+            json!({ "id": track.id, "name": track.name, "lines": lines })
+        })
+        .collect();
+
+    json!({ "tracks": tracks })
 }
 
 /// Un texte et ses bornes, en une ligne courte : « 1.20-2.45 | Bonjour ».
@@ -361,5 +388,18 @@ mod tests {
         let short = super::project(&project, &summary);
         assert_eq!(short["tracks"][0]["clips"], json!(50));
         assert!(short.to_string().len() * 4 < all.to_string().len());
+
+        let texts = View {
+            captions_text: true,
+            from: 10.5,
+            to: 12.0,
+            ..View::default()
+        };
+        let texts = super::project(&project, &texts);
+        assert_eq!(
+            texts["tracks"][0]["lines"],
+            json!(["10.00-11.00 | mot 10", "11.00-12.00 | mot 11"])
+        );
+        assert!(texts.get("media").is_none());
     }
 }
