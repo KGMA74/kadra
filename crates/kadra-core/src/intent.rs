@@ -17,7 +17,9 @@ use crate::{
         Property, Publish, TextStyle, Track, TrackKind, TrackRole, Transition, TransitionKind,
         MIN_CLIP_DURATION, SPEED_RANGE,
     },
-    styles, Error, Result,
+    styles,
+    touched::Touched,
+    Error, Result,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -78,6 +80,8 @@ pub enum EditIntent {
         fit: RangeFit,
         /// Par défaut : la piste vidéo principale.
         track_id: Option<Uuid>,
+        /// Finir la musique avec le montage. Par défaut : si elle finissait avec lui.
+        trim_music: Option<bool>,
     },
 
     /// Sans nom : « Scène 3 ».
@@ -280,7 +284,15 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("replace_media", &[&["clip_id", "media_id", "in_point"]]),
     (
         "replace_range",
-        &[&["start", "end", "media_id", "in_point", "fit", "track_id"]],
+        &[&[
+            "start",
+            "end",
+            "media_id",
+            "in_point",
+            "fit",
+            "track_id",
+            "trim_music",
+        ]],
     ),
     ("add_marker", &[&["time", "name"]]),
     ("update_marker", &[&["marker_id", "time", "name"]]),
@@ -474,6 +486,10 @@ pub struct EditOutcome {
     /// Repère créé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub marker_id: Option<Uuid>,
+
+    /// Ce qu'un passage remplacé a changé autour de lui.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touched: Option<Touched>,
     pub revision: u64,
 }
 
@@ -706,6 +722,7 @@ impl EditIntent {
                 in_point,
                 fit,
                 track_id,
+                trim_music,
             } => {
                 let track = match track_id {
                     Some(id) => project.track(id)?,
@@ -717,7 +734,7 @@ impl EditIntent {
                 let id = clip.id;
 
                 (
-                    Box::new(ReplaceRange::new(track.id, (start, end), clip)),
+                    Box::new(ReplaceRange::new(track.id, (start, end), clip, trim_music)),
                     Some(id),
                 )
             }

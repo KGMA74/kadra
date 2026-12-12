@@ -539,36 +539,14 @@ impl CutRanges {
     fn compute(&self, project: &Project) -> Result<Vec<(Uuid, Vec<Clip>)>> {
         let ranges = merge_ranges(&self.ranges)?;
         let first = ranges[0].0;
-        let (music, others): (Vec<_>, Vec<_>) = project
+        let mut result: Vec<(Uuid, Vec<Clip>)> = project
             .tracks
             .iter()
-            .filter(|t| t.end() > first + EPSILON)
-            .partition(|t| t.role == TrackRole::Music);
-
-        let mut result: Vec<(Uuid, Vec<Clip>)> = others
-            .iter()
+            .filter(|t| t.role != TrackRole::Music && t.end() > first + EPSILON)
             .map(|t| (t.id, cut_clips(&t.clips, &ranges)))
             .collect();
 
-        let end = |clips: &[Clip]| clips.iter().map(Clip::end).fold(0.0, f64::max);
-        let old_end = others.iter().map(|t| t.end()).fold(0.0, f64::max);
-        let new_end = project
-            .tracks
-            .iter()
-            .filter(|t| t.role != TrackRole::Music)
-            .map(|t| {
-                let cut = result.iter().find(|(id, _)| *id == t.id);
-                cut.map_or_else(|| t.end(), |(_, clips)| end(clips))
-            })
-            .fold(0.0, f64::max);
-
-        for track in music {
-            let ended_with_the_edit = track.end() <= old_end + 0.05;
-            if ended_with_the_edit && track.end() > new_end + EPSILON && !track.locked {
-                let tail = (new_end, track.end());
-                result.push((track.id, cut_clips(&track.clips, &[tail])));
-            }
-        }
+        result.extend(range::shorten_music(project, &result, None));
 
         if result.is_empty() {
             return Err(Error::invalid("il n'y a rien à couper à cet endroit"));

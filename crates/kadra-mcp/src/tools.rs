@@ -469,7 +469,8 @@ impl KadraServer {
 
     #[tool(
         description = "Remove passages from the whole timeline and close the gaps: every track \
-                       stays in sync, music is left whole. The best way to cut silences, \
+                       stays in sync. Music is not cut inside, it only fades out earlier if it \
+                       ended with the edit. The best way to cut silences, \
                        hesitations or bad takes."
     )]
     async fn cut_ranges(&self, Parameters(args): Parameters<CutRangesArgs>) -> CallToolResult {
@@ -503,8 +504,12 @@ impl KadraServer {
     #[tool(
         description = "Replace what the video track shows between two times, for example one \
                        scene, without rebuilding the edit. The clips there are cut at the \
-                       bounds. Returns the new clip. When the duration changes (ripple), call \
-                       add_captions with start and end to redo the captions of that part only."
+                       bounds. Returns the new clip, and in touched what changed around it: \
+                       clips removed, cut (added is the second half of a split clip), the \
+                       number of clips only moved, and the sound effects kept under the new \
+                       picture: check that they still match it. When the duration changes \
+                       (ripple), call add_captions with start and end to redo the captions of \
+                       that part only."
     )]
     async fn replace_range(
         &self,

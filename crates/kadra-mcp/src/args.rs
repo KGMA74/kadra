@@ -130,8 +130,8 @@ pub enum RangeFitArg {
     /// Keep only its beginning; refused if it is too short.
     Trim,
 
-    /// Keep it whole and shift what follows on every track, music excepted. The voice is
-    /// paused or cut at the end of the range.
+    /// Keep it whole and shift what follows on every track; music does not shift, see
+    /// trim_music. The voice is paused or cut at the end of the range.
     Ripple,
 }
 
@@ -154,6 +154,11 @@ pub struct ReplaceRangeArgs {
 
     /// Default: the main video track.
     pub track_id: Option<Uuid>,
+
+    /// End the music with the edit, with a fade out. Default: only when the edit gets shorter
+    /// and the music ended with it. true: whenever it goes past the end; false: never.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trim_music: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

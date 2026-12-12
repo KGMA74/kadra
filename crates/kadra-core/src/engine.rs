@@ -41,7 +41,7 @@ use crate::{
     render::{self, mix::MixReport, Quality},
     speech::{self, CaptionLimits, Finding},
     storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR, TRANSCRIPTS_DIR},
-    styles,
+    styles, touched,
     transcribe::{Hints, Transcript, Whisper, Word},
     Error, Result,
 };
@@ -318,14 +318,25 @@ impl Engine {
         self.change(|editor| {
             let before = track_ids(&editor.project);
             let markers: Vec<Uuid> = editor.project.markers.iter().map(|m| m.id).collect();
+            let replaced = match intent {
+                EditIntent::ReplaceRange { start, end, .. } => {
+                    Some(((start, end), editor.project.clone()))
+                }
+                _ => None,
+            };
+
             let (command, clip_id) = intent.into_command(&editor.project)?;
             let label = editor
                 .history
                 .execute(&mut editor.project, command, origin)?;
 
+            let touched = replaced
+                .map(|(range, old)| touched::compare(&old, &editor.project, range, clip_id));
+
             Ok(EditOutcome {
                 label,
                 clip_id,
+                touched,
                 track_id: new_tracks(&editor.project, &before).first().copied(),
                 marker_id: editor
                     .project

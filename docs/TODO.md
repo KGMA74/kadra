@@ -112,7 +112,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 
 ## 19. Retours du 12 décembre
 - [ ] Générateur de scènes natif : carte, écran de téléphone, liste de points (ne plus dépendre d'un script externe)
-- [ ] `replace_range` en ripple : raccourcir la musique avec un fondu (`trim_music`) et renvoyer la liste des clips touchés (bruitages décalés ou coupés)
+- [x] `replace_range` en ripple : raccourcir la musique avec un fondu (`trim_music`) et renvoyer la liste des clips touchés (bruitages décalés ou coupés)
 - [ ] `fix_transcript` : normaliser la ponctuation (« ? » orphelin, majuscules en milieu de phrase)
 - [ ] FPS du projet : indiquer d'où vient la valeur dans `get_project` et permettre de la fixer avec `set_project`
 - [ ] `import_media` : une seule approbation pour plusieurs fichiers hors dossier projet

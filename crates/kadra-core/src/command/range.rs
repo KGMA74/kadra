@@ -3,16 +3,21 @@
 use super::*;
 use crate::model::Marker;
 
+/// Fondu d'une musique arrêtée avant sa fin, en secondes.
+const MUSIC_FADE: f64 = 1.5;
+
 /// Pistes et repères après une modification.
 type Outcome = (Vec<(Uuid, Vec<Clip>)>, Vec<Marker>);
 
 /// Remplace ce que montre une piste entre deux instants. Si le nouveau clip n'a pas la durée
-/// du passage, la suite de toutes les pistes se décale d'autant ; la musique reste entière.
+/// du passage, la suite de toutes les pistes se décale d'autant. La musique ne se décale pas,
+/// mais peut être raccourcie pour finir avec le montage : voir [`shorten_music`].
 pub struct ReplaceRange {
     track_id: Uuid,
     start: f64,
     end: f64,
     clip: Clip,
+    trim_music: Option<bool>,
 
     /// Gardé pour que `redo` retrouve les mêmes identifiants.
     result: Option<Outcome>,
@@ -21,12 +26,18 @@ pub struct ReplaceRange {
 }
 
 impl ReplaceRange {
-    pub fn new(track_id: Uuid, (start, end): (f64, f64), clip: Clip) -> Self {
+    pub fn new(
+        track_id: Uuid,
+        (start, end): (f64, f64),
+        clip: Clip,
+        trim_music: Option<bool>,
+    ) -> Self {
         Self {
             track_id,
             start,
             end,
             clip,
+            trim_music,
             result: None,
             saved: Saved::default(),
             markers: Vec::new(),
@@ -37,7 +48,7 @@ impl ReplaceRange {
         let shift = self.clip.duration() - (self.end - self.start);
         let moves = shift.abs() > EPSILON;
 
-        let tracks = project
+        let mut tracks: Vec<(Uuid, Vec<Clip>)> = project
             .tracks
             .iter()
             .filter(|t| {
@@ -56,6 +67,8 @@ impl ReplaceRange {
                 (t.id, clips)
             })
             .collect();
+
+        tracks.extend(shorten_music(project, &tracks, self.trim_music));
 
         let mut markers = project.markers.clone();
         for marker in &mut markers {
@@ -138,6 +151,60 @@ impl EditCommand for ReplaceRange {
     fn label(&self) -> String {
         "Remplacer un passage".into()
     }
+}
+
+/// Musiques à raccourcir pour finir avec le montage, dont les pistes `edited` ont changé.
+///
+/// Sans consigne (`wanted`), seulement si le montage raccourcit et que la musique finissait
+/// avec lui : une musique qui dépassait déjà était voulue ainsi.
+pub(super) fn shorten_music(
+    project: &Project,
+    edited: &[(Uuid, Vec<Clip>)],
+    wanted: Option<bool>,
+) -> Vec<(Uuid, Vec<Clip>)> {
+    let last = |clips: &[Clip]| clips.iter().map(Clip::end).fold(0.0, f64::max);
+    let picture = || project.tracks.iter().filter(|t| t.role != TrackRole::Music);
+
+    let old_end = picture().map(Track::end).fold(0.0, f64::max);
+    let new_end = picture()
+        .map(|t| {
+            let clips = edited.iter().find(|(id, _)| *id == t.id);
+            clips.map_or_else(|| t.end(), |(_, clips)| last(clips))
+        })
+        .fold(0.0, f64::max);
+
+    let chosen = |track: &&Track| match wanted {
+        Some(wanted) => wanted,
+        None => !track.locked && new_end < old_end - EPSILON && track.end() <= old_end + 0.05,
+    };
+
+    project
+        .tracks
+        .iter()
+        .filter(|t| t.role == TrackRole::Music && t.end() > new_end + EPSILON)
+        .filter(chosen)
+        .map(|t| (t.id, end_at(&t.clips, new_end)))
+        .collect()
+}
+
+/// Arrête des clips à `time`, le dernier en fondu.
+fn end_at(clips: &[Clip], time: f64) -> Vec<Clip> {
+    clips
+        .iter()
+        .filter(|clip| time - clip.start >= MIN_CLIP_DURATION)
+        .map(|clip| {
+            if clip.end() <= time + EPSILON {
+                return clip.clone();
+            }
+
+            let mut clip = Clip {
+                fade_out: clip.fade_out.max(MUSIC_FADE),
+                ..clip.before(time)
+            };
+            clip.fit_fades();
+            clip
+        })
+        .collect()
 }
 
 /// Écarte la suite d'une piste pour faire de la place à `at`. Un texte à cheval reste

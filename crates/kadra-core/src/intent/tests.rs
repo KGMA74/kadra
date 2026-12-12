@@ -268,6 +268,99 @@ fn replace_range_shifts_what_follows() {
 }
 
 #[test]
+fn replace_range_ends_the_music_with_the_edit() {
+    use serde_json::json;
+    let mut start = sample();
+    let media = start.media[0].id;
+    let end = start.tracks[1].end();
+
+    // Une musique qui finit avec le montage.
+    let music = &mut start.tracks[3];
+    music.clips.truncate(1);
+    let clip = &mut music.clips[0];
+    (clip.start, clip.in_point, clip.out_point, clip.fade_out) = (0.0, 0.0, end, 0.0);
+
+    let after = |trim: Option<bool>, in_point: f64| {
+        let mut p = start.clone();
+        let intent = json!({"type": "replace_range", "start": 3.0, "end": 5.0, "fit": "ripple",
+                            "media_id": media, "in_point": in_point, "trim_music": trim});
+        run(&mut p, intent).unwrap();
+        p
+    };
+
+    // Une seconde de moins : la musique suit, en fondu.
+    let shorter = after(None, 19.0);
+    let music = &shorter.tracks[3].clips[0];
+    assert_eq!((music.end(), music.fade_out), (end - 1.0, 1.5));
+    assert_eq!(shorter.duration(), end - 1.0);
+    assert_eq!(after(Some(false), 19.0).tracks[3], start.tracks[3]);
+
+    // Une seconde de plus : rien à couper.
+    assert_eq!(after(Some(true), 17.0).tracks[3], start.tracks[3]);
+
+    // Une musique qui dépassait n'est raccourcie que sur demande.
+    start.tracks[3].clips[0].out_point = end + 4.0;
+    let after = |trim: Option<bool>| {
+        let mut p = start.clone();
+        let intent = json!({"type": "replace_range", "start": 3.0, "end": 5.0, "fit": "ripple",
+                            "media_id": media, "in_point": 19.0, "trim_music": trim});
+        run(&mut p, intent).unwrap();
+        p.tracks[3].end()
+    };
+    assert_eq!((after(None), after(Some(true))), (end + 4.0, end - 1.0));
+}
+
+#[test]
+fn replace_range_tells_what_it_touched() {
+    use crate::touched::{compare, ClipChange};
+    use serde_json::json;
+
+    let mut start = sample();
+    let media = start.media[0].id;
+    let sound = start.media[1].id;
+    run(
+        &mut start,
+        json!({"type": "add_track", "kind": "audio", "name": "Bruitages"}),
+    )
+    .unwrap();
+    let effects = start
+        .tracks
+        .iter()
+        .find(|t| t.name == "Bruitages")
+        .unwrap()
+        .id;
+
+    // Dans le passage, dans la partie perdue, à cheval sur elle, puis après.
+    for (at, length) in [(3.1, 0.2), (4.2, 0.2), (4.5, 1.0), (7.0, 0.5)] {
+        run(
+            &mut start,
+            json!({"type": "add_clip", "media_id": sound, "track_id": effects,
+                               "start": at, "in_point": 0.0, "out_point": length}),
+        )
+        .unwrap();
+    }
+
+    let mut after = start.clone();
+    let intent = json!({"type": "replace_range", "start": 3.0, "end": 5.0, "fit": "ripple",
+                        "media_id": media, "in_point": 19.0});
+    let inserted = run(&mut after, intent).unwrap();
+    let touched = compare(&start, &after, (3.0, 5.0), inserted);
+
+    let changes: Vec<ClipChange> = touched
+        .clips
+        .iter()
+        .filter(|c| c.track == "Bruitages")
+        .map(|c| c.change)
+        .collect();
+    assert_eq!(
+        changes,
+        [ClipChange::Kept, ClipChange::Cut, ClipChange::Removed]
+    );
+    assert!(touched.moved >= 1);
+    assert!(touched.clips.iter().all(|c| Some(c.clip_id) != inserted));
+}
+
+#[test]
 fn replace_media_keeps_the_place() {
     use serde_json::json;
     let mut p = sample();
