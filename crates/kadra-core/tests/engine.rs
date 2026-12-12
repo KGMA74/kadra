@@ -999,6 +999,21 @@ async fn real_voice() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn importing_never_changes_the_frame_rate() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().unwrap();
+    let film = temp.path().join("film.mp4");
+    let args = "-f lavfi -i testsrc=s=320x180:r=60:d=1 -pix_fmt yuv420p -c:v libx264";
+    generate(&film, &args.split_whitespace().collect::<Vec<_>>());
+
+    let engine = open(ffmpeg, &temp.path().join("projet"));
+    let film = engine.import_media(&film, Origin::Ui).await.unwrap();
+    edit(&engine, json!({ "type": "add_clip", "media_id": film.id }));
+
+    assert_eq!((film.fps, engine.state().project.fps), (60.0, 30));
+}
+
 #[tokio::test]
 async fn music_goes_down_under_the_voice() {
     let Some(ffmpeg) = ffmpeg() else { return };

@@ -271,7 +271,10 @@ impl KadraServer {
                        1, framing cover (zoom 1, centered), transform neutral (x 0, y 0, scale \
                        1, rotation 0, opacity 1), no keyframes, neutral effects, no transition, \
                        text null. A text leaves out what its track's text_style already says, \
-                       then the defaults of add_text. Times are rounded to the millisecond.",
+                       then the defaults of add_text. Times are rounded to the millisecond. \
+                       The fps of the project is its own: 30 unless create_project, set_project \
+                       or the user chose another. Importing a media never changes it; the fps \
+                       of each media is that of its file.",
         annotations(read_only_hint = true)
     )]
     async fn get_project(&self, Parameters(args): Parameters<ProjectArgs>) -> CallToolResult {
@@ -803,7 +806,10 @@ impl KadraServer {
         self.edit("set_publish", summary, args).await
     }
 
-    #[tool(description = "Change the name, frame rate or canvas size of the project.")]
+    #[tool(
+        description = "Change the name, frame rate (fps) or canvas size of the project. Missing \
+                         values do not change."
+    )]
     async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
         self.edit("set_project", String::new(), args).await
     }

@@ -127,6 +127,7 @@ fn summary(project: &Project) -> Value {
                 "id": item.id,
                 "path": item.path,
                 "duration": item.duration,
+                "fps": item.fps,
                 "has_video": item.has_video(),
                 "has_audio": item.has_audio,
                 "clips": project.uses_of(item.id),
