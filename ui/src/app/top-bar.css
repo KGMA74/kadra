@@ -78,6 +78,10 @@ ul {
   background: var(--ok);
 }
 
+.pill.update {
+  color: var(--accent);
+}
+
 .pill.error {
   color: var(--danger);
 }

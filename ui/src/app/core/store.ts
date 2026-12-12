@@ -19,6 +19,7 @@ import {
   ProjectState,
   Property,
   Track,
+  UpdateInfo,
 } from './models';
 import { decimal, engineText, lang, t } from './i18n';
 import { keyAt, keysOf, valueAt, withKey } from './motion';
@@ -81,6 +82,9 @@ export class EditorStore {
   readonly selectedIds = signal<readonly string[]>([]);
   readonly menu = signal<Menu | null>(null);
   readonly question = signal<Question | null>(null);
+  /** Nouvelle version disponible, et sa progression pendant l'installation. */
+  readonly update = signal<UpdateInfo | null>(null);
+  readonly updateProgress = signal<number | null>(null);
 
   /** Endroit où choisir un emoji. */
   readonly emojiPicker = signal<{ x: number; y: number } | null>(null);
@@ -142,6 +146,7 @@ export class EditorStore {
       ),
       this.backend.on('mcp-activity', () => this.markMcpActive()),
       this.backend.on('mcp-info', (info) => this.mcp.set(info)),
+      this.backend.on('update-progress', (p) => this.updateProgress.set(p)),
       this.backend.onFileDrop((drop) => {
         this.fileOver.set(drop.type === 'over');
         if (drop.type === 'drop') void this.importFiles(drop.paths);
@@ -155,6 +160,29 @@ export class EditorStore {
       this.jobs.set(await this.backend.listJobs());
       this.journal.set(await this.backend.mcpJournal());
       await this.refreshMcp();
+    });
+
+    // Sans attendre : la page est prête, GitHub peut répondre lentement.
+    void this.backend
+      .checkUpdate()
+      .then((update) => this.update.set(update))
+      .catch(() => undefined);
+  }
+
+  installUpdate(): void {
+    const update = this.update();
+    if (!update) return;
+
+    this.question.set({
+      title: t('Installer Kadra {v} ?', { v: update.version }),
+      detail: update.notes?.trim() || t('Le projet est enregistré, puis Kadra redémarre.'),
+      ok: t('Installer et redémarrer'),
+      action: () => {
+        this.updateProgress.set(0);
+        void this.attempt(() => this.backend.installUpdate()).finally(() =>
+          this.updateProgress.set(null),
+        );
+      },
     });
   }
 

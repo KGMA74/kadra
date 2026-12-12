@@ -14,6 +14,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  UpdateInfo,
   Shorts,
   Sound,
   MediaItem,
@@ -32,6 +33,7 @@ export interface Events {
   'confirm-closed': string;
   'mcp-activity': null;
   'mcp-info': McpInfo;
+  'update-progress': number;
   'chat-event': ChatEvent;
 }
 
@@ -78,6 +80,8 @@ export class Backend {
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
   openPublishSite = (site: 'youtube' | 'tiktok') => invoke<void>('open_publish_site', { site });
+  checkUpdate = () => invoke<UpdateInfo | null>('check_update');
+  installUpdate = () => invoke<void>('install_update');
   listTemplates = (lang: Lang) => invoke<TemplateInfo[]>('list_templates', { lang });
   saveTemplate = (name: string) => invoke<TemplateInfo>('save_template', { name });
   removeTemplate = (id: string) => invoke<void>('remove_template', { id });

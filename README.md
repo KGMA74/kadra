@@ -12,7 +12,8 @@ gives Claude the same commands as you, on the same timeline, right before your e
 **English** · [Français](README.fr.md)
 
 [![MIT License](https://img.shields.io/badge/license-MIT-5b8def)](LICENSE)
-![Windows 11](https://img.shields.io/badge/Windows-11-5b8def)
+[![CI](https://github.com/KGMA74/kadra/actions/workflows/ci.yml/badge.svg)](https://github.com/KGMA74/kadra/actions/workflows/ci.yml)
+![Windows · macOS · Linux](https://img.shields.io/badge/Windows_·_macOS_·_Linux-5b8def)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.95-b7410e?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Angular 21](https://img.shields.io/badge/Angular-21-dd0031?logo=angular&logoColor=white)](https://angular.dev)
@@ -59,14 +60,24 @@ gives Claude the same commands as you, on the same timeline, right before your e
 
 ## Installation
 
-Tested on Windows 11. You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and
-[PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows).
+Installers for Windows, macOS (Apple Silicon) and Linux (AppImage, .deb) are built by
+GitHub Actions for each version and published on the
+[Releases](https://github.com/KGMA74/kadra/releases) page. An installed Kadra checks for a
+newer version at startup and offers to install it; nothing is installed without your click.
 
-```powershell
+### From source
+
+Used daily on Windows 11; macOS and Linux are built and tested by the CI. You need
+[Rust](https://rustup.rs) and [Node.js](https://nodejs.org), plus
+[PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)
+on Windows or the [Tauri system packages](https://tauri.app/start/prerequisites/) on Linux.
+
+```sh
 git clone https://github.com/KGMA74/kadra.git
 cd kadra
 npm install
-npm run setup   # interface dependencies and ffmpeg
+npm run setup        # Windows: interface dependencies and ffmpeg
+npm run setup:unix   # macOS and Linux
 npm run dev
 ```
 
@@ -81,7 +92,8 @@ pwsh scripts/fetch-whisper.ps1
 
 <br>
 
-It is created in `target/release/bundle/nsis`.
+It is created in `target/release/bundle` (`nsis` on Windows, `dmg` on macOS, `appimage` and
+`deb` on Linux). Publishing a version is described in [docs/RELEASE.md](docs/RELEASE.md).
 
 ```powershell
 npm run build                                                 # without whisper

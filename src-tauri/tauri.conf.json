@@ -49,5 +49,16 @@
       "icons/icon.ico"
     ],
     "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5NURGNEZFNENCQjY1Q0EKUldUS1pidE0vdlJkU1dKV2dvRlBaWjZNVnpIeXI1c2ZUd3dPcGdkUWlTYzVSdWt0Q0hQSWt6c3QK",
+      "endpoints": [
+        "https://github.com/KGMA74/kadra/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

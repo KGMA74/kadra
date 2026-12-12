@@ -203,6 +203,12 @@ export interface Project {
   publish: Publish;
 }
 
+/** Version de Kadra plus récente que celle-ci. */
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}
+
 /** Ce qu'on colle sur YouTube et TikTok. Hashtags sans `#`. */
 export interface Publish {
   title: string;

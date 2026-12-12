@@ -63,6 +63,20 @@
   <k-icon name="redo" />
 </button>
 
+@if (store.update(); as update) {
+  <button
+    class="btn ghost pill update"
+    [disabled]="store.updateProgress() !== null"
+    (click)="store.installUpdate()"
+  >
+    @if (store.updateProgress() !== null) {
+      {{ 'Mise à jour… {p} %' | t: { p: round((store.updateProgress() ?? 0) * 100) } }}
+    } @else {
+      {{ 'Kadra {v} est disponible' | t: { v: update.version } }}
+    }
+  </button>
+}
+
 <button class="btn ghost pill" [class]="mcp().state" (click)="store.dialog.set('mcp')">
   <span class="dot"></span>{{ mcp().label }}
 </button>

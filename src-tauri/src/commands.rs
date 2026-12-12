@@ -33,7 +33,7 @@ impl<E: std::fmt::Display> From<E> for UiError {
     }
 }
 
-type Reply<T> = Result<T, UiError>;
+pub type Reply<T> = Result<T, UiError>;
 
 #[derive(Serialize)]
 pub struct Startup {

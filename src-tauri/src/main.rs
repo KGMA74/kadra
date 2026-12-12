@@ -7,6 +7,7 @@ mod events;
 mod mcp;
 mod settings;
 mod splash;
+mod update;
 
 use std::{
     path::{Path, PathBuf},
@@ -55,6 +56,8 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
         .setup(|app| {
             let begin = std::time::Instant::now();
             tracing::info!("setup : début");
@@ -94,6 +97,8 @@ fn main() {
             commands::pick_media,
             commands::pick_project,
             commands::open_publish_site,
+            update::check_update,
+            update::install_update,
             commands::list_templates,
             commands::save_template,
             commands::remove_template,

@@ -90,6 +90,13 @@ class FakeBackend {
 
   readonly created: string[] = [];
   readonly savedTemplates: string[] = [];
+  update: { version: string; notes: string | null } | null = null;
+  installs = 0;
+  checkUpdate = () => Promise.resolve(this.update);
+  installUpdate = () => {
+    this.installs++;
+    return Promise.resolve();
+  };
   listTemplates = () =>
     Promise.resolve([
       {
@@ -479,6 +486,23 @@ describe('App', () => {
     await settle();
     expect(backend.created).toEqual(['tutorial']);
     expect(element.querySelector('k-project-dialog')).toBeNull();
+  });
+
+  it('propose la nouvelle version et l’installe après confirmation', async () => {
+    backend.update = { version: '0.2.0', notes: 'Plus rapide.' };
+    await store.init();
+    await settle();
+
+    const button = element.querySelector('k-top-bar .update') as HTMLButtonElement;
+    expect(button.textContent).toContain('Kadra 0.2.0 est disponible');
+
+    button.click();
+    await settle();
+    expect(store.question()?.detail).toBe('Plus rapide.');
+
+    store.question()?.action();
+    await settle();
+    expect(backend.installs).toBe(1);
   });
 
   it('prépare la publication et vérifie la vidéo', async () => {

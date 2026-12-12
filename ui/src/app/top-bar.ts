@@ -21,6 +21,7 @@ export class TopBar {
 
   protected readonly menu = signal(false);
   protected readonly time = formatTime;
+  protected readonly round = Math.round;
 
   constructor() {
     // Un autre projet, ou Claude qui vient d'agir : les shorts ont pu changer.

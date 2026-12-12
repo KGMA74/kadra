@@ -291,6 +291,13 @@ export const EN: Record<string, string> = {
   'Nouvel export': 'New export',
   échec: 'failed',
 
+  // --- Mises à jour ----------------------------------------------------------------
+  'Installer Kadra {v} ?': 'Install Kadra {v}?',
+  'Le projet est enregistré, puis Kadra redémarre.': 'The project is saved, then Kadra restarts.',
+  'Installer et redémarrer': 'Install and restart',
+  'Mise à jour… {p} %': 'Updating… {p}%',
+  'Kadra {v} est disponible': 'Kadra {v} is available',
+
   // --- Publication -----------------------------------------------------------------
   'Publier…': 'Publish…',
   'Titre, description et hashtags…': 'Title, description and hashtags…',

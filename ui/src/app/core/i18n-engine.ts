@@ -241,6 +241,7 @@ const MESSAGES: [string, string][] = [
   ['la description fait {} caractères au plus', 'the description has at most {} characters'],
   ['{} hashtags au plus, de 100 caractères chacun', 'at most {} hashtags, of 100 characters each'],
   ['site inconnu', 'unknown site'],
+  ['aucune mise à jour à installer', 'no update to install'],
 
   // --- Discussion avec Claude ------------------------------------------------------
   ['Claude répond encore.', 'Claude is still answering.'],
