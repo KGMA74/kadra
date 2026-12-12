@@ -52,6 +52,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 | **Scènes animées** | Titres, compteurs, graphiques et formes, dessinés par Kadra d'après la description de Claude |
 | **Shorts** | D'une vidéo longue, plusieurs shorts, chacun dans son propre projet |
 | **Discussion** | Un onglet pour parler à Claude dans Kadra, via Claude Code |
+| **Modèles** | Partir d'un tutoriel, d'un top 3 ou d'un avant/après, ou enregistrer son projet comme modèle |
 | **Langues** | Interface en français ou en anglais |
 | **Export** | Shorts 1080×1920 ou YouTube 1920×1080, en H.264/AAC |
 

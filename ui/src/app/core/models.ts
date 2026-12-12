@@ -171,6 +171,17 @@ export interface ShortProject {
   duration: number;
 }
 
+/** Modèle de projet : livré avec Kadra, ou enregistré par l'utilisateur. */
+export interface TemplateInfo {
+  id: string;
+  name: string;
+  description: string;
+  built_in: boolean;
+  width: number;
+  height: number;
+  texts: number;
+}
+
 export interface Shorts {
   shorts: ShortProject[];
 

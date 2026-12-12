@@ -13,7 +13,7 @@ use std::{
     sync::Arc,
 };
 
-use kadra_core::{ffmpeg::Ffmpeg, Engine};
+use kadra_core::{ffmpeg::Ffmpeg, template::Templates, Engine};
 use tauri::{webview::PageLoadEvent, AppHandle, Manager, RunEvent};
 
 use crate::{
@@ -26,6 +26,7 @@ pub struct App {
     pub settings: SettingsStore,
     pub mcp: Mcp,
     pub chat: chat::Chat,
+    pub templates: Templates,
 
     /// Problème survenu au démarrage, à montrer dans l'UI.
     pub startup_error: Option<String>,
@@ -92,6 +93,10 @@ fn main() {
             commands::chat_reset,
             commands::pick_media,
             commands::pick_project,
+            commands::list_templates,
+            commands::save_template,
+            commands::remove_template,
+            commands::new_from_template,
             commands::save_project,
             commands::speech,
             commands::transcribe_timeline,
@@ -192,6 +197,7 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
         settings,
         mcp,
         chat: chat::Chat::default(),
+        templates: Templates::new(handle.path().app_data_dir()?.join("templates")),
         startup_error,
     })
 }

@@ -86,6 +86,37 @@ class FakeBackend {
   };
   chatStop = () => Promise.resolve();
   listShorts = () => Promise.resolve({ shorts: [], parent: null });
+
+  readonly created: string[] = [];
+  readonly savedTemplates: string[] = [];
+  listTemplates = () =>
+    Promise.resolve([
+      {
+        id: 'tutorial',
+        name: 'Tutoriel',
+        description: 'Accroche en haut',
+        built_in: true,
+        width: 1080,
+        height: 1920,
+        texts: 1,
+      },
+    ]);
+  newFromTemplate = (id: string) => {
+    this.created.push(id);
+    return Promise.resolve(true);
+  };
+  saveTemplate = (name: string) => {
+    this.savedTemplates.push(name);
+    return Promise.resolve({
+      id: `user:${name}`,
+      name,
+      description: '',
+      built_in: false,
+      width: 1080,
+      height: 1920,
+      texts: 0,
+    });
+  };
   chatReset = () => Promise.resolve();
 
   onFileDrop = () => Promise.resolve();
@@ -428,6 +459,25 @@ describe('App', () => {
     await settle();
     expect(backend.answers).toEqual([['r1', true]]);
     expect(element.querySelector('dialog')).toBeNull();
+  });
+
+  it('crée un projet à partir d’un modèle et enregistre le sien', async () => {
+    (element.querySelector('k-top-bar button') as HTMLButtonElement).click();
+    await settle();
+
+    const page = element.querySelector('k-project-dialog') as HTMLElement;
+    expect(page.textContent).toContain('Tutoriel');
+
+    const input = page.querySelector('.save input') as HTMLInputElement;
+    input.value = 'Mes recettes';
+    (page.querySelector('.save button') as HTMLButtonElement).click();
+    await settle();
+    expect(backend.savedTemplates).toEqual(['Mes recettes']);
+
+    (page.querySelector('.template') as HTMLButtonElement).click();
+    await settle();
+    expect(backend.created).toEqual(['tutorial']);
+    expect(element.querySelector('k-project-dialog')).toBeNull();
   });
 
   it('donne la configuration de Claude avec le jeton', async () => {

@@ -52,6 +52,7 @@ gives Claude the same commands as you, on the same timeline, right before your e
 | **Animated scenes** | Titles, counters, charts and shapes, drawn by Kadra from Claude's description |
 | **Shorts** | Several shorts from one long video, each in its own project |
 | **Chat** | A tab to talk to Claude inside Kadra, through Claude Code |
+| **Templates** | Start from a tutorial, a top 3 or a before/after, or save your own project as a template |
 | **Languages** | English or French interface |
 | **Export** | Shorts 1080×1920 or YouTube 1920×1080, in H.264/AAC |
 

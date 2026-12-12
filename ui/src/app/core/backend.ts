@@ -20,7 +20,9 @@ import {
   ProjectState,
   Speech,
   Startup,
+  TemplateInfo,
 } from './models';
+import type { Lang } from './i18n';
 
 export interface Events {
   'project-changed': ProjectState;
@@ -75,6 +77,10 @@ export class Backend {
   chatReset = () => invoke<void>('chat_reset');
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
+  listTemplates = (lang: Lang) => invoke<TemplateInfo[]>('list_templates', { lang });
+  saveTemplate = (name: string) => invoke<TemplateInfo>('save_template', { name });
+  removeTemplate = (id: string) => invoke<void>('remove_template', { id });
+  newFromTemplate = (id: string, lang: Lang) => invoke<boolean>('new_from_template', { id, lang });
   saveProject = () => invoke<void>('save_project');
   speech = () => invoke<Speech>('speech');
   transcribeTimeline = () => invoke<void>('transcribe_timeline');

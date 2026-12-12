@@ -13,13 +13,14 @@ import {
   JournalEntry,
   McpInfo,
   Shorts,
+  TemplateInfo,
   Sound,
   MediaItem,
   ProjectState,
   Property,
   Track,
 } from './models';
-import { decimal, engineText, t } from './i18n';
+import { decimal, engineText, lang, t } from './i18n';
 import { keyAt, keysOf, valueAt, withKey } from './motion';
 import { pasteTime } from './timeline-math';
 
@@ -86,13 +87,14 @@ export class EditorStore {
   readonly jobs = signal<Job[]>([]);
   readonly journal = signal<JournalEntry[]>([]);
   readonly shorts = signal<Shorts>({ shorts: [], parent: null });
+  readonly templates = signal<TemplateInfo[]>([]);
   readonly confirmations = signal<ConfirmRequest[]>([]);
   readonly mcp = signal<McpInfo | null>(null);
   readonly mcpActive = signal(false);
   /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
-  readonly dialog = signal<'export' | 'mcp' | 'record' | 'sounds' | null>(null);
+  readonly dialog = signal<'export' | 'mcp' | 'record' | 'sounds' | 'projects' | null>(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
@@ -455,6 +457,39 @@ export class EditorStore {
 
   async openProject(): Promise<void> {
     await this.attempt(() => this.backend.pickProject());
+  }
+
+  // --- Modèles de projets ------------------------------------------------
+
+  async refreshTemplates(): Promise<void> {
+    const templates = await this.attempt(() => this.backend.listTemplates(lang()));
+    if (templates) this.templates.set(templates);
+  }
+
+  /** Vrai si le projet a été créé et ouvert. */
+  async createFromTemplate(template: TemplateInfo): Promise<boolean> {
+    const created = await this.attempt(() => this.backend.newFromTemplate(template.id, lang()));
+    return created === true;
+  }
+
+  async saveTemplate(name: string): Promise<void> {
+    const saved = await this.attempt(() => this.backend.saveTemplate(name));
+    if (!saved) return;
+
+    this.toast(t('Modèle « {name} » enregistré', { name: saved.name }));
+    await this.refreshTemplates();
+  }
+
+  removeTemplate(template: TemplateInfo): void {
+    this.question.set({
+      title: t('Supprimer le modèle « {name} » ?', { name: template.name }),
+      detail: t('Les projets déjà créés avec lui ne changent pas.'),
+      ok: t('Supprimer'),
+      action: async () => {
+        await this.attempt(() => this.backend.removeTemplate(template.id));
+        await this.refreshTemplates();
+      },
+    });
   }
 
   async refreshShorts(): Promise<void> {

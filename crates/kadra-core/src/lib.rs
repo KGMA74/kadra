@@ -17,6 +17,7 @@ pub mod speech;
 pub mod storage;
 pub mod styles;
 pub mod synth;
+pub mod template;
 pub mod transcribe;
 
 pub use engine::Engine;

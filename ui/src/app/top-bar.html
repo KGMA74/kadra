@@ -1,4 +1,4 @@
-<button class="btn ghost" [title]="'Ouvrir ou créer un projet' | t" (click)="store.openProject()">
+<button class="btn ghost" [title]="'Projets et modèles' | t" (click)="store.dialog.set('projects')">
   <strong>{{ store.project()?.name }}</strong>
   <k-icon name="down" [size]="12" />
 </button>

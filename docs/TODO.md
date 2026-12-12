@@ -94,7 +94,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 ## 17. Diffusion
 - [x] Interface en anglais : langue du système par défaut, choix dans les réglages du projet
 - [x] README en anglais par défaut, version française dans README.fr.md
-- [ ] Modèles de projets
+- [x] Modèles de projets : tutoriel, top 3, avant/après, ou les siens
 - [ ] Publication sur YouTube et TikTok
 - [ ] Installeur sur GitHub, mises à jour automatiques
 - [ ] Version Mac et Linux

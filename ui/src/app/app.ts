@@ -15,6 +15,7 @@ import { MediaLibrary } from './media-library';
 import { Modal } from './modal';
 import { Preview } from './preview';
 import { Recorder } from './recorder';
+import { ProjectDialog } from './project-dialog';
 import { SoundDialog } from './sound-dialog';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
@@ -38,6 +39,7 @@ import { engineText, T } from './core/i18n';
     Preview,
     Recorder,
     SoundDialog,
+    ProjectDialog,
     Timeline,
     TopBar,
     TranscriptPanel,

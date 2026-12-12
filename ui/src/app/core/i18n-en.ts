@@ -1,7 +1,6 @@
 /** Textes de l'interface en anglais, rangés par leur version française. */
 export const EN: Record<string, string> = {
   // --- Barre du haut, projet -------------------------------------------------
-  'Ouvrir ou créer un projet': 'Open or create a project',
   'Nom du projet': 'Project name',
   Annuler: 'Undo',
   Rétablir: 'Redo',
@@ -30,6 +29,25 @@ export const EN: Record<string, string> = {
   'Ouvrir le dossier': 'Open folder',
   Langue: 'Language',
   Nom: 'Name',
+
+  // --- Projets et modèles ---------------------------------------------------------
+  'Projets et modèles': 'Projects and templates',
+  Projets: 'Projects',
+  'Ouvrir ou créer un projet…': 'Open or create a project…',
+  'Nouveau projet à partir d’un modèle': 'New project from a template',
+  'Choisissez un modèle, puis le dossier du nouveau projet.':
+    'Pick a template, then the folder of the new project.',
+  'Votre modèle': 'Your template',
+  'Supprimer le modèle {name}': 'Delete template {name}',
+  'Enregistrer ce projet comme modèle': 'Save this project as a template',
+  'Le format, les pistes, les textes et le texte du prompteur sont gardés, pas les médias.':
+    'The format, tracks, texts and teleprompter text are kept, not the media.',
+  'Nom du modèle': 'Template name',
+  'Enregistrer le modèle': 'Save template',
+  'Modèle « {name} » enregistré': 'Template “{name}” saved',
+  'Supprimer le modèle « {name} » ?': 'Delete template “{name}”?',
+  'Les projets déjà créés avec lui ne changent pas.':
+    'Projects already made with it do not change.',
 
   // --- Médias -----------------------------------------------------------------
   Médias: 'Media',

@@ -232,6 +232,10 @@ const MESSAGES: [string, string][] = [
   ["précise media_id ou clip_id, l'un des deux", 'give media_id or clip_id, one of the two'],
   ['demande de 1 à {} images à la fois', 'ask for 1 to {} frames at a time'],
 
+  ['ce dossier contient déjà un projet Kadra', 'this folder already holds a Kadra project'],
+  ['modèle introuvable : {}', 'template not found: {}'],
+  ["le nom d'un modèle fait de 1 à {} caractères", 'a template name has 1 to {} characters'],
+
   // --- Discussion avec Claude ------------------------------------------------------
   ['Claude répond encore.', 'Claude is still answering.'],
   ['Claude Code ne démarre pas : {}', 'Claude Code does not start: {}'],

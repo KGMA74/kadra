@@ -10,6 +10,7 @@ use kadra_core::{
     model::MediaItem,
     render::{ExportOptions, Quality},
     synth::Sound,
+    template::{self, Lang, TemplateInfo},
 };
 
 use serde::Serialize;
@@ -162,6 +163,48 @@ pub async fn pick_project(handle: AppHandle, app: State<'_, App>) -> Reply<bool>
     };
 
     open_dir(&handle, &app, &folder.into_path()?).await?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn list_templates(app: State<'_, App>, lang: Lang) -> Vec<TemplateInfo> {
+    app.templates.list(lang)
+}
+
+/// Enregistre le projet ouvert comme modèle.
+#[tauri::command]
+pub fn save_template(app: State<'_, App>, name: String) -> Reply<TemplateInfo> {
+    Ok(app.templates.save(&app.engine.state().project, &name)?)
+}
+
+#[tauri::command]
+pub fn remove_template(app: State<'_, App>, id: String) -> Reply<()> {
+    Ok(app.templates.remove(&id)?)
+}
+
+/// Crée un projet à partir d'un modèle, dans un dossier choisi. Faux si l'utilisateur renonce.
+#[tauri::command]
+pub async fn new_from_template(
+    handle: AppHandle,
+    app: State<'_, App>,
+    id: String,
+    lang: Lang,
+) -> Reply<bool> {
+    let template = app.templates.get(&id, lang)?;
+
+    let (sender, receiver) = oneshot::channel();
+    handle.dialog().file().pick_folder(move |folder| {
+        let _ = sender.send(folder);
+    });
+
+    let Some(folder) = receiver.await? else {
+        return Ok(false);
+    };
+
+    let dir = folder.into_path()?;
+    template::create(&dir, &template)?;
+    open_dir(&handle, &app, &dir).await?;
+
     Ok(true)
 }
 

@@ -1,0 +1,59 @@
+<dialog kModal aria-labelledby="projects-title" (cancel)="close()">
+  <header>
+    <h2 id="projects-title">{{ 'Projets' | t }}</h2>
+    <button class="btn" (click)="open()">{{ 'Ouvrir ou créer un projet…' | t }}</button>
+  </header>
+
+  <h3>{{ 'Nouveau projet à partir d’un modèle' | t }}</h3>
+  <p class="muted">{{ 'Choisissez un modèle, puis le dossier du nouveau projet.' | t }}</p>
+
+  <ul class="templates">
+    @for (template of store.templates(); track template.id) {
+      <li>
+        <button class="template" [disabled]="busy()" (click)="create(template)">
+          <strong>{{ template.name }}</strong>
+          <span class="muted">
+            {{ template.description || ('Votre modèle' | t) }} ·
+            <span class="num">{{ template.width }}×{{ template.height }}</span>
+          </span>
+        </button>
+
+        @if (!template.built_in) {
+          <button
+            class="btn ghost icon"
+            [title]="'Supprimer le modèle {name}' | t: { name: template.name }"
+            [attr.aria-label]="'Supprimer le modèle {name}' | t: { name: template.name }"
+            (click)="store.removeTemplate(template)"
+          >
+            <k-icon name="trash" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+
+  <h3>{{ 'Enregistrer ce projet comme modèle' | t }}</h3>
+  <p class="muted">
+    {{
+      'Le format, les pistes, les textes et le texte du prompteur sont gardés, pas les médias.' | t
+    }}
+  </p>
+
+  <div class="save">
+    <input
+      #name
+      type="text"
+      maxlength="60"
+      [attr.aria-label]="'Nom du modèle' | t"
+      [value]="store.project()?.name ?? ''"
+      (keydown.enter)="save(name.value)"
+    />
+    <button class="btn" [disabled]="busy()" (click)="save(name.value)">
+      {{ 'Enregistrer le modèle' | t }}
+    </button>
+  </div>
+
+  <div class="actions">
+    <button class="btn" (click)="close()">{{ 'Fermer' | t }}</button>
+  </div>
+</dialog>

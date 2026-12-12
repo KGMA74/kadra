@@ -1,0 +1,66 @@
+dialog {
+  width: min(560px, calc(100vw - 48px));
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+h3 {
+  margin: 18px 0 4px;
+  font-size: 13px;
+}
+
+p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.templates {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.templates li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.template {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.template:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.template span {
+  font-size: 12px;
+}
+
+.save {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.save input {
+  flex: 1;
+}
