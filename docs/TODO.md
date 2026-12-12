@@ -95,7 +95,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Interface en anglais : langue du système par défaut, choix dans les réglages du projet
 - [x] README en anglais par défaut, version française dans README.fr.md
 - [x] Modèles de projets : tutoriel, top 3, avant/après, ou les siens
-- [ ] Publication sur YouTube et TikTok
+- [x] Publication sur YouTube et TikTok, assistée : textes à coller, vérifications, pages d'envoi
 - [ ] Installeur sur GitHub, mises à jour automatiques
 - [ ] Version Mac et Linux
 

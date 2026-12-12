@@ -55,6 +55,7 @@ function state(revision: number, start = 0): ProjectState {
       height: 1920,
       media: [],
       script: '',
+      publish: { title: '', description: '', hashtags: ['cuisine'] },
       tracks: [
         { ...track, id: 't1', kind: 'text', name: 'Texte', clips: [clip] },
         { ...track, id: 't2', kind: 'video', name: 'Vidéo', clips: [] },
@@ -478,6 +479,22 @@ describe('App', () => {
     await settle();
     expect(backend.created).toEqual(['tutorial']);
     expect(element.querySelector('k-project-dialog')).toBeNull();
+  });
+
+  it('prépare la publication et vérifie la vidéo', async () => {
+    store.dialog.set('publish');
+    await settle();
+
+    const page = element.querySelector('k-publish-dialog') as HTMLElement;
+    expect(page.textContent).toContain('Format vertical 9:16');
+    expect(page.textContent).toContain('Pas encore de titre');
+    expect(page.textContent).toContain('Exportez d’abord la vidéo.');
+
+    const title = page.querySelector('input') as HTMLInputElement;
+    title.value = '  Trois astuces  ';
+    title.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(backend.edits.at(-1)).toEqual({ type: 'set_publish', title: '  Trois astuces  ' });
   });
 
   it('donne la configuration de Claude avec le jeton', async () => {

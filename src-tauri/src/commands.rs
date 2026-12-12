@@ -318,6 +318,19 @@ pub async fn reveal(handle: AppHandle, app: State<'_, App>, id: Uuid) -> Reply<(
     Ok(())
 }
 
+/// Ouvre la page d'envoi d'une vidéo, et seulement celle-là.
+#[tauri::command]
+pub fn open_publish_site(handle: AppHandle, site: String) -> Reply<()> {
+    let url = match site.as_str() {
+        "youtube" => "https://www.youtube.com/upload",
+        "tiktok" => "https://www.tiktok.com/upload",
+        _ => return Err("site inconnu".into()),
+    };
+
+    handle.opener().open_url(url, None::<&str>)?;
+    Ok(())
+}
+
 /// Montre le dossier du projet dans l'explorateur.
 #[tauri::command]
 pub async fn open_folder(handle: AppHandle, app: State<'_, App>) -> Reply<()> {

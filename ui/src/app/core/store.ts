@@ -94,7 +94,9 @@ export class EditorStore {
   /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
-  readonly dialog = signal<'export' | 'mcp' | 'record' | 'sounds' | 'projects' | null>(null);
+  readonly dialog = signal<'export' | 'mcp' | 'record' | 'sounds' | 'projects' | 'publish' | null>(
+    null,
+  );
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
@@ -453,6 +455,10 @@ export class EditorStore {
 
   addMedia(name: string, bytes: Uint8Array) {
     return this.attempt(() => this.backend.addMedia(name, bytes));
+  }
+
+  async openPublishSite(site: 'youtube' | 'tiktok'): Promise<void> {
+    await this.attempt(() => this.backend.openPublishSite(site));
   }
 
   async openProject(): Promise<void> {

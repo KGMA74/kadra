@@ -1,6 +1,7 @@
 //! Commandes sur le projet et ses médias.
 
 use super::*;
+use crate::model::Publish;
 
 pub struct ImportMedia {
     item: MediaItem,
@@ -120,6 +121,34 @@ impl EditCommand for SetScript {
 
     fn label(&self) -> String {
         "Écrire le texte du prompteur".into()
+    }
+}
+
+/// Titre, description et hashtags de publication.
+pub struct SetPublish {
+    publish: Publish,
+}
+
+impl SetPublish {
+    pub fn new(publish: Publish) -> Self {
+        Self { publish }
+    }
+}
+
+impl EditCommand for SetPublish {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        self.publish.validate()?;
+        std::mem::swap(&mut project.publish, &mut self.publish);
+        Ok(())
+    }
+
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        std::mem::swap(&mut project.publish, &mut self.publish);
+        Ok(())
+    }
+
+    fn label(&self) -> String {
+        "Préparer la publication".into()
     }
 }
 

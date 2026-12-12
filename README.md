@@ -16,7 +16,7 @@ gives Claude the same commands as you, on the same timeline, right before your e
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.95-b7410e?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Angular 21](https://img.shields.io/badge/Angular-21-dd0031?logo=angular&logoColor=white)](https://angular.dev)
-[![MCP](https://img.shields.io/badge/MCP-49_tools-4fb286)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/MCP-50_tools-4fb286)](https://modelcontextprotocol.io)
 
 [Features](#features) ·
 [Installation](#installation) ·
@@ -55,6 +55,7 @@ gives Claude the same commands as you, on the same timeline, right before your e
 | **Templates** | Start from a tutorial, a top 3 or a before/after, or save your own project as a template |
 | **Languages** | English or French interface |
 | **Export** | Shorts 1080×1920 or YouTube 1920×1080, in H.264/AAC |
+| **Publishing** | Title, description and hashtags ready to paste, checks, and the YouTube and TikTok upload pages one click away |
 
 ## Installation
 
@@ -108,7 +109,7 @@ Four request templates are included:
 | `long_to_shorts` | Pulls several shorts out of a long video |
 
 <details>
-<summary><b>The 49 MCP tools</b></summary>
+<summary><b>The 50 MCP tools</b></summary>
 
 <br>
 
@@ -121,7 +122,7 @@ Four request templates are included:
 | Picture | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` |
 | Text | `add_text` `update_text` `add_captions` |
 | Sound and voice | `set_audio` `clean_voice` `transcribe` `get_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
-| Export and tasks | `export` `get_job` `list_jobs` `cancel_job` |
+| Export and tasks | `export` `set_publish` `get_job` `list_jobs` `cancel_job` |
 
 </details>
 

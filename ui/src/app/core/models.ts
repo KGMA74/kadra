@@ -200,6 +200,14 @@ export interface Project {
 
   /** Texte à lire au prompteur. */
   script: string;
+  publish: Publish;
+}
+
+/** Ce qu'on colle sur YouTube et TikTok. Hashtags sans `#`. */
+export interface Publish {
+  title: string;
+  description: string;
+  hashtags: string[];
 }
 
 export interface ProjectState {
@@ -336,6 +344,7 @@ export type EditIntent =
   | { type: 'move_track'; track_id: string; index: number }
   | { type: 'set_project'; name?: string; fps?: number; width?: number; height?: number }
   | { type: 'set_script'; script: string }
+  | { type: 'set_publish'; title?: string; description?: string; hashtags?: string[] }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
 
 export interface EditOutcome {

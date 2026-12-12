@@ -33,3 +33,7 @@
 progress {
   margin-top: 8px;
 }
+
+.actions .publish {
+  margin-right: auto;
+}

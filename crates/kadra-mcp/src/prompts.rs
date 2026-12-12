@@ -64,4 +64,5 @@ with the picture, music lower than the voice.
 7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
 someone speaks, transcribe the voice and call add_captions, last of all.
 8. Check the result with get_frames at each cut and fix what is wrong.
+9. Write a title, a description and hashtags with set_publish.
 Finish with a short summary, and offer to export. Answer in my language.";

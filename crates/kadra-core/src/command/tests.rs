@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::{
     tests::{clip, media, sample, still, text_clip},
-    Fit, TransitionKind,
+    Fit, Publish, TransitionKind,
 };
 
 /// apply change l'état, undo le restaure, redo le rétablit.
@@ -420,6 +420,34 @@ fn script_is_written_and_restored() {
     let mut p = sample();
     let mut long = SetScript::new("a".repeat(20_001));
     assert!(long.apply(&mut p).is_err());
+}
+
+#[test]
+fn publish_info_is_written_and_restored() {
+    let publish = Publish {
+        title: "Trois astuces".into(),
+        description: "La troisième change tout.".into(),
+        hashtags: vec!["cuisine".into()],
+    };
+    let after = check(sample(), SetPublish::new(publish.clone()));
+    assert_eq!(after.publish, publish);
+
+    let too_long = Publish {
+        title: "a".repeat(101),
+        ..Publish::default()
+    };
+    assert!(SetPublish::new(too_long).apply(&mut sample()).is_err());
+}
+
+#[test]
+fn hashtags_are_cleaned() {
+    let publish = Publish {
+        hashtags: vec!["#Cuisine  #astuce".into(), "cuisine".into(), " ".into()],
+        ..Publish::default()
+    }
+    .normalized();
+
+    assert_eq!(publish.hashtags, ["Cuisine", "astuce"]);
 }
 
 #[test]

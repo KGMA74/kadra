@@ -93,6 +93,7 @@ fn main() {
             commands::chat_reset,
             commands::pick_media,
             commands::pick_project,
+            commands::open_publish_site,
             commands::list_templates,
             commands::save_template,
             commands::remove_template,

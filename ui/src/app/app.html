@@ -89,6 +89,9 @@
   @case ('projects') {
     <k-project-dialog />
   }
+  @case ('publish') {
+    <k-publish-dialog />
+  }
 }
 
 @for (request of store.confirmations(); track request.id) {

@@ -8,12 +8,12 @@ use crate::{
     command::{
         AddClip, AddText, AddTrack, Batch, CutRanges, EditCommand, MoveClip, MoveTrack,
         ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, SetAudio, SetEffects, SetFraming,
-        SetKeyframes, SetProject, SetScript, SetSpeed, SetTrack, SetTransform, SetTransition,
-        SplitClip, TrackSettings, TrimClip, UpdateText,
+        SetKeyframes, SetProject, SetPublish, SetScript, SetSpeed, SetTrack, SetTransform,
+        SetTransition, SplitClip, TrackSettings, TrimClip, UpdateText,
     },
     model::{
-        Animation, Clip, Easing, Fit, Framing, Keyframe, Project, Property, TextStyle, Track,
-        TrackKind, TrackRole, Transition, TransitionKind,
+        Animation, Clip, Easing, Fit, Framing, Keyframe, Project, Property, Publish, TextStyle,
+        Track, TrackKind, TrackRole, Transition, TransitionKind,
     },
     styles, Error, Result,
 };
@@ -182,6 +182,13 @@ pub enum EditIntent {
         script: String,
     },
 
+    /// Les champs absents ne changent pas.
+    SetPublish {
+        title: Option<String>,
+        description: Option<String>,
+        hashtags: Option<Vec<String>>,
+    },
+
     /// Retire des passages sur toutes les pistes (sauf la musique) et resserre.
     CutRanges {
         ranges: Vec<TimeRange>,
@@ -261,6 +268,7 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("move_track", &[&["track_id", "index"]]),
     ("set_project", &[&["name", "fps", "width", "height"]]),
     ("set_script", &[&["script"]]),
+    ("set_publish", &[&["title", "description", "hashtags"]]),
     ("cut_ranges", &[&["ranges"]]),
 ];
 
@@ -801,6 +809,21 @@ impl EditIntent {
             }
 
             Self::SetScript { script } => (Box::new(SetScript::new(script)), None),
+
+            Self::SetPublish {
+                title,
+                description,
+                hashtags,
+            } => {
+                let current = project.publish.clone();
+                let publish = Publish {
+                    title: title.unwrap_or(current.title),
+                    description: description.unwrap_or(current.description),
+                    hashtags: hashtags.unwrap_or(current.hashtags),
+                };
+
+                (Box::new(SetPublish::new(publish.normalized())), None)
+            }
 
             Self::CutRanges { ranges } => {
                 let ranges = ranges.iter().map(|r| (r.start, r.end)).collect();

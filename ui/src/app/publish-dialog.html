@@ -1,0 +1,86 @@
+<dialog kModal aria-labelledby="publish-title" (cancel)="close()">
+  <header>
+    <h2 id="publish-title">{{ 'Publier' | t }}</h2>
+    <span class="muted">{{
+      'Kadra prépare tout, vous envoyez la vidéo avec votre compte.' | t
+    }}</span>
+  </header>
+
+  <label class="field">
+    <span>
+      {{ 'Titre de la vidéo' | t }}
+      <span class="muted num">{{ publish().title.length }}/100</span>
+    </span>
+    <input
+      #title
+      type="text"
+      maxlength="100"
+      [value]="publish().title"
+      (blur)="save({ title: title.value })"
+    />
+  </label>
+
+  <label class="field">
+    <span>{{ 'Description' | t }}</span>
+    <textarea
+      #description
+      rows="3"
+      maxlength="4000"
+      [value]="publish().description"
+      (blur)="save({ description: description.value })"
+    ></textarea>
+  </label>
+
+  <label class="field">
+    <span>{{ 'Hashtags, séparés par des espaces' | t }}</span>
+    <input
+      #hashtags
+      type="text"
+      [value]="tags()"
+      (blur)="save({ hashtags: hashtags.value.split(' ') })"
+    />
+  </label>
+
+  <ul class="checks">
+    @for (check of checks(); track check.text) {
+      <li [class.warn]="!check.ok">
+        <span aria-hidden="true">{{ check.ok ? '✓' : '!' }}</span>
+        {{ check.text }}
+      </li>
+    }
+  </ul>
+
+  <div class="sites">
+    <section>
+      <h3>YouTube Shorts</h3>
+      <button class="btn" (click)="copy('yt-title', publish().title)">
+        {{ (copied() === 'yt-title' ? 'Copié' : 'Copier le titre') | t }}
+      </button>
+      <button class="btn" (click)="copy('yt-text', youtubeText())">
+        {{ (copied() === 'yt-text' ? 'Copié' : 'Copier la description') | t }}
+      </button>
+      <button class="btn primary" (click)="store.openPublishSite('youtube')">
+        {{ 'Ouvrir YouTube' | t }}
+      </button>
+    </section>
+
+    <section>
+      <h3>TikTok</h3>
+      <button class="btn" (click)="copy('tt-text', tiktokText())">
+        {{ (copied() === 'tt-text' ? 'Copié' : 'Copier la légende') | t }}
+      </button>
+      <button class="btn primary" (click)="store.openPublishSite('tiktok')">
+        {{ 'Ouvrir TikTok' | t }}
+      </button>
+    </section>
+  </div>
+
+  <div class="actions">
+    @if (exported(); as job) {
+      <button class="btn" (click)="store.reveal(job.id)">
+        {{ 'Afficher la vidéo dans le dossier' | t }}
+      </button>
+    }
+    <button class="btn" (click)="close()">{{ 'Fermer' | t }}</button>
+  </div>
+</dialog>

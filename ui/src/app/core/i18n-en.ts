@@ -291,6 +291,34 @@ export const EN: Record<string, string> = {
   'Nouvel export': 'New export',
   échec: 'failed',
 
+  // --- Publication -----------------------------------------------------------------
+  'Publier…': 'Publish…',
+  'Titre, description et hashtags…': 'Title, description and hashtags…',
+  Publier: 'Publish',
+  'Kadra prépare tout, vous envoyez la vidéo avec votre compte.':
+    'Kadra prepares everything, you upload the video with your account.',
+  'Titre de la vidéo': 'Video title',
+  Description: 'Description',
+  'Hashtags, séparés par des espaces': 'Hashtags, separated by spaces',
+  'Copier le titre': 'Copy title',
+  'Copier la description': 'Copy description',
+  'Copier la légende': 'Copy caption',
+  'Ouvrir YouTube': 'Open YouTube',
+  'Ouvrir TikTok': 'Open TikTok',
+  'Afficher la vidéo dans le dossier': 'Show the video in its folder',
+  'Format vertical 9:16': 'Vertical 9:16 format',
+  'Pas en 9:16 : YouTube n’en fera pas un Short.': 'Not 9:16: YouTube will not make it a Short.',
+  '{s} s : idéal pour les Shorts et TikTok': '{s} s: ideal for Shorts and TikTok',
+  '{s} s : accepté en Short, mais plus court retient mieux':
+    '{s} s: accepted as a Short, but shorter keeps viewers better',
+  'Plus de 3 minutes : YouTube en fera une vidéo classique':
+    'Over 3 minutes: YouTube will make it a regular video',
+  'Pas encore de titre : écrivez-le, ou demandez-le à Claude.':
+    'No title yet: write it, or ask Claude for one.',
+  'La légende TikTok dépasse 2200 caractères': 'The TikTok caption is over 2200 characters',
+  'Vidéo exportée : {name}': 'Exported video: {name}',
+  'Exportez d’abord la vidéo.': 'Export the video first.',
+
   // --- Confirmations ---------------------------------------------------------------
   'Demandé par Claude.': 'Requested by Claude.',
   Refuser: 'Decline',

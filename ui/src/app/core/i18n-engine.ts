@@ -32,6 +32,7 @@ const MESSAGES: [string, string][] = [
   ['Régler les images clés', 'Set keyframes'],
   ['Retirer un média', 'Remove a media'],
   ['Écrire le texte du prompteur', 'Write the teleprompter text'],
+  ['Préparer la publication', 'Prepare publishing'],
   ['Régler le projet', 'Change project settings'],
   ['Régler une piste', 'Change a track'],
   ['Ajouter une piste', 'Add a track'],
@@ -235,6 +236,11 @@ const MESSAGES: [string, string][] = [
   ['ce dossier contient déjà un projet Kadra', 'this folder already holds a Kadra project'],
   ['modèle introuvable : {}', 'template not found: {}'],
   ["le nom d'un modèle fait de 1 à {} caractères", 'a template name has 1 to {} characters'],
+
+  ['le titre fait {} caractères au plus', 'the title has at most {} characters'],
+  ['la description fait {} caractères au plus', 'the description has at most {} characters'],
+  ['{} hashtags au plus, de 100 caractères chacun', 'at most {} hashtags, of 100 characters each'],
+  ['site inconnu', 'unknown site'],
 
   // --- Discussion avec Claude ------------------------------------------------------
   ['Claude répond encore.', 'Claude is still answering.'],

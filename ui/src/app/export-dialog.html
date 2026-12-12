@@ -37,9 +37,14 @@
         <button class="btn" (click)="store.reveal(j.id)">
           {{ 'Afficher dans le dossier' | t }}
         </button>
+        <button class="btn primary" (click)="store.dialog.set('publish')">
+          {{ 'Publier…' | t }}
+        </button>
       }
 
-      <button class="btn primary" (click)="close()">{{ 'Fermer' | t }}</button>
+      <button class="btn" [class.primary]="j.status !== 'done'" (click)="close()">
+        {{ 'Fermer' | t }}
+      </button>
     </div>
   } @else {
     @for (option of presets; track option.id) {
@@ -79,6 +84,9 @@
     </label>
 
     <div class="actions">
+      <button class="btn ghost publish" (click)="store.dialog.set('publish')">
+        {{ 'Titre, description et hashtags…' | t }}
+      </button>
       <button class="btn" (click)="close()">{{ 'Annuler' | t }}</button>
       <button class="btn primary" [disabled]="starting()" (click)="start()">
         {{ 'Exporter' | t }}

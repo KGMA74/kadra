@@ -720,6 +720,17 @@ impl KadraServer {
         self.edit("set_script", format!("{words} mots"), args).await
     }
 
+    #[tool(
+        description = "Write the title, description and hashtags used to publish the video on \
+                       YouTube Shorts and TikTok. Kadra shows them next to the exported video, \
+                       with copy buttons and checks; the user uploads it themselves. Fields left \
+                       out keep their value. Write them in the language of the video."
+    )]
+    async fn set_publish(&self, Parameters(args): Parameters<SetPublishArgs>) -> CallToolResult {
+        let summary = args.title.clone().unwrap_or_default();
+        self.edit("set_publish", summary, args).await
+    }
+
     #[tool(description = "Change the name, frame rate or canvas size of the project.")]
     async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
         self.edit("set_project", String::new(), args).await

@@ -38,6 +38,64 @@ pub struct Project {
     /// Texte à lire au prompteur.
     #[serde(default)]
     pub script: String,
+
+    /// Titre, description et hashtags pour publier la vidéo.
+    #[serde(default)]
+    pub publish: Publish,
+}
+
+pub const MAX_TITLE: usize = 100;
+pub const MAX_DESCRIPTION: usize = 4000;
+pub const MAX_HASHTAGS: usize = 30;
+
+/// Ce qu'on colle sur YouTube et TikTok en publiant. Les hashtags sont gardés sans `#`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Publish {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub hashtags: Vec<String>,
+}
+
+impl Publish {
+    /// Texte nettoyé : hashtags sans `#` ni espace, sans doublon.
+    pub fn normalized(mut self) -> Self {
+        self.title = self.title.trim().into();
+        self.description = self.description.trim().into();
+
+        let mut seen = Vec::<String>::new();
+        for tag in self.hashtags.iter().flat_map(|t| t.split_whitespace()) {
+            let tag = tag.trim_start_matches('#').trim_matches(',');
+            if !tag.is_empty() && !seen.iter().any(|s| s.eq_ignore_ascii_case(tag)) {
+                seen.push(tag.into());
+            }
+        }
+        self.hashtags = seen;
+
+        self
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        if self.title.chars().count() > MAX_TITLE {
+            return Err(Error::invalid(format!(
+                "le titre fait {MAX_TITLE} caractères au plus"
+            )));
+        }
+        if self.description.chars().count() > MAX_DESCRIPTION {
+            return Err(Error::invalid(format!(
+                "la description fait {MAX_DESCRIPTION} caractères au plus"
+            )));
+        }
+        if self.hashtags.len() > MAX_HASHTAGS || self.hashtags.iter().any(|t| t.len() > 100) {
+            return Err(Error::invalid(format!(
+                "{MAX_HASHTAGS} hashtags au plus, de 100 caractères chacun"
+            )));
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -423,6 +481,7 @@ impl Project {
             ],
             media: Vec::new(),
             script: String::new(),
+            publish: Publish::default(),
         }
     }
 

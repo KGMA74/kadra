@@ -77,6 +77,7 @@ export class Backend {
   chatReset = () => invoke<void>('chat_reset');
   pickMedia = () => invoke<string[]>('pick_media');
   pickProject = () => invoke<boolean>('pick_project');
+  openPublishSite = (site: 'youtube' | 'tiktok') => invoke<void>('open_publish_site', { site });
   listTemplates = (lang: Lang) => invoke<TemplateInfo[]>('list_templates', { lang });
   saveTemplate = (name: string) => invoke<TemplateInfo>('save_template', { name });
   removeTemplate = (id: string) => invoke<void>('remove_template', { id });

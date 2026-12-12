@@ -734,6 +734,23 @@ pub struct MakeShortsArgs {
 
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct SetPublishArgs {
+    /// Video title, at most 100 characters: the hook in a few words, no hashtags.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+
+    /// One to three short sentences that make people watch, at most 4000 characters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+
+    /// Hashtags without `#`, most specific first, at most 30. Kadra adds `Shorts` for
+    /// YouTube by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hashtags: Option<Vec<String>>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetScriptArgs {
     /// What the user will say, as they will read it: short sentences, one idea per
     /// paragraph, no stage directions. Empty to clear it.
