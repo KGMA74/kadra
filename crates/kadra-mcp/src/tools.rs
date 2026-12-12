@@ -417,7 +417,8 @@ impl KadraServer {
     #[tool(
         description = "Levels of the voice, the music and the sound effects over time, as the \
                        export mixes them (the music already lowered under the voice), so you \
-                       can judge the balance without hearing it. while_speaking.margin_db is \
+                       can judge the balance without hearing it: one value every `step` seconds, \
+                       -60 for silence, no list when there is no such sound. while_speaking.margin_db is \
                        how far the voice is above the music: 12 dB or more is comfortable. \
                        masked lists the passages under 8 dB, where the words get lost: lower \
                        the music there with set_audio, or use set_track duck_db.",

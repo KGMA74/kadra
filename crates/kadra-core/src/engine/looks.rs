@@ -2,7 +2,7 @@
 //! l'écran.
 
 use super::*;
-use crate::model::Clip;
+use crate::{model::Clip, render::room::Room};
 
 const MAX_NAME: usize = 60;
 const MAX_STYLES: usize = 100;
@@ -134,8 +134,9 @@ impl Engine {
     }
 
     /// Hauteur où les sous-titres couvrent le moins ce qui est déjà à l'écran. `clips` :
-    /// ceux qu'on s'apprête à poser.
-    pub async fn free_caption_height(&self, clips: &[Clip]) -> Result<f64> {
+    /// ceux qu'on s'apprête à poser. `bottom` : jusqu'où ils peuvent descendre.
+    pub async fn free_caption_height(&self, clips: &[Clip], bottom: Option<f64>) -> Result<Room> {
+        let bottom = bottom.unwrap_or(render::room::BOTTOM);
         let (dir, mut project) = self.snapshot();
         let Some(style) = clips.iter().find_map(|c| c.text.as_ref()) else {
             return Err(Error::invalid("le montage n'a pas de sous-titres"));
@@ -154,7 +155,16 @@ impl Engine {
             .collect();
 
         let height = tallest(clips, f64::from(project.width)) / f64::from(project.height);
-        render::room::free_height(&self.ffmpeg, &project, &dir, &times, height, style.y).await
+        render::room::free_height(
+            &self.ffmpeg,
+            &project,
+            &dir,
+            &times,
+            height,
+            style.y,
+            bottom,
+        )
+        .await
     }
 
     /// Sous-titres posés en ce moment.

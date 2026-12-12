@@ -5,8 +5,14 @@
 
 use super::*;
 
-/// Hauteurs possibles du centre : ni sous l'encoche, ni sous les boutons des Shorts.
-const RANGE: (f64, f64) = (0.15, 0.65);
+/// Le plus haut que les sous-titres puissent aller.
+const TOP: f64 = 0.15;
+
+/// Le plus bas par défaut : l'interface des Shorts couvre ce qui est dessous.
+pub const BOTTOM: f64 = 0.65;
+
+/// Part de contours en dessous de laquelle une bande est vide.
+const EMPTY: f64 = 0.015;
 const STEP: f64 = 0.01;
 
 /// Écart entre deux pixels voisins qui compte comme un contour.
@@ -15,8 +21,18 @@ const EDGE: u8 = 40;
 /// Ce que coûte de s'éloigner de la hauteur voulue, comparé à la part de contours.
 const DISTANCE: f64 = 0.04;
 
+/// Place trouvée à l'écran.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Room {
+    pub y: f64,
+
+    /// Rien d'important n'y est couvert, sur aucune des images regardées.
+    pub clear: bool,
+}
+
 /// Hauteur la plus libre pour un texte haut de `height` (en fraction de l'image), au plus
-/// près de `wanted`. L'image est celle du montage à chacun des `times`.
+/// près de `wanted` et pas plus bas que `bottom`. L'image est celle du montage à chacun des
+/// `times`.
 pub async fn free_height(
     ffmpeg: &Ffmpeg,
     project: &Project,
@@ -24,7 +40,12 @@ pub async fn free_height(
     times: &[f64],
     height: f64,
     wanted: f64,
-) -> Result<f64> {
+    bottom: f64,
+) -> Result<Room> {
+    if !(TOP..=1.0).contains(&bottom) {
+        return Err(Error::invalid("max_y va de 0,15 à 1"));
+    }
+
     let size = fit_short_side(project, 270);
     let mut frames = Vec::new();
 
@@ -33,7 +54,7 @@ pub async fn free_height(
         frames.push(edges(&pixels, size.0 as usize));
     }
 
-    Ok(quietest(&frames, height, wanted))
+    Ok(quietest(&frames, height, wanted, bottom))
 }
 
 async fn frame_gray(
@@ -74,23 +95,30 @@ fn edges(pixels: &[u8], width: usize) -> Vec<f64> {
         .collect()
 }
 
-fn quietest(frames: &[Vec<f64>], height: f64, wanted: f64) -> f64 {
-    let cost = |y: f64| {
-        let busy: Vec<f64> = frames.iter().map(|rows| band(rows, y, height)).collect();
-        let mean = busy.iter().sum::<f64>() / busy.len().max(1) as f64;
-
-        // Couvrir un texte sur une seule image reste une gêne.
-        let worst = busy.iter().copied().fold(0.0, f64::max);
-        mean + worst / 2.0 + DISTANCE * (y - wanted).abs()
+fn quietest(frames: &[Vec<f64>], height: f64, wanted: f64, bottom: f64) -> Room {
+    let worst = |y: f64| {
+        let busy = frames.iter().map(|rows| band(rows, y, height));
+        busy.fold(0.0, f64::max)
     };
 
-    let steps = ((RANGE.1 - RANGE.0) / STEP).round() as usize;
+    let cost = |y: f64| {
+        let busy: f64 = frames.iter().map(|rows| band(rows, y, height)).sum();
+        let mean = busy / frames.len().max(1) as f64;
+
+        // Couvrir un texte sur une seule image reste une gêne.
+        mean + worst(y) / 2.0 + DISTANCE * (y - wanted).abs()
+    };
+
+    let steps = ((bottom - TOP) / STEP).round() as usize;
     let best = (0..=steps)
-        .map(|i| RANGE.0 + i as f64 * STEP)
+        .map(|i| TOP + i as f64 * STEP)
         .min_by(|a, b| cost(*a).total_cmp(&cost(*b)))
         .unwrap_or(wanted);
 
-    (best * 100.0).round() / 100.0
+    Room {
+        y: (best * 100.0).round() / 100.0,
+        clear: worst(best) < EMPTY,
+    }
 }
 
 /// Part moyenne de contours dans la bande centrée sur `y`.
@@ -123,15 +151,26 @@ mod tests {
 
     #[test]
     fn stays_in_place_when_nothing_is_in_the_way() {
-        assert_eq!(quietest(&[image(0..0)], 0.1, 0.6), 0.6);
-        assert_eq!(quietest(&[image(10..30)], 0.1, 0.6), 0.6);
+        let there = Room {
+            y: 0.6,
+            clear: true,
+        };
+        assert_eq!(quietest(&[image(0..0)], 0.1, 0.6, BOTTOM), there);
+        assert_eq!(quietest(&[image(10..30)], 0.1, 0.6, BOTTOM), there);
     }
 
     #[test]
     fn moves_away_from_text_seen_on_any_frame() {
         // Texte de 0,5 à 0,7 sur une seule des images.
         let frames = [image(0..0), image(100..140), image(0..0)];
-        let y = quietest(&frames, 0.1, 0.6);
-        assert!((0.43..=0.46).contains(&y), "{y}");
+        let room = quietest(&frames, 0.1, 0.6, BOTTOM);
+        assert!((0.43..=0.46).contains(&room.y) && room.clear, "{room:?}");
+
+        // Plus près en descendant, si on l'y autorise.
+        let room = quietest(&[image(90..140)], 0.1, 0.65, 0.8);
+        assert!((0.74..=0.76).contains(&room.y) && room.clear, "{room:?}");
+
+        // Nulle part où aller.
+        assert!(!quietest(&[image(0..200)], 0.1, 0.6, BOTTOM).clear);
     }
 }

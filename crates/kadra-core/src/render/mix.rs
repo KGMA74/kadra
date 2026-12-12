@@ -12,8 +12,9 @@ const MAX_POINTS: f64 = 240.0;
 /// Niveau d'un silence.
 const FLOOR: f64 = -60.0;
 
-/// Une fenêtre de parole n'est pas plus faible que ça par rapport à la plus forte.
-const SPEECH_RANGE: f64 = 25.0;
+/// Une fenêtre de parole n'est pas plus faible que ça par rapport à la plus forte : plus
+/// bas, c'est la fin d'un mot ou une pause.
+const SPEECH_RANGE: f64 = 12.0;
 
 /// En dessous, la musique gêne la voix.
 const MARGIN: f64 = 8.0;
@@ -23,11 +24,16 @@ pub struct MixReport {
     /// Secondes entre deux valeurs.
     pub step: f64,
 
-    /// Niveaux moyens (RMS) en dB, -60 pour un silence.
+    /// Niveaux moyens (RMS) en dB, -60 pour un silence. Une liste absente est muette.
+    #[serde(skip_serializing_if = "silent")]
     pub voice_db: Vec<f64>,
 
     /// Déjà baissée sous la voix.
+    #[serde(skip_serializing_if = "silent")]
     pub music_db: Vec<f64>,
+
+    /// Bruitages et son des vidéos.
+    #[serde(skip_serializing_if = "silent")]
     pub effects_db: Vec<f64>,
 
     /// Absent si personne ne parle.
@@ -156,6 +162,10 @@ fn report(raw: &[u8], duration: f64) -> MixReport {
         while_speaking,
         masked,
     }
+}
+
+fn silent(levels: &[f64]) -> bool {
+    levels.iter().all(|level| *level <= FLOOR)
 }
 
 fn decibels(power: f64) -> f64 {

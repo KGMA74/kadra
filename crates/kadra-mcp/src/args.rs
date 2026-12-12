@@ -272,9 +272,14 @@ pub struct CaptionsArgs {
     pub saved_style: Option<String>,
 
     /// Choose y by itself, where the captions cover the least text and detail already on
-    /// screen. It does not recognise faces: check with get_frames.
+    /// screen. The answer says whether that place is clear. It does not recognise faces:
+    /// check with get_frames.
     #[serde(default)]
     pub avoid_overlap: bool,
+
+    /// With avoid_overlap, how low the captions may go (default 0.65: the interface of
+    /// YouTube Shorts covers what is below).
+    pub max_y: Option<f64>,
 
     /// Words per caption (default 4; 1 for one word at a time).
     pub max_words: Option<usize>,
@@ -327,9 +332,13 @@ pub struct ApplyCaptionStyleArgs {
     pub y: Option<f64>,
 
     /// Choose y by itself, where the captions cover the least text and detail already on
-    /// screen.
+    /// screen. The answer says whether that place is clear.
     #[serde(default)]
     pub avoid_overlap: bool,
+
+    /// With avoid_overlap, how low the captions may go (default 0.65: the interface of
+    /// YouTube Shorts covers what is below).
+    pub max_y: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

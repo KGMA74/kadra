@@ -166,11 +166,11 @@ impl KadraServer {
             };
 
             if args.avoid_overlap {
-                let placed = self
-                    .engine
-                    .add_captions_clear(limits, style, zone, Origin::Mcp);
-                let (captions, y) = placed.await?;
-                return Ok(json!({ "captions": captions, "y": y }));
+                let placed =
+                    self.engine
+                        .add_captions_clear(limits, style, zone, args.max_y, Origin::Mcp);
+                let (captions, room) = placed.await?;
+                return Ok(json!({ "captions": captions, "y": room.y, "clear": room.clear }));
             }
 
             let captions = self.engine.add_captions(limits, style, zone, Origin::Mcp)?;
@@ -227,16 +227,21 @@ impl KadraServer {
             };
             look.y = args.y.unwrap_or(look.y);
 
+            let mut clear = None;
             if args.avoid_overlap {
                 // La place à trouver dépend de la taille et de la hauteur voulues.
                 for text in captions.iter_mut().filter_map(|c| c.text.as_mut()) {
                     (text.size, text.outline, text.y) = (look.size, look.outline, look.y);
                 }
-                look.y = self.engine.free_caption_height(&captions).await?;
+                let room = self
+                    .engine
+                    .free_caption_height(&captions, args.max_y)
+                    .await?;
+                (look.y, clear) = (room.y, Some(room.clear));
             }
 
             let count = self.engine.restyle_captions(&look, Origin::Mcp)?;
-            Ok(json!({ "captions": count, "y": look.y }))
+            Ok(json!({ "captions": count, "y": look.y, "clear": clear }))
         };
 
         self.run("apply_caption_style", summary, true, work).await

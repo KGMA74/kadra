@@ -691,6 +691,7 @@ async fn captions_keep_a_look_and_avoid_what_is_on_screen() {
         .await;
     let y = done["y"].as_f64().unwrap();
     assert!((0.2..0.53).contains(&y), "{done}");
+    assert_eq!(done["clear"], true, "{done}");
 
     // Style gardé, puis remis après un changement.
     h.ok("apply_caption_style", json!({ "name": "boxed", "y": 0.4 }))

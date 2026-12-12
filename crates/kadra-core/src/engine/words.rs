@@ -1,7 +1,7 @@
 //! Les paroles : transcription, corrections et sous-titres.
 
 use super::*;
-use crate::{align, model::Clip};
+use crate::{align, model::Clip, render::room::Room};
 
 /// Ce qui est dit dans le montage, en temps de la timeline.
 #[derive(Debug, Clone, Serialize)]
@@ -146,13 +146,14 @@ impl Engine {
         limits: CaptionLimits,
         mut style: TextPatch,
         zone: Option<(f64, f64)>,
+        bottom: Option<f64>,
         origin: Origin,
-    ) -> Result<(usize, f64)> {
+    ) -> Result<(usize, Room)> {
         let (clips, _) = self.draft_captions(limits, style.clone(), zone)?;
-        let y = self.free_caption_height(&clips).await?;
+        let room = self.free_caption_height(&clips, bottom).await?;
 
-        style.y = Some(y);
-        Ok((self.add_captions(limits, style, zone, origin)?, y))
+        style.y = Some(room.y);
+        Ok((self.add_captions(limits, style, zone, origin)?, room))
     }
 
     /// Nouveaux sous-titres, et ceux qui restent tels quels.
