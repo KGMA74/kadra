@@ -87,7 +87,9 @@ npm run setup:unix   # macOS and Linux
 npm run dev
 ```
 
-Transcription is optional, and weighs about 200 MB:
+The installers already include transcription and the instruments. From source they are
+optional; on macOS and Linux, run the `.sh` scripts of the same name. Transcription weighs
+about 200 MB:
 
 ```powershell
 pwsh scripts/fetch-whisper.ps1

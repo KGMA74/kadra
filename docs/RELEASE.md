@@ -67,5 +67,5 @@ envoyé : ni projet, ni identifiant.
 - Le build macOS vise Apple Silicon ; un Mac Intel demanderait un job `macos-13` de plus.
 - La fenêtre de démarrage native n'existe que sous Windows ; ailleurs, la fenêtre
   principale apparaît quand sa page est chargée.
-- La transcription locale (whisper) n'est pas incluse dans ces installeurs : voir
-  `scripts/fetch-whisper.ps1` et `src-tauri/tauri.whisper.conf.json`.
+- whisper et les instruments sont dans les installeurs (`tauri.release.conf.json`), qui
+  pèsent donc environ 200 Mo de plus. Chaque mise à jour retélécharge le tout.

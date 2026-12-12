@@ -293,8 +293,8 @@ const MESSAGES: [string, string][] = [
   ['modèle de style inconnu : {} (possibles : {})', 'unknown style preset: {} (possible: {})'],
   ['une musique dure de 5 à 300 secondes', 'music lasts 5 to 300 seconds'],
   [
-    "la transcription n'est pas installée (lancez scripts/fetch-whisper.ps1)",
-    'transcription is not installed (run scripts/fetch-whisper.ps1)',
+    "la transcription n'est pas installée (lancez scripts/fetch-whisper)",
+    'transcription is not installed (run scripts/fetch-whisper)',
   ],
   ['sortie du processus indisponible', 'process output unavailable'],
   ['aucun résultat', 'no result'],

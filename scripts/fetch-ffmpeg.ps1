@@ -23,9 +23,9 @@ New-Item -ItemType Directory $work | Out-Null
 try {
     $zip = Join-Path $work 'ffmpeg.zip'
     Write-Host "Téléchargement de $url"
-    Invoke-WebRequest $url -OutFile $zip
+    Invoke-WebRequest $url -OutFile $zip -MaximumRetryCount 5 -RetryIntervalSec 10
 
-    $published = Invoke-WebRequest "$url.sha256"
+    $published = Invoke-WebRequest "$url.sha256" -MaximumRetryCount 5 -RetryIntervalSec 10
     $content = $published.Content
     if ($content -is [byte[]]) { $content = [Text.Encoding]::ASCII.GetString($content) }
     $expected = ($content.Trim() -split '\s+')[0]

@@ -170,7 +170,7 @@ fn on_event(handle: &AppHandle, event: RunEvent) {
 }
 
 async fn start(handle: &AppHandle) -> anyhow::Result<App> {
-    let tools = sidecar_dirs();
+    let tools = sidecar_dirs(handle);
     let ffmpeg = Ffmpeg::discover(&tools)?;
     let settings = SettingsStore::load(handle.path().app_config_dir()?);
     let projects = handle.path().document_dir()?.join("Kadra");
@@ -217,13 +217,16 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
     })
 }
 
-/// Les sidecars sont à côté de l'exécutable, ou dans `binaries/` en développement.
-fn sidecar_dirs() -> Vec<PathBuf> {
+/// Les sidecars sont à côté de l'exécutable, ou dans `binaries/` en développement. whisper
+/// et les instruments sont des ressources : sous macOS et Linux, elles sont rangées ailleurs.
+fn sidecar_dirs(handle: &AppHandle) -> Vec<PathBuf> {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf));
 
     let mut dirs: Vec<PathBuf> = exe_dir.into_iter().collect();
+    dirs.extend(handle.path().resource_dir().ok());
+
     if cfg!(debug_assertions) {
         dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries"));
     }

@@ -50,6 +50,28 @@ jobs:
         if: runner.os != 'Windows'
         run: ./scripts/fetch-ffmpeg.sh
 
+      # Les mêmes que dans les installeurs : les scripts sont essayés ici, pas le jour d'une
+      # release. Gardés d'une fois à l'autre tant que les scripts ne changent pas.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/binaries/whisper
+            src-tauri/binaries/instruments
+          key: outils-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-whisper.*', 'scripts/fetch-instruments.*') }}
+
+      - name: whisper et instruments (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/fetch-whisper.ps1
+          ./scripts/fetch-instruments.ps1
+
+      - name: whisper et instruments (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          bash scripts/fetch-whisper.sh
+          bash scripts/fetch-instruments.sh
+
       # `tauri::generate_context!` lit l'interface compilée.
       - name: Interface
         run: |

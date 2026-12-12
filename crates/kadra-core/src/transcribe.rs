@@ -127,7 +127,7 @@ impl Whisper {
             .find(|w| w.program.is_file() && w.model.is_file())
             .ok_or_else(|| {
                 Error::invalid(
-                    "la transcription n'est pas installée (lancez scripts/fetch-whisper.ps1)",
+                    "la transcription n'est pas installée (lancez scripts/fetch-whisper)",
                 )
             })
     }

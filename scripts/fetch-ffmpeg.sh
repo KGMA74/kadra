@@ -36,7 +36,7 @@ for tool in ffmpeg ffprobe; do
   url=""
   for channel in release snapshot; do
     redirect="https://ffmpeg.martin-riedl.de/redirect/latest/$os/$arch/$channel/$tool.zip"
-    if url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$redirect"); then
+    if url=$(curl -fsSLI --retry 5 --retry-all-errors --retry-delay 10 -o /dev/null -w '%{url_effective}' "$redirect"); then
       break
     fi
     url=""
@@ -48,9 +48,9 @@ for tool in ffmpeg ffprobe; do
   fi
 
   echo "Téléchargement de $url"
-  curl -fsSL -o "$work/$tool.zip" "$url"
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$work/$tool.zip" "$url"
 
-  expected=$(curl -fsSL "$url.sha256" | awk '{print $1}')
+  expected=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 "$url.sha256" | awk '{print $1}')
   actual=$(sha256 "$work/$tool.zip")
   if [[ "$actual" != "$expected" ]]; then
     echo "SHA-256 inattendu pour $tool : $actual (attendu : $expected)" >&2

@@ -57,6 +57,19 @@ jobs:
         if: runner.os != 'Windows'
         run: ./scripts/fetch-ffmpeg.sh
 
+      - name: whisper et instruments (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/fetch-whisper.ps1
+          ./scripts/fetch-instruments.ps1
+
+      - name: whisper et instruments (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          bash scripts/fetch-whisper.sh
+          bash scripts/fetch-instruments.sh
+
       - name: Dépendances
         run: |
           npm ci

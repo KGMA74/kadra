@@ -107,8 +107,9 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Niveaux du mixage, ducking réglable, aperçu d'un passage, TikTok et Reels, débit
 - [x] Styles de sous-titres enregistrés, sous-titres qui évitent ce qui est à l'écran
 - [x] Afrobeat, amapiano, coupé-décalé, joués par des instruments échantillonnés
+- [x] whisper et les instruments dans les installeurs des trois systèmes
+- [ ] Essayer un installeur macOS et Linux avec whisper
 - [ ] Écouter ces musiques : équilibrées par la mesure seulement
 
 ## À décider
-- [ ] Joindre whisper et les instruments aux installeurs publiés ?
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

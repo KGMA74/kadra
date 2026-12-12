@@ -34,7 +34,7 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 foreach ($file in $files) {
     $download = Join-Path $dest "$($file.Name).part"
     Write-Host "Téléchargement de $($file.Url)"
-    Invoke-WebRequest $file.Url -OutFile $download
+    Invoke-WebRequest $file.Url -OutFile $download -MaximumRetryCount 5 -RetryIntervalSec 10
 
     $actual = (Get-FileHash $download -Algorithm SHA256).Hash
     if ($actual -ne $file.Hash) {
