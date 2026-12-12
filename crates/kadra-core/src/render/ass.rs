@@ -38,8 +38,7 @@ pub fn script((width, height): (u32, u32), cues: &[Cue]) -> String {
             None => (1, style.shadow, SHADOW.into()),
         };
 
-        // Les polices livrées n'ont qu'une graisse : les engraisser les déformerait.
-        let bold = if style.font == fonts::DEFAULT { -1 } else { 0 };
+        let bold = if fonts::is_bold(&style.font) { -1 } else { 0 };
 
         out += &format!(
             "Style: S{index},{font},{size:.1},{color},{color},{outline_color},{back},\

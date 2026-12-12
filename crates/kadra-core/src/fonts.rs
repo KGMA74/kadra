@@ -10,22 +10,34 @@ pub struct Font {
 
     /// Hauteur d'une ligne, en fraction de la taille : c'est elle que mesure ASS.
     pub line: f64,
+
+    /// Déjà grasse. Le dire évite qu'une version maigre installée sur l'ordinateur passe
+    /// devant.
+    pub bold: bool,
     pub file: &'static str,
     pub data: &'static [u8],
 }
 
 macro_rules! font {
     ($name:literal, $line:literal, $file:literal) => {
+        font!($name, $line, $file, false)
+    };
+
+    ($name:literal, $line:literal, $file:literal, $bold:literal) => {
         Font {
             name: $name,
             line: $line,
+            bold: $bold,
             file: $file,
             data: include_bytes!(concat!("../../../ui/public/fonts/", $file)),
         }
     };
 }
 
-pub static BUNDLED: [Font; 10] = [
+pub static BUNDLED: [Font; 13] = [
+    font!("Poppins", 1.7620, "Poppins-Bold.ttf", true),
+    font!("Montserrat", 1.5620, "Montserrat-Bold.ttf", true),
+    font!("Inter", 1.2100, "Inter-Bold.ttf", true),
     font!("Bebas Neue", 1.3000, "BebasNeue-Regular.ttf"),
     font!("Titan One", 1.1450, "TitanOne-Regular.ttf"),
     font!("Archivo Black", 1.3470, "ArchivoBlack-Regular.ttf"),
@@ -40,6 +52,12 @@ pub static BUNDLED: [Font; 10] = [
 
 pub fn bundled(name: &str) -> Option<&'static Font> {
     BUNDLED.iter().find(|font| font.name == name)
+}
+
+/// Graisse à demander : les autres polices livrées n'en ont qu'une, qu'engraisser
+/// déformerait.
+pub fn is_bold(name: &str) -> bool {
+    bundled(name).map_or(name == DEFAULT, |font| font.bold)
 }
 
 pub fn line_height(name: &str) -> f64 {

@@ -91,6 +91,33 @@
   line-gap-override: 0%;
 }
 
+@font-face {
+  font-family: 'Poppins';
+  src: url('/fonts/Poppins-Bold.ttf');
+  font-weight: 100 900;
+  ascent-override: 113.5%;
+  descent-override: 62.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/Montserrat-Bold.ttf');
+  font-weight: 100 900;
+  ascent-override: 110.9%;
+  descent-override: 45.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/Inter-Bold.ttf');
+  font-weight: 100 900;
+  ascent-override: 96.88%;
+  descent-override: 24.12%;
+  line-gap-override: 0%;
+}
+
 /* Arial, mesurée comme à l'export. */
 @font-face {
   font-family: 'Kadra Arial';
