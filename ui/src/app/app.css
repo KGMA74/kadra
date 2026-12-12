@@ -116,8 +116,11 @@ k-preview {
 }
 
 .detail {
+  max-height: 40vh;
   margin-bottom: 8px;
+  overflow: auto;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .toasts {

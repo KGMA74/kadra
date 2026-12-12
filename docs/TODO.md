@@ -115,7 +115,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] `replace_range` en ripple : raccourcir la musique avec un fondu (`trim_music`) et renvoyer la liste des clips touchés (bruitages décalés ou coupés)
 - [x] `fix_transcript` : normaliser la ponctuation (« ? » orphelin, majuscules en milieu de phrase)
 - [x] FPS du projet : indiquer d'où vient la valeur dans `get_project` et permettre de la fixer avec `set_project`
-- [ ] `import_media` : une seule approbation pour plusieurs fichiers hors dossier projet
+- [x] `import_media` : une seule approbation pour plusieurs fichiers hors dossier projet
 - [ ] `remove_media` : option pour supprimer aussi le fichier du dossier
 - [x] Écart `list_markers` / `get_project` : 6 repères affichés au lieu de 7 juste après l'ajout
 - [ ] Écouter la musique afrobeat générée et décider si elle sonne assez naturelle (les autres aussi : équilibrées par la mesure seulement)

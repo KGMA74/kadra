@@ -17,6 +17,17 @@ pub struct PathArgs {
     pub path: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImportArgs {
+    /// One file: relative to the project folder, or absolute.
+    pub path: Option<String>,
+
+    /// Several files, at most 30, accepted by the user all at once. Give path or paths.
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldsArg {

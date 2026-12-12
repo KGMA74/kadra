@@ -3,7 +3,12 @@
 //! Les descriptions, lues par Claude, sont en anglais ; les lignes du journal, lues par
 //! l'utilisateur, en français.
 
-use std::{future::Future, path::Path, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use kadra_core::{
@@ -441,12 +446,38 @@ impl KadraServer {
                        the absolute path of any file on the user's computer, which is copied \
                        into the project. The user may have to accept in the app, and always has \
                        to for a file outside the project folder; do not ask again if they \
-                       refuse."
+                       refuse. To import several files, give them all in paths: the user is \
+                       asked only once, and each one gets its media or its error."
     )]
-    async fn import_media(&self, Parameters(args): Parameters<PathArgs>) -> CallToolResult {
-        let work = self.engine.request_import(Path::new(&args.path));
+    async fn import_media(&self, Parameters(args): Parameters<ImportArgs>) -> CallToolResult {
+        let summary = match &args.path {
+            Some(path) => path.clone(),
+            None => format!("{} fichiers", args.paths.len()),
+        };
 
-        self.run("import_media", &args.path, true, work).await
+        let work = async {
+            if args.path.is_some() != args.paths.is_empty() {
+                return Err(Error::invalid("donne path ou paths, pas les deux"));
+            }
+
+            if let Some(path) = args.path {
+                return Ok(json!(self.engine.request_import(Path::new(&path)).await?));
+            }
+
+            let files: Vec<PathBuf> = args.paths.iter().map(PathBuf::from).collect();
+            let done = self.engine.request_imports(&files).await?;
+            let done: Vec<Value> = done
+                .into_iter()
+                .map(|(path, result)| match result {
+                    Ok(media) => json!({ "path": path, "media": media }),
+                    Err(error) => json!({ "path": path, "error": error.to_string() }),
+                })
+                .collect();
+
+            Ok(json!(done))
+        };
+
+        self.run("import_media", summary, true, work).await
     }
 
     #[tool(

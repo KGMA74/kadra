@@ -510,6 +510,25 @@ async fn accepts_by_itself_when_the_user_chose_so() {
     assert_eq!(path, "media/ma voix.wav");
     assert!(h.dir.path().join(path).is_file());
 
+    // Plusieurs fichiers, une seule question.
+    let more = json!({"paths": ["voix.wav", outside]});
+    h.answer_next(true);
+    let both = h.ok("import_media", more).await;
+    assert_eq!(both.as_array().unwrap().len(), 2, "{both}");
+    assert!(both[1]["media"]["path"].is_string(), "{both}");
+
+    let count = h.engine.state().project.media.len();
+    let absent = json!({"paths": ["voix.wav", other.path().join("absent.wav")]});
+    let error = h.fails("import_media", absent).await;
+    assert!(error.contains("absent.wav"), "{error}");
+    h.fails(
+        "import_media",
+        json!({"path": "voix.wav", "paths": ["voix.wav"]}),
+    )
+    .await;
+    h.fails("import_media", json!({})).await;
+    assert_eq!(h.engine.state().project.media.len(), count);
+
     h.engine.set_auto_accept(false);
     h.answer_next(false);
     h.fails("export", json!({"preset": "shorts_9x16"})).await;
