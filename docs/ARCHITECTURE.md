@@ -69,6 +69,18 @@
   réglage n'est accessible que depuis l'UI, jamais par un outil MCP.
 - **Fichiers** : le MCP ne sort pas du dossier du projet (`paths.rs`) ; ffmpeg ne lit
   que des fichiers locaux (`-protocol_whitelist`).
+- **Modèles** (`template.rs`) : trois livrés dans le code, ceux de l'utilisateur dans le
+  dossier de l'application ; un modèle garde pistes et textes, jamais les médias.
+- **Publication** : titre, description et hashtags sont dans le projet (`Project.publish`),
+  modifiables par l'UI et par `set_publish`. Kadra n'envoie rien lui-même : il ouvre la page
+  d'envoi de YouTube ou de TikTok, et seulement celles-là (`open_publish_site`).
+- **Mises à jour** (`src-tauri/src/update.rs`) : `tauri-plugin-updater` lit `latest.json` de
+  la dernière release, signé avec la clé de `tauri.conf.json`. Les versions de développement
+  ne cherchent rien. Le projet est enregistré avant l'installation. Comme le plugin compile
+  reqwest sans fournisseur de chiffrement, `main` installe celui de `ring`.
+- **Démarrage** (`src-tauri/src/splash.rs`, Windows seulement) : une petite fenêtre Win32
+  s'affiche pendant que WebView2 démarre ; la fenêtre principale, cachée, apparaît quand
+  sa page est chargée.
 
 ## Interface
 
@@ -78,7 +90,9 @@
 - Pendant un glisser, la timeline ne montre qu'un aperçu : l'édition part au
   relâchement, en une seule commande annulable.
 - **Disposition** : la vidéo est verticale, l'aperçu prend donc toute la hauteur à droite ;
-  les réglages se rangent en colonnes au-dessus de la timeline.
+  les réglages se rangent en colonnes au-dessus de la timeline. Trois séparateurs
+  (`splitter.ts`) changent la largeur de la médiathèque et de l'aperçu, et la hauteur de la
+  timeline ; `core/layout.ts` garde ces tailles dans `localStorage`.
 - **Couleurs** : gris neutres, pour ne pas fausser celles de la vidéo, et un seul accent
   (`--accent`) pour ce qui est sélectionné ou actif. Les clips ont une couleur par nature.
 - **Dessin des clips** : `Engine::waveform` et `Engine::filmstrip` calculent formes d'onde et
@@ -95,9 +109,10 @@
 
 ## Lancer
 
-```powershell
+```sh
 npm install; npm --prefix ui install
-pwsh scripts/fetch-ffmpeg.ps1
+pwsh scripts/fetch-ffmpeg.ps1   # Windows
+bash scripts/fetch-ffmpeg.sh    # macOS, Linux
 npx tauri dev
 ```
 
@@ -114,3 +129,7 @@ npm --prefix ui test -- --watch=false
 
 Les tests de `crates/kadra-core/tests` utilisent le vrai ffmpeg et sont ignorés s'il
 est absent.
+
+La CI (`.github/workflows/ci.yml`) fait la même chose sous Windows, macOS et Linux à chaque
+push. Les installeurs ne sont construits que pour un tag `v*` (`release.yml`, voir
+[RELEASE.md](RELEASE.md)).

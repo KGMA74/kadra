@@ -1,8 +1,16 @@
 <k-top-bar />
 
 <main [style.--ratio]="ratio()">
-  <div class="bench">
-    <k-media-library />
+  <div class="bench" [style.grid-template-columns]="mediaColumns()">
+    <k-media-library id="media-panel" />
+    <k-splitter
+      class="media-split"
+      pane="media"
+      target="media-panel"
+      edge="right"
+      [min]="180"
+      [max]="0.4"
+    />
 
     <section class="side">
       <div class="tabs" role="tablist">
@@ -57,10 +65,25 @@
       }
     </section>
 
-    <k-timeline />
+    <k-timeline id="timeline-panel" [style.height.px]="layout.sizes().timeline" />
+    <k-splitter
+      class="timeline-split"
+      pane="timeline"
+      target="timeline-panel"
+      edge="top"
+      [min]="140"
+    />
   </div>
 
-  <k-preview />
+  <k-preview id="preview-panel" [style.width.px]="layout.sizes().preview" />
+  <k-splitter
+    class="preview-split"
+    pane="preview"
+    target="preview-panel"
+    edge="left"
+    [min]="260"
+    [max]="0.55"
+  />
 </main>
 
 @if (store.fileOver()) {

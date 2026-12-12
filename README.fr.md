@@ -26,7 +26,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 [Architecture](#architecture) ·
 [Contribuer](#contribuer)
 
-<img src="docs/images/interface.png" alt="La fenêtre de Kadra : médias et réglages à gauche, aperçu vertical à droite, timeline multipiste en bas">
+<img src="docs/images/interface.fr.png" alt="La fenêtre de Kadra : médias et réglages à gauche, aperçu vertical à droite, timeline multipiste en bas">
 
 </div>
 
@@ -43,7 +43,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 
 | | |
 | --- | --- |
-| **Montage** | Timeline multipiste, coupe, rognage, magnétisme, tout annulable, enregistrement automatique |
+| **Montage** | Timeline multipiste, coupe, rognage, magnétisme, tout annulable, enregistrement automatique, panneaux redimensionnables |
 | **Cadrage** | Remplir ou garder l'image entière sur fond flouté, zoom fixe ou progressif, vitesse de ×0,25 à ×4, transitions |
 | **Textes** | Dix modèles, animations mot à mot : karaoké, un mot à la fois, rebond… |
 | **Voix** | Nettoyage du bruit, transcription locale par whisper, sous-titres automatiques, coupe des silences et des hésitations |
@@ -57,6 +57,12 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 | **Langues** | Interface en français ou en anglais |
 | **Export** | Shorts 1080×1920 ou YouTube 1920×1080, en H.264/AAC |
 | **Publication** | Titre, description et hashtags prêts à coller, vérifications, et les pages d'envoi de YouTube et TikTok à un clic |
+| **Mises à jour** | Installeurs Windows, macOS et Linux ; Kadra propose chaque nouvelle version, signée, et l'installe quand vous le décidez |
+
+<p align="center">
+  <img src="docs/images/templates.fr.png" alt="La fenêtre Projets : nouveau projet à partir des modèles Tutoriel, Top 3 ou Avant / après, ou enregistrer ce projet comme modèle" width="49%">
+  <img src="docs/images/publish.fr.png" alt="La fenêtre Publier : titre de la vidéo, description et hashtags, vérifications, et les boutons YouTube Shorts et TikTok" width="49%">
+</p>
 
 ## Installation
 
@@ -145,7 +151,7 @@ Quatre modèles de demande sont fournis :
 - Chaque action apparaît dans le **journal MCP**. **Annuler tout** défait les siennes sans toucher
   aux vôtres.
 
-<img src="docs/images/journal.png" alt="Le journal MCP : la liste des actions de Claude et le bouton « Annuler tout »" width="680">
+<img src="docs/images/journal.fr.png" alt="Le journal MCP : la liste des actions de Claude et le bouton « Annuler tout »" width="600">
 
 ## Raccourcis
 
@@ -158,6 +164,7 @@ Quatre modèles de demande sont fournis :
 | <kbd>Début</kbd> | Revenir au début |
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Annuler, rétablir |
 | <kbd>Ctrl</kbd> + molette | Zoomer sur la timeline |
+| Double-clic sur le bord d'un panneau | Revenir à sa taille par défaut |
 
 ## Architecture
 

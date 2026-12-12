@@ -43,7 +43,7 @@ gives Claude the same commands as you, on the same timeline, right before your e
 
 | | |
 | --- | --- |
-| **Editing** | Multitrack timeline, split, trim, snapping, everything undoable, autosave |
+| **Editing** | Multitrack timeline, split, trim, snapping, everything undoable, autosave, resizable panels |
 | **Framing** | Fill, or keep the whole picture on a blurred background, still or moving zoom, speed from ×0.25 to ×4, transitions |
 | **Text** | Ten style presets, word-by-word animations: karaoke, one word at a time, bounce… |
 | **Voice** | Noise removal, local transcription with whisper, automatic captions, silence and filler cutting |
@@ -57,6 +57,12 @@ gives Claude the same commands as you, on the same timeline, right before your e
 | **Languages** | English or French interface |
 | **Export** | Shorts 1080×1920 or YouTube 1920×1080, in H.264/AAC |
 | **Publishing** | Title, description and hashtags ready to paste, checks, and the YouTube and TikTok upload pages one click away |
+| **Updates** | Installers for Windows, macOS and Linux; Kadra offers each new version, signed, and installs it when you choose |
+
+<p align="center">
+  <img src="docs/images/templates.png" alt="The Projects window: new project from the Tutorial, Top 3 or Before/after template, or save this project as a template" width="49%">
+  <img src="docs/images/publish.png" alt="The Publish window: video title, description and hashtags, checks, and the YouTube Shorts and TikTok buttons" width="49%">
+</p>
 
 ## Installation
 
@@ -146,7 +152,7 @@ Four request templates are included:
 - Every action shows up in the **MCP log**. **Undo all** reverts Claude's actions without
   touching yours.
 
-<img src="docs/images/journal.png" alt="The MCP log: the list of Claude's actions and the “Undo all” button" width="680">
+<img src="docs/images/journal.png" alt="The MCP log: the list of Claude's actions and the “Undo all” button" width="600">
 
 ## Shortcuts
 
@@ -159,6 +165,7 @@ Four request templates are included:
 | <kbd>Home</kbd> | Back to start |
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Undo, redo |
 | <kbd>Ctrl</kbd> + wheel | Zoom the timeline |
+| Double-click a panel border | Back to its default size |
 
 ## Architecture
 

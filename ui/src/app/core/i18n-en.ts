@@ -291,6 +291,10 @@ export const EN: Record<string, string> = {
   'Nouvel export': 'New export',
   échec: 'failed',
 
+  // --- Mise en page ----------------------------------------------------------------
+  'Glisser pour redimensionner, double-clic pour revenir à la taille par défaut':
+    'Drag to resize, double-click to restore the default size',
+
   // --- Mises à jour ----------------------------------------------------------------
   'Installer Kadra {v} ?': 'Install Kadra {v}?',
   'Le projet est enregistré, puis Kadra redémarre.': 'The project is saved, then Kadra restarts.',

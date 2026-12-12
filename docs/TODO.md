@@ -66,7 +66,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Formes d'onde et images dans les clips, timecode, barre de défilement
 - [x] Nombres réglables en glissant, dossier du projet visible
 - [x] Plus de « Connecter Claude » une fois Claude connecté
-- [ ] Panneaux redimensionnables
+- [x] Panneaux redimensionnables : médiathèque, aperçu et timeline, gardés d'une session à l'autre
 
 ## 14. Montage
 - [x] Supprimer un média
@@ -96,8 +96,8 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] README en anglais par défaut, version française dans README.fr.md
 - [x] Modèles de projets : tutoriel, top 3, avant/après, ou les siens
 - [x] Publication sur YouTube et TikTok, assistée : textes à coller, vérifications, pages d'envoi
-- [ ] Installeur sur GitHub, mises à jour automatiques
-- [ ] Version Mac et Linux
+- [x] Installeur sur GitHub, mises à jour automatiques : release en brouillon sur un tag `v*`, mises à jour signées (docs/RELEASE.md)
+- [x] Version Mac et Linux : construite et testée par la CI (macOS Apple Silicon, Ubuntu)
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

@@ -14,6 +14,8 @@ import { MenuPopup } from './menu-popup';
 import { MediaLibrary } from './media-library';
 import { Modal } from './modal';
 import { Preview } from './preview';
+import { Splitter } from './splitter';
+import { Layout } from './core/layout';
 import { Recorder } from './recorder';
 import { ProjectDialog } from './project-dialog';
 import { PublishDialog } from './publish-dialog';
@@ -38,6 +40,7 @@ import { engineText, T } from './core/i18n';
     MenuPopup,
     Modal,
     Preview,
+    Splitter,
     Recorder,
     SoundDialog,
     ProjectDialog,
@@ -57,6 +60,11 @@ import { engineText, T } from './core/i18n';
 })
 export class App {
   protected readonly store = inject(EditorStore);
+  protected readonly layout = inject(Layout);
+  protected readonly mediaColumns = computed(() => {
+    const width = this.layout.sizes().media;
+    return width ? `${width}px minmax(0, 1fr)` : null;
+  });
   protected readonly engineText = engineText;
   private readonly playback = inject(Playback);
   private readonly timeline = viewChild(Timeline);

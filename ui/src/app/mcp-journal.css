@@ -22,7 +22,8 @@ ol {
 
 li {
   display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) auto;
+  /* L'heure tient sur une ligne, « 1:00:31 AM » compris. */
+  grid-template-columns: max-content minmax(0, 1fr) auto;
   gap: 8px;
   align-items: baseline;
   padding: 4px 0;

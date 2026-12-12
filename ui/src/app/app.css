@@ -8,6 +8,7 @@
 
 /* La vidéo est verticale : son aperçu occupe toute la hauteur, à droite. */
 main {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1px;
@@ -15,6 +16,7 @@ main {
 }
 
 .bench {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: clamp(200px, 22vw, 300px) minmax(0, 1fr);
@@ -25,6 +27,23 @@ main {
 
 k-timeline {
   grid-column: 1 / -1;
+}
+
+/* Séparateurs : en absolu dans la zone de grille du panneau qu'ils bordent. Sans ligne de
+   fin, une zone en absolu s'étendrait jusqu'au bord de la grille. */
+.media-split {
+  grid-row: 1 / 2;
+  grid-column: 1 / 2;
+}
+
+.timeline-split {
+  grid-row: 2 / 3;
+  grid-column: 1 / -1;
+}
+
+.preview-split {
+  grid-row: 1 / 2;
+  grid-column: 2 / 3;
 }
 
 k-preview {

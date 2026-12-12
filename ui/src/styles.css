@@ -295,3 +295,8 @@ progress::-webkit-progress-bar {
 progress::-webkit-progress-value {
   background: var(--accent);
 }
+
+/* Pendant qu'on glisse un séparateur. */
+body.resizing {
+  user-select: none;
+}
