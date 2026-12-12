@@ -17,6 +17,146 @@ pub struct PathArgs {
     pub path: String,
 }
 
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldsArg {
+    /// Tracks with their number of clips, media, markers: enough to find identifiers.
+    Summary,
+
+    /// Every clip.
+    Full,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectArgs {
+    /// Default full.
+    pub fields: Option<FieldsArg>,
+
+    /// Only these tracks (default: all of them).
+    #[serde(default)]
+    pub tracks: Vec<Uuid>,
+
+    /// Only the clips visible after this time, in seconds.
+    pub from: Option<f64>,
+
+    /// Only the clips that start before this time, in seconds.
+    pub to: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CleanVoiceArgs {
+    pub media_id: Uuid,
+
+    /// Use the cleaned copy in every clip (default true). With false it is only added to the
+    /// media, to compare: put it in place later with replace_media.
+    pub replace: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReplacementArg {
+    /// What was understood, one or several words: "mauva monnaie".
+    pub from: String,
+
+    /// What was said: "Moov Money". Empty to remove it.
+    pub to: String,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WordEditArg {
+    /// From get_transcript with the same media_id.
+    pub index: usize,
+
+    /// New text, one or several words. Empty to remove the word.
+    pub text: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FixTranscriptArgs {
+    pub media_id: Uuid,
+
+    /// Applied after edits.
+    #[serde(default)]
+    pub replacements: Vec<ReplacementArg>,
+    #[serde(default)]
+    pub edits: Vec<WordEditArg>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReplaceMediaArgs {
+    pub clip_id: Uuid,
+
+    /// The new source.
+    pub media_id: Uuid,
+
+    /// Start within the new file (default 0).
+    pub in_point: Option<f64>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RangeFitArg {
+    /// Change its speed so that it fills the range exactly.
+    Stretch,
+
+    /// Keep only its beginning; refused if it is too short.
+    Trim,
+
+    /// Keep it whole and shift what follows on every track, music excepted. The voice is
+    /// paused or cut at the end of the range.
+    Ripple,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReplaceRangeArgs {
+    /// Range to replace, in timeline seconds: see list_markers for the bounds of a scene.
+    pub start: f64,
+    pub end: f64,
+
+    /// Video or image to show there.
+    pub media_id: Uuid,
+
+    /// Start within the file (default 0).
+    pub in_point: Option<f64>,
+
+    /// What to do when it does not last as long as the range (default trim).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fit: Option<RangeFitArg>,
+
+    /// Default: the main video track.
+    pub track_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddMarkerArgs {
+    /// Time on the timeline, in seconds.
+    pub time: f64,
+
+    /// At most 60 characters, in the user's language (default: "Scène" and a number).
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateMarkerArgs {
+    pub marker_id: Uuid,
+    pub time: Option<f64>,
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MarkerArgs {
+    pub marker_id: Uuid,
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FrameArgs {
@@ -75,13 +215,21 @@ pub struct TranscribeArgs {
 
     /// Language code such as fr or en (default: detected automatically).
     pub language: Option<String>,
+
+    /// Names, brands and rare words that may be said, spelled as they should be written: at
+    /// most 100. It helps a lot but is no guarantee: check the result.
+    #[serde(default)]
+    pub vocabulary: Vec<String>,
+
+    /// The text the person reads aloud, when it is known. Its words are kept as they are and
+    /// timed on the voice. Refused if it does not match what is said.
+    pub script: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TranscriptArgs {
     /// Transcript of this media, in source file time. Default: transcript of the whole edit,
-
     /// in timeline time.
     pub media_id: Option<Uuid>,
 }
@@ -89,6 +237,11 @@ pub struct TranscriptArgs {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CaptionsArgs {
+    /// Redo only the captions between start and end, in timeline seconds, and keep the
+    /// others as they are.
+    pub start: Option<f64>,
+    pub end: Option<f64>,
+
     /// Look of the captions (default: that of the captions being replaced, else karaoke).
     pub preset: Option<StyleArg>,
 
@@ -101,7 +254,7 @@ pub struct CaptionsArgs {
     /// Size in pixels, for a width of 1080.
     pub size: Option<f64>,
 
-    /// #RRGGBB colour.
+    /// #RRGGBB colour, with or without #.
     pub color: Option<String>,
 
     /// Background #RRGGBB or #RRGGBBAA.
@@ -193,7 +346,6 @@ pub struct TrimClipArgs {
     pub clip_id: Uuid,
 
     /// Missing values do not change. To trim the beginning without shifting the picture,
-
     /// add the same amount to start and in_point.
     pub start: Option<f64>,
     pub in_point: Option<f64>,
@@ -228,7 +380,7 @@ pub struct RangeArg {
 pub struct BatchArgs {
     /// Actions applied in order. Each one is `{"type": <tool name>, ...arguments of that tool}`.
     /// Allowed types: every editing tool. `"clip_id": "$0"` refers to the clip created by
-    /// action 0.
+    /// action 0, `"track_id": "$0"` to the track created by action 0.
     pub actions: Vec<Map<String, Value>>,
 
     /// Short name shown in the undo history, in the user's language.
@@ -255,7 +407,7 @@ pub struct AddTextArgs {
     /// Size in pixels, for a width of 1080 (default 84).
     pub size: Option<f64>,
 
-    /// #RRGGBB colour (default white).
+    /// #RRGGBB colour, with or without # (default white).
     pub color: Option<String>,
 
     /// Background #RRGGBB or #RRGGBBAA; empty string for none (default none).

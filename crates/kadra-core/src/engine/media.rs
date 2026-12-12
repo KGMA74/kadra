@@ -229,6 +229,7 @@ impl Engine {
             fps: info.fps,
             has_audio: info.has_audio,
             still: info.still,
+            cleaned_from: None,
             proxy_path: None,
             thumbnail_path: None,
         };

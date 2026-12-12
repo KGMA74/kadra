@@ -6,8 +6,9 @@ use uuid::Uuid;
 use crate::{
     analysis::Silence,
     intent::TimeRange,
-    model::{Clip, Project, TextStyle, TrackKind, TrackRole, MIN_CLIP_DURATION},
+    model::{Clip, Project, TextStyle, Track, TrackKind, TrackRole, EPSILON, MIN_CLIP_DURATION},
     transcribe::{Transcript, Word},
+    Error, Result,
 };
 
 /// Pause au-delà de laquelle on change de sous-titre.
@@ -79,6 +80,14 @@ pub fn speech_clips(project: &Project) -> Vec<&Clip> {
     } else {
         voice
     }
+}
+
+/// Piste voix coupée alors qu'elle porte des clips : ses paroles sont ignorées.
+pub fn muted_voice(project: &Project) -> Option<&Track> {
+    project
+        .tracks
+        .iter()
+        .find(|t| t.role == TrackRole::Voice && t.muted && !t.clips.is_empty())
 }
 
 /// Paroles en temps de la timeline.
@@ -165,6 +174,61 @@ pub fn captions(words: &[Word], limits: CaptionLimits, style: &TextStyle) -> Vec
     clips
 }
 
+/// Sous-titres d'une zone, puis ceux d'à côté, gardés tels quels. Un sous-titre à cheval
+/// sur le bord est refait en entier.
+pub fn captions_in(
+    project: &Project,
+    words: &[Word],
+    (start, end): (f64, f64),
+    limits: CaptionLimits,
+    style: &TextStyle,
+) -> Result<(Vec<Clip>, Vec<Clip>)> {
+    if !start.is_finite() || !end.is_finite() || end <= start {
+        return Err(Error::invalid(format!(
+            "passage invalide : de {start:.2} à {end:.2} s"
+        )));
+    }
+
+    let (redone, kept): (Vec<Clip>, Vec<Clip>) = project
+        .tracks
+        .iter()
+        .filter(|t| t.role == TrackRole::Captions)
+        .flat_map(|t| t.clips.iter().cloned())
+        .partition(|c| c.end() > start + EPSILON && c.start < end - EPSILON);
+
+    let from = redone.iter().map(|c| c.start).fold(start, f64::min);
+    let to = redone.iter().map(Clip::end).fold(end, f64::max);
+
+    // Les sous-titres gardés bornent la place disponible.
+    let floor = kept
+        .iter()
+        .filter(|c| c.start < from)
+        .map(Clip::end)
+        .fold(0.0, f64::max);
+    let ceiling = kept
+        .iter()
+        .filter(|c| c.start >= from)
+        .map(|c| c.start)
+        .fold(f64::INFINITY, f64::min);
+
+    let said: Vec<Word> = words
+        .iter()
+        .filter(|w| w.start >= from - 0.02 && w.start < to - 0.02)
+        .map(|w| Word {
+            start: w.start.max(floor),
+            ..w.clone()
+        })
+        .collect();
+
+    let mut clips = captions(&said, limits, style);
+    if let Some(last) = clips.last_mut() {
+        last.out_point = last.out_point.min(ceiling - last.start);
+    }
+    clips.retain(|c| c.duration() >= MIN_CLIP_DURATION);
+
+    Ok((clips, kept))
+}
+
 /// Hésitations, reprises et longues pauses, dans l'ordre.
 pub fn find_hesitations(words: &[Word]) -> Vec<Finding> {
     let plain: Vec<String> = words.iter().map(|w| normalize(&w.text)).collect();
@@ -225,8 +289,10 @@ fn repeat_length(words: &[String]) -> Option<usize> {
     })
 }
 
-fn normalize(word: &str) -> String {
+/// Lettres d'un mot, sans casse ni ponctuation, pour comparer.
+pub fn normalize(word: &str) -> String {
     word.chars()
+        .map(|c| if c == '’' { '\'' } else { c })
         .filter(|c| c.is_alphanumeric() || *c == '\'')
         .flat_map(char::to_lowercase)
         .collect()
@@ -261,6 +327,38 @@ pub fn silences_to_cut(clip: &Clip, silences: &[Silence]) -> Vec<TimeRange> {
 mod tests {
     use super::*;
     use crate::model::tests::sample;
+
+    #[test]
+    fn captions_of_one_part_leave_the_others() {
+        let said = words(&[
+            ("un", 0.0, 0.5),
+            ("deux.", 0.5, 1.0),
+            ("trois", 2.0, 2.5),
+            ("quatre.", 2.5, 3.0),
+            ("cinq", 4.0, 4.5),
+            ("six.", 4.5, 5.0),
+        ]);
+        let (limits, style) = (CaptionLimits::default(), TextStyle::default());
+        let mut p = sample();
+        let mut track = Track::new(TrackKind::Text, TrackRole::Captions, "Sous-titres");
+        track.clips = captions(&said, limits, &style);
+
+        // Une correction à la main, hors de la zone.
+        track.clips[0].text.as_mut().unwrap().content = "UN DEUX".into();
+        let by_hand = track.clips[0].clone();
+        p.tracks.insert(0, track);
+
+        // Le bord tombe au milieu du deuxième : il est refait en entier.
+        let zone = (2.6, 3.5);
+        let (made, kept) = captions_in(&p, &said, zone, limits, &style).unwrap();
+        assert_eq!(spans(&made)[0].0, "trois quatre.");
+        assert_eq!(made.len(), 1);
+        assert_eq!(kept[0], by_hand);
+        assert_eq!(kept.len(), 2);
+        assert!(made[0].start >= kept[0].end() && made[0].end() <= kept[1].start);
+
+        assert!(captions_in(&p, &said, (3.0, 3.0), limits, &style).is_err());
+    }
 
     fn words(list: &[(&str, f64, f64)]) -> Vec<Word> {
         list.iter()

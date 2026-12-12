@@ -10,15 +10,15 @@ use kadra_core::{
     command::Origin,
     engine::ShortSpec,
     intent::{EditIntent, TextPatch},
-    jobs::{JobKind, JobStatus},
-    model::MediaItem,
+    jobs::{Job, JobKind, JobStatus},
+    model::{MediaItem, TrackKind},
     render::{ExportOptions, Preset, Quality},
     speech::{silences_in, CaptionLimits},
     Engine, Error, Result,
 };
 
 use rmcp::{
-    handler::server::wrapper::Parameters,
+    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{
         CallToolResult, ContentBlock, Implementation, ListResourceTemplatesResult,
         ListResourcesResult, PaginatedRequestParams, PromptMessage, ReadResourceRequestParams,
@@ -34,7 +34,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::{args::*, prompts};
+use crate::{args::*, compact::View, prompts};
+
+mod speech;
 
 const MAX_FRAMES: usize = 8;
 
@@ -51,6 +53,11 @@ struct Done {
 impl KadraServer {
     pub fn new(engine: Arc<Engine>) -> Self {
         Self { engine }
+    }
+
+    /// Tous les outils, rangés par domaine dans `tools/`.
+    fn tools() -> ToolRouter<Self> {
+        Self::main_tools() + Self::speech_tools()
     }
 
     /// Exécute un outil et l'inscrit au journal.
@@ -110,13 +117,57 @@ impl KadraServer {
         self.run(tool, summary, true, work).await
     }
 
-    fn project(&self) -> Value {
+    fn project(&self, view: &View) -> Result<Value> {
         let state = self.engine.state();
-        json!({
+        for id in &view.tracks {
+            state.project.track(*id)?;
+        }
+
+        let mut value = json!({
             "revision": state.revision,
             "duration": state.duration,
-            "project": crate::compact::project(&state.project),
-        })
+            "project": crate::compact::project(&state.project, view),
+        });
+
+        let warnings = self.warnings();
+        if !warnings.is_empty() {
+            value["warnings"] = json!(warnings);
+        }
+
+        Ok(value)
+    }
+
+    /// Ce que l'export laisserait de côté sans rien dire.
+    fn warnings(&self) -> Vec<String> {
+        self.engine
+            .state()
+            .project
+            .muted_tracks()
+            .iter()
+            .map(|track| match track.kind {
+                TrackKind::Text => {
+                    format!(
+                        "la piste « {} » est masquée : absente de l'export",
+                        track.name
+                    )
+                }
+                _ => format!(
+                    "la piste « {} » est muette : absente de l'export",
+                    track.name
+                ),
+            })
+            .collect()
+    }
+
+    /// Une tâche de rendu, avec ce qui manquera à la vidéo.
+    fn render_job(&self, job: &Job) -> Value {
+        let mut value = json!(job);
+        let warnings = self.warnings();
+        if !warnings.is_empty() {
+            value["warnings"] = json!(warnings);
+        }
+
+        value
     }
 
     /// Nom lisible d'un clip, pour le journal.
@@ -205,22 +256,62 @@ impl KadraServer {
     }
 }
 
-#[tool_router]
+#[tool_router(router = main_tools)]
 impl KadraServer {
     // --- Lecture ----------------------------------------------------------
 
     #[tool(
-        description = "Full project: tracks, clips, media and duration. To stay short, a clip \
-                       leaves out every field that has its default value: media_id null, \
-                       volume_db 0, fade_in 0, fade_out 0, speed 1, framing cover (zoom 1, \
-                       centered), transform neutral (x 0, y 0, scale 1, rotation 0, opacity 1), \
-                       no keyframes, neutral effects, no transition, text null. Times are \
-                       rounded to the millisecond.",
+        description = "The project: tracks, clips, media, markers, duration, and warnings such \
+                       as a muted track that the export would leave out. On a long edit, start \
+                       with fields \"summary\" (no clips), then ask for the tracks or the part \
+                       you need. To stay short, a clip leaves out every field that has its \
+                       default value: media_id null, volume_db 0, fade_in 0, fade_out 0, speed \
+                       1, framing cover (zoom 1, centered), transform neutral (x 0, y 0, scale \
+                       1, rotation 0, opacity 1), no keyframes, neutral effects, no transition, \
+                       text null. A text leaves out what its track's text_style already says, \
+                       then the defaults of add_text. Times are rounded to the millisecond.",
         annotations(read_only_hint = true)
     )]
-    async fn get_project(&self) -> CallToolResult {
-        self.run("get_project", "", false, async { Ok(self.project()) })
+    async fn get_project(&self, Parameters(args): Parameters<ProjectArgs>) -> CallToolResult {
+        let view = View {
+            summary: matches!(args.fields, Some(FieldsArg::Summary)),
+            tracks: args.tracks,
+            from: args.from.unwrap_or(0.0),
+            to: args.to.unwrap_or(f64::INFINITY),
+        };
+
+        self.run("get_project", "", false, async { self.project(&view) })
             .await
+    }
+
+    #[tool(
+        description = "The markers of the timeline, which name its scenes. Each one gives the \
+                       start and end of its scene (up to the next marker), ready for \
+                       replace_range, get_frames or add_captions.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_markers(&self) -> CallToolResult {
+        let work = async {
+            let state = self.engine.state();
+            let markers = &state.project.markers;
+            let scenes: Vec<Value> = markers
+                .iter()
+                .enumerate()
+                .map(|(i, marker)| {
+                    let next = markers.get(i + 1).map_or(state.duration, |m| m.time);
+                    json!({
+                        "marker_id": marker.id,
+                        "name": marker.name,
+                        "start": marker.time,
+                        "end": next.max(marker.time),
+                    })
+                })
+                .collect();
+
+            Ok(scenes)
+        };
+
+        self.run("list_markers", "", false, work).await
     }
 
     #[tool(
@@ -321,108 +412,6 @@ impl KadraServer {
         self.run("loudness", name, false, work).await
     }
 
-    // --- Paroles ----------------------------------------------------------
-
-    #[tool(
-        description = "Clean the voice of a media, on this computer: remove background noise, \
-                       make speech clearer and even out its level. The cleaned copy replaces \
-                       the original in every clip (one undo step). Returns a job: wait for it \
-                       with get_job, then read the project again. Not for music."
-    )]
-    async fn clean_voice(&self, Parameters(args): Parameters<MediaArgs>) -> CallToolResult {
-        let name = self.media_name(args.media_id);
-        let work = async { self.engine.start_cleaning(args.media_id, Origin::Mcp) };
-        self.run("clean_voice", name, true, work).await
-    }
-
-    #[tool(
-        description = "Transcribe the speech of a media, word by word, on this computer. \
-                       Returns a job: wait for it with get_job, then read get_transcript."
-    )]
-    async fn transcribe(&self, Parameters(args): Parameters<TranscribeArgs>) -> CallToolResult {
-        let name = self.media_name(args.media_id);
-        let work = async {
-            self.engine
-                .start_transcription(args.media_id, args.language.as_deref())
-        };
-
-        self.run("transcribe", name, false, work).await
-    }
-
-    #[tool(
-        description = "What is said, word by word with times. Transcribe the media first.",
-        annotations(read_only_hint = true)
-    )]
-    async fn get_transcript(&self, Parameters(args): Parameters<TranscriptArgs>) -> CallToolResult {
-        let work = async {
-            match args.media_id {
-                Some(id) => {
-                    let transcript = self.engine.transcript(id)?;
-                    Ok(json!({
-                        "time": "media",
-                        "language": transcript.language,
-                        "words": transcript.words,
-                    }))
-                }
-
-                None => Ok(json!({
-                    "time": "timeline",
-                    "words": self.engine.timeline_words(),
-                })),
-            }
-        };
-
-        self.run("get_transcript", "", false, work).await
-    }
-
-    #[tool(
-        description = "Fillers (um, euh), repeated words and long pauses in the transcribed \
-                       edit, in timeline time, ready for cut_ranges. Some repetitions are \
-                       intended: read the context before cutting.",
-        annotations(read_only_hint = true)
-    )]
-    async fn find_hesitations(&self) -> CallToolResult {
-        let work = async { Ok(self.engine.find_hesitations()) };
-        self.run("find_hesitations", "", false, work).await
-    }
-
-    #[tool(
-        description = "Generate captions for the whole edit from the transcripts, on their own \
-                       track. Replaces existing captions: call it again after cutting."
-    )]
-    async fn add_captions(&self, Parameters(args): Parameters<CaptionsArgs>) -> CallToolResult {
-        let limits = CaptionLimits::default();
-        let limits = CaptionLimits {
-            max_words: args.max_words.unwrap_or(limits.max_words),
-            max_chars: args.max_chars.unwrap_or(limits.max_chars),
-        };
-
-        let style = TextPatch {
-            preset: args.preset.and_then(|p| name_of(&p)),
-            animation: args.animation.and_then(|a| {
-                let name = serde_json::to_value(a).ok()?;
-                serde_json::from_value(name).ok()
-            }),
-            highlight_color: args.highlight_color,
-            font: args.font,
-            shadow: args.shadow,
-            size: args.size,
-            color: args.color,
-            background: args.background,
-            outline: args.outline,
-            outline_color: args.outline_color,
-            y: args.y,
-            ..TextPatch::default()
-        };
-
-        let work = async {
-            let captions = self.engine.add_captions(limits, style, Origin::Mcp)?;
-            Ok(json!({ "captions": captions }))
-        };
-
-        self.run("add_captions", "", true, work).await
-    }
-
     // --- Édition ----------------------------------------------------------
 
     #[tool(
@@ -447,7 +436,11 @@ impl KadraServer {
     #[tool(
         description = "Apply several edits at once: all or nothing, a single undo step. Only \
                        the final state has to be valid, so clips may overlap in between. \
-                       Returns the clip created or changed by each action."
+                       clip_ids has one entry per action, in the same order: the clip it created \
+                       or changed, or null. Two actions on the same clip therefore give the same \
+                       identifier twice. track_ids lists the tracks created. If something is \
+                       wrong, the error starts with the index of the action and nothing is \
+                       changed."
     )]
     async fn edit_batch(&self, Parameters(args): Parameters<BatchArgs>) -> CallToolResult {
         let summary = args
@@ -478,6 +471,65 @@ impl KadraServer {
     async fn add_clip(&self, Parameters(args): Parameters<AddClipArgs>) -> CallToolResult {
         let summary = self.media_name(args.media_id);
         self.edit("add_clip", summary, args).await
+    }
+
+    #[tool(
+        description = "Change the source of one clip. It keeps its place, framing, volume, \
+                       effects and, when the new media is long enough, its duration."
+    )]
+    async fn replace_media(
+        &self,
+        Parameters(args): Parameters<ReplaceMediaArgs>,
+    ) -> CallToolResult {
+        let summary = format!(
+            "{} → {}",
+            self.clip_name(args.clip_id),
+            self.media_name(args.media_id)
+        );
+        self.edit("replace_media", summary, args).await
+    }
+
+    #[tool(
+        description = "Replace what the video track shows between two times, for example one \
+                       scene, without rebuilding the edit. The clips there are cut at the \
+                       bounds. Returns the new clip. When the duration changes (ripple), call \
+                       add_captions with start and end to redo the captions of that part only."
+    )]
+    async fn replace_range(
+        &self,
+        Parameters(args): Parameters<ReplaceRangeArgs>,
+    ) -> CallToolResult {
+        let name = self.media_name(args.media_id);
+        let summary = format!("{:.2} à {:.2} s → {name}", args.start, args.end);
+        self.edit("replace_range", summary, args).await
+    }
+
+    #[tool(
+        description = "Name a moment of the timeline, usually the start of a scene. Markers are \
+                       shown to the user and follow cut_ranges and replace_range. Returns \
+                       marker_id."
+    )]
+    async fn add_marker(&self, Parameters(args): Parameters<AddMarkerArgs>) -> CallToolResult {
+        let summary = format!(
+            "{} à {:.2} s",
+            args.name.as_deref().unwrap_or("repère"),
+            args.time
+        );
+        self.edit("add_marker", summary, args).await
+    }
+
+    #[tool(description = "Move or rename a marker. Missing values do not change.")]
+    async fn update_marker(
+        &self,
+        Parameters(args): Parameters<UpdateMarkerArgs>,
+    ) -> CallToolResult {
+        let summary = args.name.clone().unwrap_or_default();
+        self.edit("update_marker", summary, args).await
+    }
+
+    #[tool(description = "Remove a marker. Clips do not change.")]
+    async fn remove_marker(&self, Parameters(args): Parameters<MarkerArgs>) -> CallToolResult {
+        self.edit("remove_marker", String::new(), args).await
     }
 
     #[tool(description = "Remove a clip from the timeline.")]
@@ -516,8 +568,9 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Change a text. Missing values do not change. For timing, use move_clip \
-                       and trim_clip."
+        description = "Change a text. Missing values do not change. A caption whose words change \
+                       stays in time with the voice; to correct what was misheard in many \
+                       captions, prefer fix_transcript. For timing, use move_clip and trim_clip."
     )]
     async fn update_text(&self, Parameters(args): Parameters<UpdateTextArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
@@ -758,13 +811,18 @@ impl KadraServer {
                        get_job."
     )]
     async fn render_preview(&self) -> CallToolResult {
-        let work = async { self.engine.start_render(Quality::Preview, None) };
+        let work = async {
+            let job = self.engine.start_render(Quality::Preview, None)?;
+            Ok(self.render_job(&job))
+        };
         self.run("render_preview", "", false, work).await
     }
 
     #[tool(
         description = "Export the final video to the project's exports folder. The user may \
-                       have to accept in the app. Returns a job to follow with get_job."
+                       have to accept in the app. Returns a job to follow with get_job. Read \
+                       its warnings: they say when a track is muted and will be missing from \
+                       the video."
     )]
     async fn export(&self, Parameters(args): Parameters<ExportArgs>) -> CallToolResult {
         let (preset, label) = match args.preset {
@@ -783,8 +841,10 @@ impl KadraServer {
                 .confirm("Exporter la vidéo ?".into(), label.into())
                 .await?;
 
-            self.engine
-                .start_render(Quality::Export(options), args.file_name.as_deref())
+            let job = self
+                .engine
+                .start_render(Quality::Export(options), args.file_name.as_deref())?;
+            Ok(self.render_job(&job))
         };
 
         self.run("export", label, false, work).await
@@ -844,14 +904,6 @@ impl KadraServer {
     }
 }
 
-/// Nom d'une valeur d'énumération, tel qu'en JSON.
-fn name_of(value: &impl Serialize) -> Option<String> {
-    match serde_json::to_value(value) {
-        Ok(Value::String(name)) => Some(name),
-        _ => None,
-    }
-}
-
 fn user_prompt(text: &str) -> Vec<PromptMessage> {
     vec![PromptMessage::new_text(Role::User, text)]
 }
@@ -892,7 +944,7 @@ impl KadraServer {
     }
 }
 
-#[tool_handler]
+#[tool_handler(router = Self::tools())]
 #[prompt_handler]
 impl ServerHandler for KadraServer {
     fn get_info(&self) -> ServerConfig {
@@ -948,7 +1000,9 @@ impl ServerHandler for KadraServer {
     ) -> std::result::Result<ReadResourceResponse, ErrorData> {
         let unknown = || ErrorData::resource_not_found("unknown resource", None);
         let value = match request.uri.strip_prefix("kadra://") {
-            Some("project") => self.project(),
+            Some("project") => self
+                .project(&View::default())
+                .map_err(|error| ErrorData::internal_error(error.to_string(), None))?,
             Some(path) => {
                 let id = path.strip_prefix("media/").ok_or_else(unknown)?;
                 let id = Uuid::parse_str(id).map_err(|_| unknown())?;

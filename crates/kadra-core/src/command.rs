@@ -5,15 +5,17 @@ use serde::Serialize;
 use uuid::Uuid;
 
 mod project;
+mod range;
 mod tracks;
 
 pub use project::{ImportMedia, ProjectSettings, RemoveMedia, SetProject, SetPublish, SetScript};
+pub use range::{ReplaceRange, SetMarkers};
 pub use tracks::{AddTrack, MoveTrack, RemoveTrack, SetTrack, TrackSettings};
 
 use crate::{
     model::{
-        Clip, Framing, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole, Transition,
-        EPSILON, MAX_TRACKS, MIN_CLIP_DURATION, SPEED_RANGE,
+        Clip, Framing, Marker, MediaItem, Project, TextStyle, Track, TrackKind, TrackRole,
+        Transition, EPSILON, MAX_TRACKS, MIN_CLIP_DURATION, SPEED_RANGE,
     },
     Error, Result,
 };
@@ -423,6 +425,24 @@ clip_command!(
 );
 
 clip_command!(
+    /// Change la source d'un seul clip, qui garde sa place et ses réglages.
+    SwapMedia { clip_id: Uuid, media_id: Uuid, in_point: f64, out_point: f64 },
+    "Remplacer un média",
+    |this, saved, project| {
+        let track_id = project.clip(this.clip_id)?.0.id;
+        saved.edit(project, &[track_id], |p| {
+            let clip = clip_in(p, track_id, this.clip_id)?;
+            clip.media_id = Some(this.media_id);
+            clip.in_point = this.in_point;
+            clip.out_point = this.out_point;
+            clip.fit_fades();
+
+            Ok(())
+        })
+    }
+);
+
+clip_command!(
     SetFraming {
         clip_id: Uuid,
         framing: Framing
@@ -501,6 +521,9 @@ pub struct CutRanges {
     /// Pistes après la coupe, gardées pour que `redo` retrouve les mêmes identifiants.
     result: Option<Vec<(Uuid, Vec<Clip>)>>,
     saved: Saved,
+
+    /// Repères d'avant la coupe.
+    markers: Vec<Marker>,
 }
 
 impl CutRanges {
@@ -509,6 +532,7 @@ impl CutRanges {
             ranges,
             result: None,
             saved: Saved::default(),
+            markers: Vec::new(),
         }
     }
 
@@ -571,11 +595,22 @@ impl EditCommand for CutRanges {
         })?;
 
         self.result = Some(result);
+        self.markers = project.markers.clone();
+
+        // Les repères suivent la coupe.
+        for (start, end) in merge_ranges(&self.ranges)?.into_iter().rev() {
+            for marker in &mut project.markers {
+                if marker.time > start {
+                    marker.time = (marker.time - (end - start)).max(start);
+                }
+            }
+        }
 
         Ok(())
     }
 
     fn undo(&mut self, project: &mut Project) -> Result<()> {
+        project.markers = std::mem::take(&mut self.markers);
         self.saved.restore(project)
     }
 

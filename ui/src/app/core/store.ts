@@ -109,6 +109,7 @@ export class EditorStore {
   readonly project = computed(() => this.state()?.project ?? null);
   readonly tracks = computed(() => this.project()?.tracks ?? []);
   readonly media = computed(() => this.project()?.media ?? []);
+  readonly markers = computed(() => this.project()?.markers ?? []);
   readonly duration = computed(() => this.state()?.duration ?? 0);
   readonly mediaById = computed(() => new Map(this.media().map((m) => [m.id, m])));
 

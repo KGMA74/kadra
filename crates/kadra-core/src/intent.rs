@@ -7,13 +7,15 @@ use uuid::Uuid;
 use crate::{
     command::{
         AddClip, AddText, AddTrack, Batch, CutRanges, EditCommand, MoveClip, MoveTrack,
-        ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, SetAudio, SetEffects, SetFraming,
-        SetKeyframes, SetProject, SetPublish, SetScript, SetSpeed, SetTrack, SetTransform,
-        SetTransition, SplitClip, TrackSettings, TrimClip, UpdateText,
+        ProjectSettings, RemoveClip, RemoveMedia, RemoveTrack, ReplaceRange, SetAudio, SetEffects,
+        SetFraming, SetKeyframes, SetMarkers, SetProject, SetPublish, SetScript, SetSpeed,
+        SetTrack, SetTransform, SetTransition, SplitClip, SwapMedia, TrackSettings, TrimClip,
+        UpdateText,
     },
     model::{
-        Animation, Clip, Easing, Fit, Framing, Keyframe, Project, Property, Publish, TextStyle,
-        Track, TrackKind, TrackRole, Transition, TransitionKind,
+        hex_color, Animation, Clip, Easing, Fit, Framing, Keyframe, Marker, MediaItem, Project,
+        Property, Publish, TextStyle, Track, TrackKind, TrackRole, Transition, TransitionKind,
+        MIN_CLIP_DURATION, SPEED_RANGE,
     },
     styles, Error, Result,
 };
@@ -56,6 +58,42 @@ pub enum EditIntent {
         media_id: Uuid,
         #[serde(default)]
         remove_clips: bool,
+    },
+
+    /// Change la source d'un clip, qui garde sa place et ses réglages.
+    ReplaceMedia {
+        clip_id: Uuid,
+        media_id: Uuid,
+        /// Par défaut : le début du fichier.
+        in_point: Option<f64>,
+    },
+
+    /// Remplace un passage d'une piste vidéo par un autre média.
+    ReplaceRange {
+        start: f64,
+        end: f64,
+        media_id: Uuid,
+        in_point: Option<f64>,
+        #[serde(default)]
+        fit: RangeFit,
+        /// Par défaut : la piste vidéo principale.
+        track_id: Option<Uuid>,
+    },
+
+    /// Sans nom : « Scène 3 ».
+    AddMarker {
+        time: f64,
+        name: Option<String>,
+    },
+
+    UpdateMarker {
+        marker_id: Uuid,
+        time: Option<f64>,
+        name: Option<String>,
+    },
+
+    RemoveMarker {
+        marker_id: Uuid,
     },
 
     MoveClip {
@@ -195,6 +233,21 @@ pub enum EditIntent {
     },
 }
 
+/// Que faire quand le nouveau média n'a pas la durée du passage.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RangeFit {
+    /// Changer sa vitesse pour qu'il remplisse le passage.
+    Stretch,
+
+    /// N'en garder que le début.
+    #[default]
+    Trim,
+
+    /// Le garder entier et décaler la suite de toutes les pistes.
+    Ripple,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct TimeRange {
     pub start: f64,
@@ -222,6 +275,14 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("duplicate_clip", &[&["clip_id", "track_id", "start"]]),
     ("remove_clip", &[&["clip_id", "ripple"]]),
     ("remove_media", &[&["media_id", "remove_clips"]]),
+    ("replace_media", &[&["clip_id", "media_id", "in_point"]]),
+    (
+        "replace_range",
+        &[&["start", "end", "media_id", "in_point", "fit", "track_id"]],
+    ),
+    ("add_marker", &[&["time", "name"]]),
+    ("update_marker", &[&["marker_id", "time", "name"]]),
+    ("remove_marker", &[&["marker_id"]]),
     ("move_clip", &[&["clip_id", "track_id", "start"]]),
     (
         "trim_clip",
@@ -327,7 +388,7 @@ impl TextPatch {
         }
 
         if let Some(v) = self.highlight_color {
-            style.highlight_color = v;
+            style.highlight_color = hex_color(v);
         }
 
         if let Some(v) = self.font {
@@ -347,11 +408,11 @@ impl TextPatch {
         }
 
         if let Some(v) = self.color {
-            style.color = v;
+            style.color = hex_color(v);
         }
 
         if let Some(v) = self.background {
-            style.background = (!v.is_empty()).then_some(v);
+            style.background = (!v.is_empty()).then(|| hex_color(v));
         }
 
         if let Some(v) = self.outline {
@@ -359,7 +420,7 @@ impl TextPatch {
         }
 
         if let Some(v) = self.outline_color {
-            style.outline_color = v;
+            style.outline_color = hex_color(v);
         }
 
         if let Some(v) = self.x {
@@ -385,6 +446,10 @@ pub struct EditOutcome {
     /// Piste créée.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub track_id: Option<Uuid>,
+
+    /// Repère créé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marker_id: Option<Uuid>,
     pub revision: u64,
 }
 
@@ -402,8 +467,8 @@ pub struct BatchOutcome {
     pub revision: u64,
 }
 
-/// Prépare un groupe d'actions. `"$0"` dans `clip_id` désigne le clip créé par
-/// l'action 0.
+/// Prépare un groupe d'actions. `"$0"` désigne ce qu'a créé l'action 0 : son clip dans
+/// `clip_id`, sa piste dans `track_id`.
 pub fn build_batch(
     project: &Project,
     actions: Vec<Value>,
@@ -423,26 +488,53 @@ pub fn build_batch(
     let mut scratch = project.clone();
     let mut commands = Vec::new();
     let mut ids: Vec<Option<Uuid>> = Vec::new();
+    let mut tracks: Vec<Option<Uuid>> = Vec::new();
+
+    // Première action depuis laquelle le montage n'est plus valide.
+    let mut broken: Option<usize> = None;
 
     for (index, mut action) in actions.into_iter().enumerate() {
-        let step = resolve_reference(&mut action, &ids).and_then(|()| {
-            let (mut command, id) = EditIntent::from_json(action)?.into_command(&scratch)?;
-            command.apply(&mut scratch)?;
+        let known: Vec<Uuid> = scratch.tracks.iter().map(|t| t.id).collect();
 
-            Ok((command, id))
-        });
+        let step = resolve_reference(&mut action, "clip_id", &ids)
+            .and_then(|()| resolve_reference(&mut action, "track_id", &tracks))
+            .and_then(|()| {
+                let (mut command, id) = EditIntent::from_json(action)?.into_command(&scratch)?;
+                command.apply(&mut scratch)?;
 
-        let (command, id) =
-            step.map_err(|error| Error::invalid(format!("action {index} : {error}")))?;
+                Ok((command, id))
+            });
+
+        let (command, id) = step.map_err(|error| at_action(index, &error))?;
         commands.push(command);
         ids.push(id);
+
+        let mut created = scratch.tracks.iter().map(|t| t.id);
+        tracks.push(created.find(|id| !known.contains(id)));
+
+        // Un état intermédiaire peut être invalide, pas le dernier.
+        if scratch.validate().is_err() {
+            broken.get_or_insert(index);
+        } else {
+            broken = None;
+        }
+    }
+
+    if let Some(index) = broken {
+        scratch
+            .validate()
+            .map_err(|error| at_action(index, &error))?;
     }
 
     Ok((Batch::new(label, commands), ids))
 }
 
-fn resolve_reference(action: &mut Value, ids: &[Option<Uuid>]) -> Result<()> {
-    let Some(target) = action.get_mut("clip_id") else {
+fn at_action(index: usize, error: &Error) -> Error {
+    Error::invalid(format!("action {index} : {error}"))
+}
+
+fn resolve_reference(action: &mut Value, field: &str, ids: &[Option<Uuid>]) -> Result<()> {
+    let Some(target) = action.get_mut(field) else {
         return Ok(());
     };
 
@@ -454,7 +546,10 @@ fn resolve_reference(action: &mut Value, ids: &[Option<Uuid>]) -> Result<()> {
         .parse::<usize>()
         .ok()
         .and_then(|i| ids.get(i).copied().flatten())
-        .ok_or_else(|| Error::invalid(format!("${index} ne désigne aucun clip")))?;
+        .ok_or_else(|| {
+            let kind = if field == "track_id" { "piste" } else { "clip" };
+            Error::invalid(format!("${index} ne crée pas de {kind}"))
+        })?;
 
     *target = Value::String(id.to_string());
     Ok(())
@@ -479,7 +574,11 @@ impl EditIntent {
         });
 
         if let Some(key) = unknown {
-            return Err(Error::invalid(format!("champ inconnu pour {kind} : {key}")));
+            let known: Vec<&str> = fields.iter().flat_map(|f| f.iter().copied()).collect();
+            return Err(Error::invalid(format!(
+                "champ inconnu pour {kind} : {key} (possibles : {})",
+                known.join(", ")
+            )));
         }
 
         serde_json::from_value(value).map_err(|error| Error::invalid(format!("{error}")))
@@ -555,6 +654,101 @@ impl EditIntent {
                 (Box::new(RemoveMedia::new(media_id)), None)
             }
 
+            Self::ReplaceMedia {
+                clip_id,
+                media_id,
+                in_point,
+            } => {
+                let clip = project.clip(clip_id)?.1;
+                if clip.text.is_some() {
+                    return Err(Error::invalid("un texte n'a pas de média à remplacer"));
+                }
+
+                let media = project.media(media_id)?;
+                let (from, available) = source_part(media, in_point)?;
+                let length = match media.still {
+                    true => clip.source_duration(),
+                    false => clip.source_duration().min(available),
+                };
+
+                let command = SwapMedia::new(clip_id, media_id, from, from + length);
+                (Box::new(command), Some(clip_id))
+            }
+
+            Self::ReplaceRange {
+                start,
+                end,
+                media_id,
+                in_point,
+                fit,
+                track_id,
+            } => {
+                let track = match track_id {
+                    Some(id) => project.track(id)?,
+                    None => default_track(project, TrackKind::Video)?,
+                };
+
+                let media = project.media(media_id)?;
+                let clip = fitted(media, in_point, (start, end), fit)?;
+                let id = clip.id;
+
+                (
+                    Box::new(ReplaceRange::new(track.id, (start, end), clip)),
+                    Some(id),
+                )
+            }
+
+            Self::AddMarker { time, name } => {
+                let mut markers = project.markers.clone();
+                let name = name.unwrap_or_else(|| format!("Scène {}", markers.len() + 1));
+                markers.push(Marker {
+                    id: Uuid::new_v4(),
+                    time,
+                    name: name.trim().into(),
+                });
+
+                (
+                    Box::new(SetMarkers::new(markers, "Ajouter un repère")),
+                    None,
+                )
+            }
+
+            Self::UpdateMarker {
+                marker_id,
+                time,
+                name,
+            } => {
+                let mut markers = project.markers.clone();
+                let marker = markers
+                    .iter_mut()
+                    .find(|m| m.id == marker_id)
+                    .ok_or(Error::MarkerNotFound(marker_id))?;
+
+                marker.time = time.unwrap_or(marker.time);
+                if let Some(name) = name {
+                    marker.name = name.trim().into();
+                }
+
+                (
+                    Box::new(SetMarkers::new(markers, "Changer un repère")),
+                    None,
+                )
+            }
+
+            Self::RemoveMarker { marker_id } => {
+                let mut markers = project.markers.clone();
+                let before = markers.len();
+                markers.retain(|m| m.id != marker_id);
+                if markers.len() == before {
+                    return Err(Error::MarkerNotFound(marker_id));
+                }
+
+                (
+                    Box::new(SetMarkers::new(markers, "Supprimer un repère")),
+                    None,
+                )
+            }
+
             Self::RemoveClip { clip_id, ripple } => {
                 (Box::new(RemoveClip::new(clip_id, ripple)), None)
             }
@@ -606,16 +800,19 @@ impl EditIntent {
                 (Box::new(AddText::new(track.id, clip)), Some(id))
             }
 
-            Self::UpdateText { clip_id, style } => {
-                let current = project
-                    .clip(clip_id)?
-                    .1
+            Self::UpdateText { clip_id, mut style } => {
+                let clip = project.clip(clip_id)?.1;
+                let mut text = clip
                     .text
                     .clone()
                     .ok_or_else(|| Error::invalid("ce clip n'est pas un texte"))?;
 
+                if let Some(content) = style.content.take() {
+                    text.set_content(content.replace("\r\n", "\n"), clip.duration());
+                }
+
                 (
-                    Box::new(UpdateText::new(clip_id, style.apply(current)?)),
+                    Box::new(UpdateText::new(clip_id, style.apply(text)?)),
                     Some(clip_id),
                 )
             }
@@ -831,6 +1028,83 @@ impl EditIntent {
             }
         })
     }
+}
+
+/// Début choisi dans un média, et ce qu'il en reste à partir de là.
+fn source_part(media: &MediaItem, in_point: Option<f64>) -> Result<(f64, f64)> {
+    let from = if media.still {
+        0.0
+    } else {
+        in_point.unwrap_or(0.0)
+    };
+
+    let available = media.duration - from;
+    if !from.is_finite() || from < 0.0 || available < MIN_CLIP_DURATION {
+        return Err(Error::invalid(format!(
+            "in_point sort de « {} », qui dure {:.2} s",
+            media.file_name(),
+            media.duration
+        )));
+    }
+
+    Ok((from, available))
+}
+
+/// Clip de ce média pour le passage `start..end`.
+fn fitted(
+    media: &MediaItem,
+    in_point: Option<f64>,
+    (start, end): (f64, f64),
+    fit: RangeFit,
+) -> Result<Clip> {
+    let wanted = end - start;
+    if !start.is_finite() || !end.is_finite() || start < 0.0 || wanted < MIN_CLIP_DURATION {
+        return Err(Error::invalid(format!(
+            "passage invalide : de {start:.2} à {end:.2} s"
+        )));
+    }
+
+    let (from, available) = source_part(media, in_point)?;
+    let mut clip = Clip::of_media(media.id, start, from, from + available);
+
+    if media.still {
+        // Une image dure ce qu'on veut.
+        clip.out_point = wanted;
+        return Ok(clip);
+    }
+
+    match fit {
+        RangeFit::Ripple => {}
+
+        RangeFit::Stretch => {
+            clip.speed = available / wanted;
+            if !SPEED_RANGE.contains(&clip.speed) {
+                return Err(Error::invalid(format!(
+                    "étirer {available:.2} s sur {wanted:.2} s sort des vitesses possibles \
+                     (0,25 à 4)"
+                )));
+            }
+        }
+
+        RangeFit::Trim => {
+            if available < wanted - 0.1 {
+                return Err(Error::invalid(format!(
+                    "« {} » n'a que {available:.2} s pour un passage de {wanted:.2} s : \
+                     choisis stretch ou ripple",
+                    media.file_name()
+                )));
+            }
+
+            // Un manque de quelques images se comble en ralentissant à peine.
+            if available < wanted {
+                clip.speed = available / wanted;
+            } else {
+                clip.out_point = from + wanted;
+            }
+        }
+    }
+
+    Ok(clip)
 }
 
 fn place_copy(mut clip: Clip, track_id: Uuid, start: f64) -> (Box<dyn EditCommand>, Option<Uuid>) {

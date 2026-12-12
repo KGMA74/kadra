@@ -10,6 +10,8 @@ pub enum Error {
     TrackNotFound(Uuid),
     #[error("média introuvable : {0}")]
     MediaNotFound(Uuid),
+    #[error("repère introuvable : {0}")]
+    MarkerNotFound(Uuid),
     #[error("tâche introuvable : {0}")]
     JobNotFound(Uuid),
     #[error("la piste « {0} » est verrouillée")]

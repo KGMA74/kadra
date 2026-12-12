@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{fonts, Error, Result};
+use crate::{align, fonts, transcribe::Word, Error, Result};
 
 /// Animation d'un texte.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,6 +192,40 @@ impl TextStyle {
             .collect()
     }
 
+    /// Change le texte en gardant les mots calés sur la voix. Les nouveaux mots se placent
+    /// entre ceux qu'on reconnaît.
+    pub fn set_content(&mut self, content: String, duration: f64) {
+        let old = self.words();
+        let times = std::mem::take(&mut self.word_times);
+        self.content = content;
+
+        if times.len() != old.len() || times.is_empty() {
+            return;
+        }
+
+        let new: Vec<String> = self.words().into_iter().map(|w| w.text).collect();
+        if new.len() == times.len() {
+            self.word_times = times;
+            return;
+        }
+
+        let heard: Vec<Word> = old
+            .into_iter()
+            .enumerate()
+            .map(|(i, word)| Word {
+                start: times[i],
+                end: times.get(i + 1).copied().unwrap_or(duration).max(times[i]),
+                text: word.text,
+            })
+            .collect();
+
+        self.word_times = align::align(&heard, &new)
+            .words
+            .iter()
+            .map(|w| w.start.clamp(0.0, duration))
+            .collect();
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.content.trim().is_empty() {
             return Err(Error::invalid("le texte est vide"));
@@ -282,6 +316,16 @@ fn closing_star(chars: &[char], start: usize) -> Option<usize> {
 
     let end = (start + 1..chars.len()).find(|i| chars[*i] == '*')?;
     inside(end - 1).then_some(end)
+}
+
+/// `FFCC00` vaut `#FFCC00`. Le reste est rendu tel quel.
+pub fn hex_color(value: String) -> String {
+    let bare = matches!(value.len(), 6 | 8) && value.bytes().all(|b| b.is_ascii_hexdigit());
+
+    match bare {
+        true => format!("#{value}"),
+        false => value,
+    }
 }
 
 pub(super) fn is_hex_color(value: &str) -> bool {

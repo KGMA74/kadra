@@ -194,6 +194,13 @@ async fn lists_everything_from_the_spec() {
         "generate_sound",
         "create_scene",
         "make_shorts",
+        "fix_transcript",
+        "replace_media",
+        "replace_range",
+        "list_markers",
+        "add_marker",
+        "update_marker",
+        "remove_marker",
     ];
 
     expected.sort_unstable();
@@ -504,4 +511,86 @@ async fn requires_the_token() {
         let transport = StreamableHttpClientTransport::from_config(config);
         assert!(().serve(transport).await.is_err(), "{token:?}");
     }
+}
+
+/// Changer une seule scène d'un montage fini, sans toucher au reste.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_scene_changes_alone() {
+    let Some(h) = start().await else { return };
+    h.write_voice();
+    h.answer_next(true);
+    let media = h.ok("import_media", json!({"path": "voix.wav"})).await;
+    let id = media["id"].as_str().unwrap().to_owned();
+    h.ok("add_clip", json!({"media_id": id})).await;
+
+    let cache = h.dir.path().join(".kadra/transcripts");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(
+        cache.join(format!("{id}.json")),
+        json!({"language": "fr", "words": [
+            {"start": 0.1, "end": 0.4, "text": "Mauva"},
+            {"start": 0.4, "end": 0.7, "text": "monnaie."},
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+
+    let words = h.ok("get_transcript", json!({"media_id": id})).await;
+    assert_eq!(words["words"][1]["index"], 1, "{words}");
+
+    let fix = json!({"media_id": id, "replacements": [
+        {"from": "mauva monnaie", "to": "Moov Money"}, {"from": "absent", "to": "x"}]});
+    let fixed = h.ok("fix_transcript", fix).await;
+    assert_eq!(fixed["replacements"][0]["found"], 1, "{fixed}");
+    assert_eq!(fixed["replacements"][1]["found"], 0, "{fixed}");
+    h.fails("fix_transcript", json!({"media_id": id})).await;
+
+    h.ok("add_captions", json!({})).await;
+    h.ok("add_captions", json!({"start": 0.0, "end": 0.5}))
+        .await;
+    let captions = h.engine.state().project.tracks;
+    let captions: Vec<_> = captions
+        .iter()
+        .flat_map(|t| &t.clips)
+        .filter_map(|c| c.text.as_ref())
+        .collect();
+    assert_eq!(captions.len(), 1);
+    assert_eq!(captions[0].content, "Moov Money.");
+
+    let first = h
+        .ok("add_marker", json!({"time": 0.0, "name": "Accroche"}))
+        .await;
+    h.ok("add_marker", json!({"time": 0.5})).await;
+    let scenes = h.ok("list_markers", json!({})).await;
+    assert_eq!(scenes[0]["marker_id"], first["marker_id"], "{scenes}");
+    assert_eq!(scenes[0]["end"], 0.5, "{scenes}");
+    assert_eq!(scenes[1]["name"], "Scène 2", "{scenes}");
+
+    let summary = h.ok("get_project", json!({"fields": "summary"})).await;
+    assert_eq!(summary["project"]["markers"][1]["name"], "Scène 2");
+    assert!(summary.get("warnings").is_none(), "{summary}");
+
+    // Une piste muette se voit dès la lecture du projet, et à l'export.
+    let tracks = summary["project"]["tracks"].as_array().unwrap();
+    let voice = tracks.iter().find(|t| t["role"] == "voice").unwrap();
+    assert_eq!(voice["clips"], 1, "{summary}");
+    h.ok("set_track", json!({"track_id": voice["id"], "muted": true}))
+        .await;
+    let seen = h
+        .ok("get_project", json!({"tracks": [voice["id"]], "to": 1.0}))
+        .await;
+    assert_eq!(seen["project"]["tracks"].as_array().unwrap().len(), 1);
+    assert!(
+        seen["warnings"][0].as_str().unwrap().contains("muette"),
+        "{seen}"
+    );
+    let job = h.ok("render_preview", json!({})).await;
+    assert!(
+        job["warnings"][0].as_str().unwrap().contains("Voix"),
+        "{job}"
+    );
+
+    // Un son ne va pas sur la piste vidéo.
+    let bad = json!({"start": 0.0, "end": 0.5, "media_id": id});
+    h.fails("replace_range", bad).await;
 }

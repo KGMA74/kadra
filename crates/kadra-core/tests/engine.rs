@@ -11,13 +11,15 @@ use std::{
 
 use kadra_core::{
     command::Origin,
-    engine::{Event, ShortSpec},
+    engine::{Event, Replacement, ShortSpec},
     ffmpeg::Ffmpeg,
     intent::EditIntent,
     jobs::{Job, JobStatus},
+    model::TrackRole,
     render::{ExportOptions, Preset, Quality},
     storage,
     synth::{Effect, Sound, Style},
+    transcribe::Hints,
     Engine, Error,
 };
 
@@ -77,7 +79,8 @@ fn edit(engine: &Engine, json: serde_json::Value) -> uuid::Uuid {
 }
 
 async fn wait(engine: &Engine, id: uuid::Uuid) -> Job {
-    for _ in 0..600 {
+    // whisper peut mettre une minute sur une machine chargée.
+    for _ in 0..3000 {
         let job = engine.jobs().get(id).unwrap();
         if job.status != JobStatus::Running {
             return job;
@@ -146,7 +149,7 @@ async fn captions_and_silences() {
 
     edit(&engine, json!({"type": "add_clip", "media_id": media}));
     assert!(engine.transcript(media).is_err());
-    let captions = || engine.add_captions(Default::default(), Default::default(), Origin::Ui);
+    let captions = || engine.add_captions(Default::default(), Default::default(), None, Origin::Ui);
     assert!(captions().is_err());
 
     let cache = dir.path().join(".kadra/transcripts");
@@ -189,7 +192,12 @@ async fn transcription_runs() {
         .unwrap()
         .id;
 
-    let job = engine.start_transcription(media, Some("fr")).unwrap();
+    let hints = Hints {
+        language: Some("fr".into()),
+        vocabulary: vec!["Moov Money".into(), "L'été à Ouagadougou".into()],
+        script: None,
+    };
+    let job = engine.start_transcription(media, hints).unwrap();
     let job = wait(&engine, job.id).await;
     assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
     assert!(engine.transcript(media).is_ok());
@@ -232,16 +240,17 @@ async fn cleaning_replaces_the_sound_everywhere() {
     let info = ffmpeg.probe(&dir.path().join(&clean.path)).await.unwrap();
     assert!((info.duration - 3.0).abs() < 0.01, "{info:?}");
     assert!(engine.clean_timeline(Origin::Ui).await.is_err());
-    assert!(engine.start_cleaning(clean.id, Origin::Ui).is_err());
+    assert!(engine.start_cleaning(clean.id, true, Origin::Ui).is_err());
 
     // Une vidéo garde son image.
     let job = engine
-        .start_cleaning(before.media[1].id, Origin::Ui)
+        .start_cleaning(before.media[1].id, true, Origin::Ui)
         .unwrap();
 
     let job = wait(&engine, job.id).await;
     assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
     let item = engine.state().project.media[3].clone();
+    assert_eq!(job.media_id, Some(item.id));
     let info = ffmpeg.probe(&dir.path().join(&item.path)).await.unwrap();
     assert!(info.has_audio && info.width == 640, "{info:?}");
     assert!((info.duration - item.duration).abs() < 0.05, "{info:?}");
@@ -877,4 +886,115 @@ async fn long_video_becomes_shorts() {
     engine.open_project(&short).await.unwrap();
     let parent = engine.parent_project().unwrap();
     assert_eq!(parent, dunce::canonicalize(dir.path()).unwrap());
+}
+
+/// Le parcours du retour d'usage : transcrire, nettoyer, corriger, sous-titrer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cleaned_voice_keeps_its_words_and_its_track() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    voice(&dir.path().join("voix.wav"));
+    let engine = open(ffmpeg, dir.path());
+    let path = dir.path().join("voix.wav");
+    let id = engine.import_media(&path, Origin::Ui).await.unwrap().id;
+    edit(&engine, json!({"type": "add_clip", "media_id": id}));
+
+    let captions =
+        |zone| engine.add_captions(Default::default(), Default::default(), zone, Origin::Mcp);
+    let error = captions(None).unwrap_err().to_string();
+    assert!(error.contains(&id.to_string()), "{error}");
+
+    let cache = dir.path().join(".kadra/transcripts");
+    std::fs::create_dir_all(&cache).unwrap();
+    let write = |words: serde_json::Value| {
+        let text = json!({"language": "fr", "words": words}).to_string();
+        std::fs::write(cache.join(format!("{id}.json")), text).unwrap();
+    };
+
+    // Comparer sans remplacer : le clip garde l'original.
+    let job = engine.start_cleaning(id, false, Origin::Mcp).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+    let clean = job.media_id.unwrap();
+    let project = engine.state().project;
+    assert_eq!(project.tracks[2].clips[0].media_id, Some(id));
+    assert!(project.tracks.iter().all(|t| !t.muted));
+
+    let clip = project.tracks[2].clips[0].id;
+    edit(
+        &engine,
+        json!({"type": "replace_media", "clip_id": clip, "media_id": clean}),
+    );
+
+    // Une transcription de l'original finie après le nettoyage sert quand même.
+    write(json!([
+        {"start": 0.2, "end": 0.6, "text": "Avec"},
+        {"start": 0.6, "end": 0.9, "text": "mauva"},
+        {"start": 0.9, "end": 1.3, "text": "monnaie."},
+    ]));
+    assert_eq!(engine.transcript(clean).unwrap().words.len(), 3);
+
+    let fix = [Replacement {
+        from: "Mauva monnaie".into(),
+        to: "Moov Money".into(),
+    }];
+    let done = engine.fix_transcript(clean, &[], &fix).await.unwrap();
+    assert_eq!((done.replaced, done.words), (vec![1], 3));
+    assert_eq!(engine.transcript(id).unwrap().words[1].text, "mauva");
+
+    assert_eq!(captions(None).unwrap(), 1);
+    let text = |engine: &Engine| {
+        let project = engine.state().project;
+        let track = project
+            .tracks
+            .iter()
+            .find(|t| t.role == TrackRole::Captions);
+        track.unwrap().clips[0].text.clone().unwrap().content
+    };
+    assert_eq!(text(&engine), "Avec Moov Money.");
+    assert!(captions(Some((2.0, 2.5))).is_ok());
+    assert_eq!(text(&engine), "Avec Moov Money.");
+
+    // Une piste muette le dit, au lieu de prétendre que rien n'est transcrit.
+    let project = engine.state().project;
+    let track = project.tracks.iter().find(|t| t.role == TrackRole::Voice);
+    let mute = json!({"type": "set_track", "track_id": track.unwrap().id, "muted": true});
+    engine
+        .edit(serde_json::from_value(mute).unwrap(), Origin::Ui)
+        .unwrap();
+    let error = captions(None).unwrap_err().to_string();
+    assert!(error.contains("muette"), "{error}");
+}
+
+/// Essai à la main : `KADRA_VOICE=voix.wav KADRA_WORDS="WariLink, Moov Money"
+/// KADRA_SCRIPT=texte.txt cargo test --test engine real_voice -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "demande une vraie voix"]
+async fn real_voice() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = std::env::var("KADRA_VOICE").unwrap();
+    let path = dir.path().join("voix.wav");
+    std::fs::copy(source, &path).unwrap();
+    let engine = open(ffmpeg().unwrap(), dir.path());
+    let media = engine.import_media(&path, Origin::Ui).await.unwrap().id;
+
+    let hints = Hints {
+        language: Some("fr".into()),
+        vocabulary: std::env::var("KADRA_WORDS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::to_owned)
+            .collect(),
+        script: std::env::var("KADRA_SCRIPT")
+            .ok()
+            .map(|path| std::fs::read_to_string(path).unwrap()),
+    };
+
+    let job = engine.start_transcription(media, hints).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+
+    for word in engine.transcript(media).unwrap().words {
+        println!("{:6.2} {:6.2} {}", word.start, word.end, word.text);
+    }
 }

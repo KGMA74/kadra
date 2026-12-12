@@ -12,7 +12,7 @@ mod motion;
 mod text;
 
 pub use motion::{Easing, Effects, Keyframe, Property, Transform};
-pub use text::{Animation, TextStyle, TextWord};
+pub use text::{hex_color, Animation, TextStyle, TextWord};
 
 /// Tolérance de comparaison entre deux instants.
 pub const EPSILON: f64 = 1e-6;
@@ -42,7 +42,21 @@ pub struct Project {
     /// Titre, description et hashtags pour publier la vidéo.
     #[serde(default)]
     pub publish: Publish,
+
+    /// Repères de la timeline, par ordre de temps.
+    #[serde(default)]
+    pub markers: Vec<Marker>,
 }
+
+/// Début d'une scène, nommé pour s'y retrouver sans connaître les secondes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Marker {
+    pub id: Uuid,
+    pub time: f64,
+    pub name: String,
+}
+
+pub const MAX_MARKERS: usize = 200;
 
 pub const MAX_TITLE: usize = 100;
 pub const MAX_DESCRIPTION: usize = 4000;
@@ -298,6 +312,10 @@ pub struct MediaItem {
     /// Image fixe : `duration` n'est qu'une proposition.
     #[serde(default)]
     pub still: bool,
+
+    /// Média dont celui-ci est la copie au son nettoyé : les paroles sont les mêmes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleaned_from: Option<Uuid>,
     pub proxy_path: Option<PathBuf>,
     #[serde(default)]
     pub thumbnail_path: Option<PathBuf>,
@@ -482,6 +500,7 @@ impl Project {
             media: Vec::new(),
             script: String::new(),
             publish: Publish::default(),
+            markers: Vec::new(),
         }
     }
 
@@ -597,7 +616,37 @@ impl Project {
             self.validate_track(track)?;
         }
 
+        self.validate_markers()
+    }
+
+    fn validate_markers(&self) -> Result<()> {
+        if self.markers.len() > MAX_MARKERS {
+            return Err(Error::invalid(format!(
+                "un projet a au plus {MAX_MARKERS} repères"
+            )));
+        }
+
+        for marker in &self.markers {
+            if !(0.0..=MAX_PROJECT_DURATION).contains(&marker.time) {
+                return Err(Error::invalid("un repère est hors de la timeline"));
+            }
+
+            if marker.name.trim().is_empty() || marker.name.chars().count() > 60 {
+                return Err(Error::invalid(
+                    "le nom d'un repère fait de 1 à 60 caractères",
+                ));
+            }
+        }
+
         Ok(())
+    }
+
+    /// Pistes coupées ou masquées qui portent des clips : l'export les laisse de côté.
+    pub fn muted_tracks(&self) -> Vec<&Track> {
+        self.tracks
+            .iter()
+            .filter(|t| t.muted && !t.clips.is_empty())
+            .collect()
     }
 
     fn validate_track(&self, track: &Track) -> Result<()> {

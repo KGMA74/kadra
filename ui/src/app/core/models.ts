@@ -201,6 +201,16 @@ export interface Project {
   /** Texte à lire au prompteur. */
   script: string;
   publish: Publish;
+
+  /** Repères de la timeline, par ordre de temps. */
+  markers: Marker[];
+}
+
+/** Début d'une scène. */
+export interface Marker {
+  id: string;
+  time: number;
+  name: string;
 }
 
 /** Version de Kadra plus récente que celle-ci. */
@@ -351,6 +361,9 @@ export type EditIntent =
   | { type: 'set_project'; name?: string; fps?: number; width?: number; height?: number }
   | { type: 'set_script'; script: string }
   | { type: 'set_publish'; title?: string; description?: string; hashtags?: string[] }
+  | { type: 'add_marker'; time: number; name?: string }
+  | { type: 'update_marker'; marker_id: string; time?: number; name?: string }
+  | { type: 'remove_marker'; marker_id: string }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
 
 export interface EditOutcome {

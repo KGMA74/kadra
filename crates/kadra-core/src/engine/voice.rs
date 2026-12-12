@@ -1,16 +1,6 @@
-//! La voix : analyse, transcription, sous-titres, nettoyage et silences.
+//! La voix : analyse, nettoyage et silences.
 
 use super::*;
-
-/// Ce qui est dit dans le montage, en temps de la timeline.
-#[derive(Debug, Clone, Serialize)]
-pub struct Speech {
-    pub words: Vec<Word>,
-    pub findings: Vec<Finding>,
-
-    /// Tout est transcrit.
-    pub complete: bool,
-}
 
 impl Engine {
     /// Silences d'un média, en temps du média.
@@ -43,152 +33,6 @@ impl Engine {
         Ok((editor.dir.join(&media.path), media.duration))
     }
 
-    // --- Paroles ----------------------------------------------------------
-
-    /// Lance la transcription d'un média en arrière-plan.
-    pub fn start_transcription(
-        self: &Arc<Self>,
-        media_id: Uuid,
-        language: Option<&str>,
-    ) -> Result<Job> {
-        let whisper = Whisper::discover(&self.tool_dirs)?;
-        let language = check_language(language)?;
-        let (source, _) = self.audio_source(media_id)?;
-        let (dir, project) = self.snapshot();
-        let label = project.media(media_id)?.file_name();
-
-        if self.jobs.is_running(JobKind::Transcribe, &label) {
-            return Err(Error::invalid("cette transcription est déjà en cours"));
-        }
-
-        let (job, cancel) = self.start_job(JobKind::Transcribe, label);
-        let (engine, id) = (Arc::clone(self), job.id);
-
-        tokio::spawn(async move {
-            let work = dir
-                .join(CACHE_DIR)
-                .join("tmp")
-                .join(Uuid::new_v4().to_string());
-
-            let result = async {
-                tokio::fs::create_dir_all(&work).await?;
-                let wav = work.join("audio.wav");
-                engine.ffmpeg.speech_wav(&source, &wav).await?;
-                let progress = |value| engine.job_progress(id, value);
-                let transcript = whisper.run(&work, &language, &cancel, progress).await?;
-                save_transcript(&dir, media_id, &transcript).await
-            }
-            .await;
-            let _ = tokio::fs::remove_dir_all(&work).await;
-            engine.finish_job(id, result.map(|()| None));
-        });
-
-        Ok(job)
-    }
-
-    /// Paroles d'un média déjà transcrit, en temps du média.
-    pub fn transcript(&self, media_id: Uuid) -> Result<Transcript> {
-        let (dir, project) = self.snapshot();
-        let media = project.media(media_id)?;
-
-        read_transcript(&dir, media_id).ok_or_else(|| {
-            Error::invalid(format!(
-                "« {} » n'est pas encore transcrit",
-                media.file_name()
-            ))
-        })
-    }
-
-    /// Paroles du montage, en temps de la timeline.
-    pub fn timeline_words(&self) -> Vec<Word> {
-        let (dir, project) = self.snapshot();
-        speech::timeline_words(&project, |id| read_transcript(&dir, id))
-    }
-
-    /// Hésitations, reprises et longues pauses du montage.
-    pub fn find_hesitations(&self) -> Vec<Finding> {
-        speech::find_hesitations(&self.timeline_words())
-    }
-
-    /// Remplace les sous-titres par les paroles déjà transcrites. Retourne leur nombre.
-    pub fn add_captions(
-        &self,
-        limits: CaptionLimits,
-        style: TextPatch,
-        origin: Origin,
-    ) -> Result<usize> {
-        // De nouveaux sous-titres gardent l'allure des précédents.
-        let project = self.state().project;
-        let current = project
-            .tracks
-            .iter()
-            .filter(|t| t.role == TrackRole::Captions)
-            .flat_map(|t| &t.clips)
-            .find_map(|c| c.text.clone());
-
-        let base = match current {
-            Some(style) => style,
-            None => styles::preset(styles::CAPTIONS)?.apply(TextStyle::default())?,
-        };
-
-        let style = style.apply(base)?;
-        let clips = speech::captions(&self.timeline_words(), limits, &style);
-
-        if clips.is_empty() {
-            return Err(Error::invalid("aucune parole transcrite sur la timeline"));
-        }
-
-        let count = clips.len();
-        self.change(|editor| {
-            let command = Box::new(SetCaptions::new(clips));
-            editor.history.execute(&mut editor.project, command, origin)
-        })?;
-
-        Ok(count)
-    }
-
-    /// Médias parlés du montage qui ne sont pas transcrits.
-    fn untranscribed(&self) -> HashSet<Uuid> {
-        let (dir, project) = self.snapshot();
-
-        speech::speech_clips(&project)
-            .iter()
-            .filter_map(|c| c.media_id)
-            .filter(|id| read_transcript(&dir, *id).is_none())
-            .collect()
-    }
-
-    /// Ce qui est dit dans le montage.
-    pub fn speech(&self) -> Speech {
-        let words = self.timeline_words();
-
-        Speech {
-            findings: speech::find_hesitations(&words),
-            words,
-            complete: self.untranscribed().is_empty(),
-        }
-    }
-
-    /// Transcrit ce qui ne l'est pas.
-    pub async fn transcribe_timeline(self: &Arc<Self>) -> Result<()> {
-        for media_id in self.untranscribed() {
-            let job = self.start_transcription(media_id, None)?;
-            self.wait_job(job.id).await?;
-        }
-
-        if self.timeline_words().is_empty() {
-            return Err(Error::invalid("aucune parole dans le montage"));
-        }
-
-        Ok(())
-    }
-
-    /// Transcrit ce qui ne l'est pas, puis sous-titre le montage.
-    pub async fn caption_timeline(self: &Arc<Self>, origin: Origin) -> Result<usize> {
-        self.transcribe_timeline().await?;
-        self.add_captions(CaptionLimits::default(), TextPatch::default(), origin)
-    }
-
     // --- Nettoyage de la voix ---------------------------------------------
 
     /// Nettoie la voix de tout le montage. Retourne le nombre de médias nettoyés.
@@ -205,16 +49,21 @@ impl Engine {
         }
 
         for id in &media {
-            let job = self.start_cleaning(*id, origin)?;
+            let job = self.start_cleaning(*id, true, origin)?;
             self.wait_job(job.id).await?;
         }
 
         Ok(media.len())
     }
 
-    /// Nettoie le son d'un média en arrière-plan : la copie nettoyée le remplace dans
-    /// tous les clips.
-    pub fn start_cleaning(self: &Arc<Self>, media_id: Uuid, origin: Origin) -> Result<Job> {
+    /// Nettoie le son d'un média en arrière-plan. Avec `replace`, la copie nettoyée prend
+    /// sa place dans tous les clips ; sinon elle s'ajoute seulement aux médias.
+    pub fn start_cleaning(
+        self: &Arc<Self>,
+        media_id: Uuid,
+        replace: bool,
+        origin: Origin,
+    ) -> Result<Job> {
         self.audio_source(media_id)?;
         let (session, dir, media) = {
             let editor = lock(&self.editor);
@@ -244,7 +93,7 @@ impl Engine {
 
         tokio::spawn(async move {
             let result = engine
-                .clean(session, &dir, &media, origin, id, &cancel)
+                .clean(session, &dir, &media, (replace, origin), id, &cancel)
                 .await;
 
             engine.finish_job(id, result.map(|()| None));
@@ -258,7 +107,7 @@ impl Engine {
         session: u64,
         dir: &Path,
         media: &MediaItem,
-        origin: Origin,
+        (replace, origin): (bool, Origin),
         job: Uuid,
         cancel: &CancellationToken,
     ) -> Result<()> {
@@ -271,19 +120,17 @@ impl Engine {
         let _ = tokio::fs::remove_dir_all(&work).await;
         let item = made?;
 
-        if let Some(transcript) = read_transcript(dir, media.id) {
-            save_transcript(dir, item.id, &transcript).await?;
-        }
-
         let result = self.change(|editor| {
             if editor.session != session {
                 return Err(Error::Cancelled);
             }
 
-            let commands: Vec<Box<dyn EditCommand>> = vec![
-                Box::new(ImportMedia::new(item.clone())),
-                Box::new(ReplaceMedia::new(media.id, item.id)),
-            ];
+            let mut commands: Vec<Box<dyn EditCommand>> =
+                vec![Box::new(ImportMedia::new(item.clone()))];
+
+            if replace {
+                commands.push(Box::new(ReplaceMedia::new(media.id, item.id)));
+            }
 
             let command = Box::new(Batch::new("Nettoyer la voix".into(), commands));
             editor.history.execute(&mut editor.project, command, origin)
@@ -294,6 +141,7 @@ impl Engine {
         }
 
         result?;
+        self.jobs.created(job, item.id);
         self.derive_missing();
 
         Ok(())
@@ -345,6 +193,7 @@ impl Engine {
         Ok(MediaItem {
             id: Uuid::new_v4(),
             path: Path::new(MEDIA_DIR).join(file_name(&target)),
+            cleaned_from: Some(media.id),
             proxy_path: None,
             thumbnail_path: None,
             ..media.clone()
@@ -385,7 +234,7 @@ impl Engine {
         Ok(before.duration - duration)
     }
 
-    async fn wait_job(&self, id: Uuid) -> Result<()> {
+    pub(super) async fn wait_job(&self, id: Uuid) -> Result<()> {
         loop {
             let job = self.jobs.get(id)?;
             match job.status {
@@ -399,26 +248,5 @@ impl Engine {
 }
 
 fn is_clean(media: &MediaItem) -> bool {
-    media.file_name().contains(denoise::SUFFIX)
-}
-
-fn transcript_file(dir: &Path, media_id: Uuid) -> PathBuf {
-    dir.join(CACHE_DIR)
-        .join(TRANSCRIPTS_DIR)
-        .join(format!("{media_id}.json"))
-}
-
-fn read_transcript(dir: &Path, media_id: Uuid) -> Option<Transcript> {
-    let json = std::fs::read(transcript_file(dir, media_id)).ok()?;
-    serde_json::from_slice(&json).ok()
-}
-
-async fn save_transcript(dir: &Path, media_id: Uuid, transcript: &Transcript) -> Result<()> {
-    let target = transcript_file(dir, media_id);
-    tokio::fs::create_dir_all(dir.join(CACHE_DIR).join(TRANSCRIPTS_DIR)).await?;
-    let partial = target.with_extension("part");
-    tokio::fs::write(&partial, serde_json::to_vec(transcript)?).await?;
-    tokio::fs::rename(&partial, &target).await?;
-
-    Ok(())
+    media.cleaned_from.is_some() || media.file_name().contains(denoise::SUFFIX)
 }

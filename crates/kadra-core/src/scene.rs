@@ -229,7 +229,11 @@ fn line_width() -> f32 {
 /// Couleur `#rgb`, `#rrggbb` ou `#rrggbbaa`, en composantes de 0 à 255.
 pub fn parse_color(text: &str) -> Result<[u8; 4]> {
     let invalid = || Error::invalid(format!("couleur illisible : {text} (attendu : #rrggbb)"));
-    let hex = text.strip_prefix('#').ok_or_else(invalid)?;
+    let hex = text.strip_prefix('#').unwrap_or(text);
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(invalid());
+    }
+
     let digit = |i: usize, n: usize| u8::from_str_radix(hex.get(i..i + n)?, 16).ok();
 
     let rgba = match hex.len() {

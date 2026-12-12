@@ -98,6 +98,14 @@ canvas {
   touch-action: none;
 }
 
+.marker {
+  position: absolute;
+  top: 1px;
+  z-index: 1;
+  width: 130px;
+  height: 22px;
+}
+
 .playhead {
   position: absolute;
   top: 0;

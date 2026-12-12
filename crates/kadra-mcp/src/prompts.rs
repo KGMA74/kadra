@@ -6,7 +6,12 @@ user's screen; they see every change and can undo it.
 - Answer, and write on-screen text, in the user's language.
 - All times are in seconds. `start` is the position on the timeline; `in_point` and \
 `out_point` are the bounds within the source file.
-- Start with get_project. Identifiers change after a cut: read the project again.
+- Start with get_project (fields \"summary\" on a long edit). Identifiers change after a cut: \
+read the project again.
+- To change one scene of a finished edit, use replace_range, and add_captions with start and \
+end: never rebuild the rest. Markers name the scenes: list_markers, add_marker.
+- Names and brands are often misheard: give transcribe a vocabulary, read the transcript, and \
+correct it with fix_transcript before add_captions.
 - Discover footage with list_files and look at it with preview_media before placing it.
 - Two clips on the same track cannot overlap.
 - Prefer edit_batch for several related edits (one undo step, all or nothing, only the final \
@@ -59,10 +64,12 @@ Turn my raw footage into a finished vertical short.
 3. Tell me your plan in a few lines: hook, order of the scenes, target duration under 60 s.
 4. Build the rough cut with edit_batch: strongest shot first, no dead time, voice aligned \
 with the picture, music lower than the voice.
-5. If someone speaks, clean the voice with clean_voice. Then remove silences with cut_ranges.
+5. If someone speaks, clean the voice with clean_voice. Then remove silences with cut_ranges, \
+and name each scene with add_marker.
 6. Reframe landscape or badly centred shots with set_framing.
 7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
-someone speaks, transcribe the voice and call add_captions, last of all.
+someone speaks, transcribe the voice, correct it with fix_transcript, and call add_captions, \
+last of all.
 8. Check the result with get_frames at each cut and fix what is wrong.
 9. Write a title, a description and hashtags with set_publish.
 Finish with a short summary, and offer to export. Answer in my language.";

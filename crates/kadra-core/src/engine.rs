@@ -7,6 +7,7 @@ mod output;
 mod shorts;
 mod visuals;
 mod voice;
+mod words;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -39,14 +40,14 @@ use crate::{
     speech::{self, CaptionLimits, Finding},
     storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR, TRANSCRIPTS_DIR},
     styles,
-    transcribe::{check_language, Transcript, Whisper, Word},
+    transcribe::{Hints, Transcript, Whisper, Word},
     Error, Result,
 };
 
 pub use media::EXTENSIONS;
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;
-pub use voice::Speech;
+pub use words::{Corrections, Replacement, Speech, WordEdit};
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(55);
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);
@@ -301,6 +302,7 @@ impl Engine {
     pub fn edit(&self, intent: EditIntent, origin: Origin) -> Result<EditOutcome> {
         self.change(|editor| {
             let before = track_ids(&editor.project);
+            let markers: Vec<Uuid> = editor.project.markers.iter().map(|m| m.id).collect();
             let (command, clip_id) = intent.into_command(&editor.project)?;
             let label = editor
                 .history
@@ -310,6 +312,12 @@ impl Engine {
                 label,
                 clip_id,
                 track_id: new_tracks(&editor.project, &before).first().copied(),
+                marker_id: editor
+                    .project
+                    .markers
+                    .iter()
+                    .map(|m| m.id)
+                    .find(|id| !markers.contains(id)),
                 revision: editor.revision + 1,
             })
         })

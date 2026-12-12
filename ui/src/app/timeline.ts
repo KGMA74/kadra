@@ -19,6 +19,7 @@ import {
   clipEnd,
   clipName,
   formatTime,
+  Marker,
   MediaItem,
   sourceAt,
   Track,
@@ -42,6 +43,9 @@ import { engineText, t, T } from './core/i18n';
 const RULER = 24;
 const LABEL = 15;
 const HANDLE = 8;
+
+/** Largeur saisissable d'un repère, à droite de son trait. */
+const FLAG = 14;
 const SNAP_PX = 8;
 const MIN_ZOOM = 4;
 const MAX_ZOOM = 400;
@@ -87,6 +91,7 @@ interface Target {
 
 type Drag =
   | { kind: 'scrub' }
+  | { kind: 'marker'; marker: Marker; time: number }
   | { kind: 'move'; clip: Clip; grab: number; x: number; target: Target | null }
   | { kind: 'group'; clip: Clip; grab: number; x: number; shift: number; moved: boolean }
   | { kind: 'marquee'; time: number; from: number; x: number; y: number; kept: readonly string[] }
@@ -188,6 +193,13 @@ export class Timeline {
 
   /** Piste en train d'être renommée. */
   protected readonly renaming = signal<string | null>(null);
+
+  /** Repère en train d'être renommé, et sa position à l'écran. */
+  private readonly markerId = signal<string | null>(null);
+  protected readonly renamedMarker = computed(() => {
+    const marker = this.store.markers().find((m) => m.id === this.markerId());
+    return marker && { ...marker, x: clamp(this.xOf(marker.time), 0, this.width() - 130) };
+  });
 
   protected readonly captionsLabel = computed(() => {
     if (this.store.busy() !== 'captions') return t('Sous-titres');
@@ -398,8 +410,52 @@ export class Timeline {
     });
   }
 
+  protected renameMarker(marker: Marker, event: Event): void {
+    const name = (event.target as HTMLInputElement).value.trim();
+    this.markerId.set(null);
+
+    if (name && name !== marker.name) {
+      void this.store.edit({ type: 'update_marker', marker_id: marker.id, name });
+    }
+  }
+
+  /** Clic droit sur la règle. */
+  private markerMenu(event: MouseEvent): void {
+    const marker = this.markerAt(event.offsetX);
+    const time = Math.max(0, this.timeAt(event.offsetX));
+
+    this.store.menu.set({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        {
+          label: 'Ajouter un repère ici',
+          action: () => void this.store.edit({ type: 'add_marker', time }),
+        },
+        {
+          label: 'Renommer le repère',
+          disabled: !marker,
+          action: () => this.markerId.set(marker?.id ?? null),
+        },
+        {
+          label: 'Supprimer le repère',
+          danger: true,
+          disabled: !marker,
+          action: () => {
+            if (marker) void this.store.edit({ type: 'remove_marker', marker_id: marker.id });
+          },
+        },
+      ],
+    });
+  }
+
   /** Clic droit sur la timeline. */
   protected clipMenu(event: MouseEvent): void {
+    if (event.offsetY < RULER) {
+      this.markerMenu(event);
+      return;
+    }
+
     const hit = this.hit(event.offsetX, event.offsetY);
     if (hit && !this.store.selectedIds().includes(hit.clip.id)) this.store.select(hit.clip.id);
 
@@ -505,7 +561,18 @@ export class Timeline {
   private targets(...except: readonly string[]): number[] {
     if (!this.magnet()) return [];
 
-    return snapTargets(this.store.tracks(), except, this.playback.playhead());
+    return [
+      ...snapTargets(this.store.tracks(), except, this.playback.playhead()),
+      ...this.store.markers().map((marker) => marker.time),
+    ];
+  }
+
+  /** Repère dont le drapeau est sous le pointeur. Le dernier dessiné est au-dessus. */
+  private markerAt(x: number): Marker | undefined {
+    return [...this.store.markers()].reverse().find((marker) => {
+      const left = this.xOf(marker.time);
+      return x >= left - 3 && x < left + FLAG;
+    });
   }
 
   /** Destination d'un clip posé sur la ligne `y`, ou `null` si elle ne convient pas. */
@@ -539,6 +606,14 @@ export class Timeline {
     this.canvas().nativeElement.setPointerCapture(event.pointerId);
     const hit = this.hit(x, y);
     const adding = event.ctrlKey || event.metaKey || event.shiftKey;
+
+    const marker = y < RULER ? this.markerAt(x) : undefined;
+    if (marker) {
+      this.playback.pause();
+      this.playback.seek(marker.time);
+      this.drag.set({ kind: 'marker', marker, time: marker.time });
+      return;
+    }
 
     if (!hit) {
       this.scrub(x);
@@ -585,6 +660,13 @@ export class Timeline {
       case 'scrub':
         this.scrub(x);
         break;
+
+      case 'marker': {
+        const edges = this.magnet() ? snapTargets(this.store.tracks(), [], 0) : [];
+        const time = snap(Math.max(0, this.timeAt(x)), edges, SNAP_PX / this.zoom());
+        this.drag.set({ ...drag, time });
+        break;
+      }
 
       case 'move': {
         if (!drag.target && Math.abs(x - drag.x) < 4) break;
@@ -687,6 +769,11 @@ export class Timeline {
     const drag = this.drag();
     this.drag.set(null);
     if (drag?.kind === 'group') this.dropGroup(drag);
+
+    if (drag?.kind === 'marker' && drag.time !== drag.marker.time) {
+      const { marker, time } = drag;
+      void this.store.edit({ type: 'update_marker', marker_id: marker.id, time });
+    }
 
     if (drag?.kind === 'move' && drag.target) {
       const { trackId: track_id, start } = drag.target;
@@ -819,6 +906,7 @@ export class Timeline {
     ctx.textBaseline = 'middle';
 
     this.drawRuler(ctx, width);
+    this.drawMarkers(ctx);
     ctx.font = `11px ${FONT}`;
 
     const drag = this.drag();
@@ -900,6 +988,30 @@ export class Timeline {
         ctx.fillRect(Math.round(this.xOf((i + sub / 5) * step)), RULER - 4, 1, 4);
       }
     }
+  }
+
+  /** Un drapeau dans le bas de la règle, et le nom de la scène jusqu'au repère suivant. */
+  private drawMarkers(ctx: CanvasRenderingContext2D): void {
+    const drag = this.drag();
+    const markers = this.store.markers();
+    ctx.font = `10px ${FONT}`;
+
+    markers.forEach((marker, i) => {
+      const moved = drag?.kind === 'marker' && drag.marker.id === marker.id;
+      const x = Math.round(this.xOf(moved ? drag.time : marker.time));
+      const next = markers[i + 1];
+      const room = next ? this.xOf(next.time) - x - 8 : 160;
+      const name =
+        room > 16
+          ? ellipsis(marker.name, Math.min(room, 160), (text) => ctx.measureText(text).width)
+          : '';
+      const width = Math.max(6, name ? ctx.measureText(name).width + 7 : 0);
+
+      ctx.fillStyle = '#e0a63a';
+      ctx.fillRect(x, RULER - 12, width, 12);
+      ctx.fillStyle = '#1b1b1b';
+      ctx.fillText(name, x + 3, RULER - 5.5);
+    });
   }
 
   /** Emplacement d'un clip : un pixel le sépare du suivant. */

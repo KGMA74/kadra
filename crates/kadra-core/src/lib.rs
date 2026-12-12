@@ -1,5 +1,6 @@
 //! Cœur de Kadra : modèle, commandes d'édition et rendu, sans dépendance Tauri.
 
+pub mod align;
 pub mod analysis;
 pub mod command;
 mod denoise;

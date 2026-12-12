@@ -42,6 +42,10 @@ pub struct Job {
     /// De 0 à 1.
     pub progress: f64,
     pub output: Option<PathBuf>,
+
+    /// Média créé par la tâche.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_id: Option<Uuid>,
     pub error: Option<String>,
     #[serde(skip)]
     order: u64,
@@ -68,6 +72,7 @@ impl Jobs {
             status: JobStatus::Running,
             progress: 0.0,
             output: None,
+            media_id: None,
             error: None,
             order: entries.len() as u64,
         };
@@ -85,6 +90,13 @@ impl Jobs {
         let changed = (job.progress * 100.0) as u32 != (progress * 100.0) as u32;
         job.progress = progress;
         changed.then(|| job.clone())
+    }
+
+    /// Note le média que la tâche vient de créer.
+    pub fn created(&self, id: Uuid, media_id: Uuid) {
+        if let Some((job, _)) = self.lock().get_mut(&id) {
+            job.media_id = Some(media_id);
+        }
     }
 
     pub fn finish(&self, id: Uuid, result: Result<Option<PathBuf>>) -> Option<Job> {

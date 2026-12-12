@@ -166,6 +166,7 @@ pub fn from_project(project: &Project, name: &str) -> Project {
     let mut template = project.clone();
     template.name = name.into();
     template.media.clear();
+    template.markers.clear();
 
     for track in &mut template.tracks {
         let captions = track.role == TrackRole::Captions;

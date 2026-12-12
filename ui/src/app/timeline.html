@@ -217,6 +217,22 @@
       (contextmenu)="clipMenu($event)"
     ></canvas>
 
+    @if (renamedMarker(); as marker) {
+      <input
+        #markerName
+        class="marker"
+        type="text"
+        [attr.aria-label]="'Nom du repère' | t"
+        maxlength="60"
+        [style.left.px]="marker.x"
+        [value]="marker.name"
+        [attr.data-ready]="focus(markerName)"
+        (keydown.enter)="markerName.blur()"
+        (keydown.escape)="markerName.value = marker.name; markerName.blur()"
+        (blur)="renameMarker(marker, $event)"
+      />
+    }
+
     <div class="playhead" [style.translate]="playheadX() + 'px'"></div>
 
     <div class="scrollbar">
