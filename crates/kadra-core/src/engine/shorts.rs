@@ -191,7 +191,7 @@ fn check(media: &MediaItem, specs: &[ShortSpec]) -> Result<()> {
 }
 
 /// `nom`, ou `nom-2`, `nom-3`… s'il est pris.
-fn free_folder(parent: &Path, stem: &str) -> String {
+pub(super) fn free_folder(parent: &Path, stem: &str) -> String {
     let stem = if stem.is_empty() { "short" } else { stem };
     (1..)
         .map(|n| match n {

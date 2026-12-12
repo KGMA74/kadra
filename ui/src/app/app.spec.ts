@@ -461,9 +461,15 @@ describe('App', () => {
   });
 
   it('transmet la réponse à une demande de confirmation', async () => {
-    backend.emit('confirm-request', { id: 'r1', title: 'Exporter ?', detail: 'Shorts' });
+    backend.emit('confirm-request', {
+      id: 'r1',
+      title: 'Exporter ?',
+      detail: 'Shorts',
+      can_always_accept: false,
+    });
     await settle();
     expect(element.querySelector('dialog')?.textContent).toContain('Exporter ?');
+    expect(element.querySelector('dialog')?.textContent).not.toContain('Toujours accepter');
     (element.querySelector('dialog .primary') as HTMLButtonElement).click();
     await settle();
     expect(backend.answers).toEqual([['r1', true]]);

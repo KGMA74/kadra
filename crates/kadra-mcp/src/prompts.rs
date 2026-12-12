@@ -6,6 +6,8 @@ user's screen; they see every change and can undo it.
 - Answer, and write on-screen text, in the user's language.
 - All times are in seconds. `start` is the position on the timeline; `in_point` and \
 `out_point` are the bounds within the source file.
+- Every tool edits the open project. If the user talks about another video, list_projects \
+then open_project, or create_project.
 - Start with get_project (fields \"summary\" on a long edit). Identifiers change after a cut: \
 read the project again.
 - To change one scene of a finished edit, use replace_range, and add_captions with start and \

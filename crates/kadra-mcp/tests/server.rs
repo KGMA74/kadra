@@ -201,6 +201,10 @@ async fn lists_everything_from_the_spec() {
         "add_marker",
         "update_marker",
         "remove_marker",
+        "list_projects",
+        "open_project",
+        "create_project",
+        "get_project_folder",
     ];
 
     expected.sort_unstable();
@@ -490,9 +494,17 @@ async fn accepts_by_itself_when_the_user_chose_so() {
         assert!(!matches!(event, Event::Confirm(_)));
     }
 
-    // Le dossier du projet reste la limite.
-    h.fails("import_media", json!({"path": "C:/Windows/Media/tada.wav"}))
-        .await;
+    // Hors du dossier du projet, la question est toujours posée.
+    let other = tempfile::tempdir().unwrap();
+    let outside = other.path().join("ma voix.wav");
+    std::fs::copy(h.dir.path().join("voix.wav"), &outside).unwrap();
+    h.answer_next(false);
+    h.fails("import_media", json!({"path": outside})).await;
+    h.answer_next(true);
+    let media = h.ok("import_media", json!({"path": outside})).await;
+    let path = media["path"].as_str().unwrap().replace('\\', "/");
+    assert_eq!(path, "media/ma voix.wav");
+    assert!(h.dir.path().join(path).is_file());
 
     h.engine.set_auto_accept(false);
     h.answer_next(false);
@@ -593,4 +605,49 @@ async fn one_scene_changes_alone() {
     // Un son ne va pas sur la piste vidéo.
     let bad = json!({"start": 0.0, "end": 0.5, "media_id": id});
     h.fails("replace_range", bad).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn switches_projects() {
+    let Some(h) = start().await else { return };
+    let projects = tempfile::tempdir().unwrap();
+    h.engine.set_projects_dir(projects.path().to_path_buf());
+    let first = h.ok("get_project_folder", json!({})).await;
+    let name = json!({"name": " WariLink : pub ", "width": 720, "height": 1280});
+
+    h.answer_next(false);
+    h.fails("create_project", name.clone()).await;
+    assert_eq!(std::fs::read_dir(projects.path()).unwrap().count(), 0);
+
+    h.answer_next(true);
+    let made = h.ok("create_project", name.clone()).await;
+    assert_eq!(made["name"], "WariLink : pub", "{made}");
+    let project = h.ok("get_project", json!({})).await;
+    assert_eq!(project["project"]["width"], 720, "{project}");
+    assert_eq!(project["folder"], made["folder"], "{project}");
+
+    // Le même nom donne un autre dossier.
+    h.engine.set_auto_accept(true);
+    let twin = h.ok("create_project", name).await;
+    assert_ne!(twin["folder"], made["folder"]);
+
+    let list = h.ok("list_projects", json!({})).await;
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 2, "{list:?}");
+    let open: Vec<_> = list.iter().filter(|p| p["open"] == true).collect();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0]["id"], twin["id"]);
+
+    let back = h.ok("open_project", json!({"project": made["id"]})).await;
+    assert_eq!(back["folder"], made["folder"], "{back}");
+    let again = json!({"project": made["folder"]});
+    assert_eq!(h.ok("open_project", again).await["open"], true);
+
+    // Seuls les projets connus s'ouvrent, et un dossier quelconque n'en devient pas un.
+    for unknown in [first["folder"].clone(), json!("C:/Windows"), json!("x")] {
+        h.fails("open_project", json!({"project": unknown})).await;
+    }
+    h.fails("create_project", json!({"name": "  "})).await;
+    h.fails("create_project", json!({"name": "a", "width": 3}))
+        .await;
 }

@@ -54,12 +54,27 @@ impl Engine {
             return Ok(());
         }
 
+        self.ask(title, detail, true).await
+    }
+
+    /// Pose la question à l'utilisateur, quel que soit son réglage.
+    pub(super) async fn ask(
+        &self,
+        title: String,
+        detail: String,
+        can_always_accept: bool,
+    ) -> Result<()> {
         let id = Uuid::new_v4();
         let (sender, receiver) = oneshot::channel();
         lock(&self.confirmations).insert(id, sender);
         // Retire la demande même si l'appelant abandonne.
         let _cleanup = Cleanup { engine: self, id };
-        self.emit(Event::Confirm(ConfirmRequest { id, title, detail }));
+        self.emit(Event::Confirm(ConfirmRequest {
+            id,
+            title,
+            detail,
+            can_always_accept,
+        }));
 
         match tokio::time::timeout(CONFIRM_TIMEOUT, receiver).await {
             Ok(Ok(true)) => Ok(()),

@@ -340,8 +340,8 @@ export const EN: Record<string, string> = {
   Accepter: 'Accept',
   'Toujours accepter': 'Always accept',
   'Accepter sans demander': 'Accept without asking',
-  'Claude importe les fichiers du dossier du projet et exporte sans votre accord.':
-    'Claude imports files from the project folder and exports without asking you.',
+  "Claude importe les fichiers du dossier du projet, exporte et change de projet sans votre accord. Un fichier d'un autre dossier vous est toujours demandé.":
+    'Claude imports files from the project folder, exports and switches projects without asking you. It always asks for a file from another folder.',
   'Réglable dans « Connexion MCP »': 'Can be changed in “MCP connection”',
 
   // --- Connexion MCP et journal ------------------------------------------------------

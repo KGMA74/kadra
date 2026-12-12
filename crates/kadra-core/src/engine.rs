@@ -4,6 +4,7 @@
 mod assistant;
 mod media;
 mod output;
+mod projects;
 mod shorts;
 mod visuals;
 mod voice;
@@ -14,7 +15,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -45,6 +46,7 @@ use crate::{
 };
 
 pub use media::EXTENSIONS;
+pub use projects::{NewProject, ProjectInfo};
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;
 pub use words::{Corrections, Replacement, Speech, WordEdit};
@@ -86,6 +88,9 @@ pub struct ConfirmRequest {
     pub id: Uuid,
     pub title: String,
     pub detail: String,
+
+    /// L'utilisateur peut répondre « oui » une fois pour toutes.
+    pub can_always_accept: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +142,9 @@ pub struct Engine {
 
     /// Où chercher whisper, installé à part.
     tool_dirs: Vec<PathBuf>,
+
+    /// Où ranger les projets que Claude crée.
+    projects_dir: OnceLock<PathBuf>,
     editor: Mutex<Editor>,
     jobs: Jobs,
     events: broadcast::Sender<Event>,
@@ -174,6 +182,7 @@ impl Engine {
         Ok(Arc::new(Self {
             ffmpeg,
             tool_dirs: tool_dirs.to_vec(),
+            projects_dir: OnceLock::new(),
             editor: Mutex::new(Editor::open(dir, 1)?),
             jobs: Jobs::default(),
             events: broadcast::channel(256).0,

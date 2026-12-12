@@ -289,6 +289,9 @@ export interface ConfirmRequest {
   id: string;
   title: string;
   detail: string;
+
+  /** « Toujours accepter » est possible. */
+  can_always_accept: boolean;
 }
 
 export interface McpInfo {

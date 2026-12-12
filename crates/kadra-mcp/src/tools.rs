@@ -36,6 +36,7 @@ use uuid::Uuid;
 
 use crate::{args::*, compact::View, prompts};
 
+mod projects;
 mod speech;
 
 const MAX_FRAMES: usize = 8;
@@ -57,7 +58,7 @@ impl KadraServer {
 
     /// Tous les outils, rangés par domaine dans `tools/`.
     fn tools() -> ToolRouter<Self> {
-        Self::main_tools() + Self::speech_tools()
+        Self::main_tools() + Self::project_tools() + Self::speech_tools()
     }
 
     /// Exécute un outil et l'inscrit au journal.
@@ -126,6 +127,7 @@ impl KadraServer {
         let mut value = json!({
             "revision": state.revision,
             "duration": state.duration,
+            "folder": state.dir,
             "project": crate::compact::project(&state.project, view),
         });
 
@@ -415,20 +417,14 @@ impl KadraServer {
     // --- Édition ----------------------------------------------------------
 
     #[tool(
-        description = "Import a file of the project folder. The user may have to accept in \
-                       the app; do not ask again if they refuse."
+        description = "Import a video, sound or image: a path relative to the project folder, or \
+                       the absolute path of any file on the user's computer, which is copied \
+                       into the project. The user may have to accept in the app, and always has \
+                       to for a file outside the project folder; do not ask again if they \
+                       refuse."
     )]
     async fn import_media(&self, Parameters(args): Parameters<PathArgs>) -> CallToolResult {
-        let work = async {
-            let path = Path::new(&args.path);
-            // Un chemin refusé l'est avant de déranger l'utilisateur.
-            self.engine.probe(path).await?;
-            self.engine
-                .confirm("Importer ce fichier ?".into(), args.path.clone())
-                .await?;
-
-            self.engine.import_media(path, Origin::Mcp).await
-        };
+        let work = self.engine.request_import(Path::new(&args.path));
 
         self.run("import_media", &args.path, true, work).await
     }

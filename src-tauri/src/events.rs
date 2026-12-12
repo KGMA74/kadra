@@ -3,11 +3,15 @@
 use std::sync::Arc;
 
 use kadra_core::{engine::Event, Engine};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::broadcast::error::RecvError;
+
+use crate::{allow_preview, App};
 
 pub async fn forward(handle: AppHandle, engine: Arc<Engine>) {
     let mut events = engine.subscribe();
+    let mut dir = engine.dir();
+
     loop {
         let event = match events.recv().await {
             Ok(event) => event,
@@ -19,6 +23,19 @@ pub async fn forward(handle: AppHandle, engine: Arc<Engine>) {
 
             Err(RecvError::Closed) => return,
         };
+
+        // L'utilisateur ou Claude a changé de projet : l'aperçu doit pouvoir lire ses images
+        // avant que l'interface les demande.
+        if let Event::Project(state) = &event {
+            if state.dir != dir {
+                dir.clone_from(&state.dir);
+                allow_preview(&handle, &dir);
+
+                if let Some(app) = handle.try_state::<App>() {
+                    app.settings.update(|s| s.last_project = Some(dir.clone()));
+                }
+            }
+        }
 
         let sent = match event {
             Event::Project(state) => handle.emit("project-changed", state),

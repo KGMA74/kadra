@@ -185,6 +185,7 @@ async fn start(handle: &AppHandle) -> anyhow::Result<App> {
         }
     };
 
+    engine.set_projects_dir(projects);
     allow_preview(handle, &engine.dir());
     tokio::spawn(events::forward(handle.clone(), Arc::clone(&engine)));
     tokio::spawn(Arc::clone(&engine).autosave());

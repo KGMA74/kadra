@@ -15,15 +15,53 @@ pub const EXTENSIONS: [&str; 18] = [
 impl Engine {
     /// Importe un média. Un fichier extérieur au projet y est copié (UI) ou refusé (MCP).
     pub async fn import_media(self: &Arc<Self>, path: &Path, origin: Origin) -> Result<MediaItem> {
+        check_extension(path)?;
+        let source = match origin {
+            Origin::Mcp => paths::resolve_inside(&self.dir(), path)?,
+            Origin::Ui => dunce::canonicalize(path)?,
+        };
+
+        self.bring(&source, origin).await
+    }
+
+    /// Importe un fichier pour Claude, avec l'accord de l'utilisateur. Hors du projet, il
+    /// est toujours demandé : « toujours accepter » ne vaut que pour le dossier du projet.
+    pub async fn request_import(self: &Arc<Self>, path: &Path) -> Result<MediaItem> {
+        let shown = path.display().to_string();
+
+        if let Ok(source) = paths::resolve_inside(&self.dir(), path) {
+            // Un fichier inutilisable est refusé avant de déranger l'utilisateur.
+            self.probe(path).await?;
+            self.confirm("Importer ce fichier ?".into(), shown).await?;
+            return self.bring(&source, Origin::Mcp).await;
+        }
+
+        if !paths::is_local_absolute(path) {
+            return Err(Error::PathForbidden(shown));
+        }
+
+        check_extension(path)?;
+        if !path.is_file() {
+            return Err(Error::invalid("ce chemin n'est pas un fichier"));
+        }
+
+        let title = "Importer ce fichier, hors du dossier du projet ?";
+        self.ask(title.into(), shown.clone(), false).await?;
+
+        // Un lien peut mener ailleurs qu'annoncé.
+        let source = dunce::canonicalize(path)?;
+        if !paths::is_local_absolute(&source) || check_extension(&source).is_err() {
+            return Err(Error::PathForbidden(shown));
+        }
+
+        self.bring(&source, Origin::Mcp).await
+    }
+
+    /// Ajoute un fichier au projet, après l'y avoir copié s'il est ailleurs.
+    async fn bring(self: &Arc<Self>, source: &Path, origin: Origin) -> Result<MediaItem> {
         let (session, dir) = {
             let editor = lock(&self.editor);
             (editor.session, editor.dir.clone())
-        };
-
-        check_extension(path)?;
-        let source = match origin {
-            Origin::Mcp => paths::resolve_inside(&dir, path)?,
-            Origin::Ui => dunce::canonicalize(path)?,
         };
 
         if !source.is_file() {
@@ -33,7 +71,7 @@ impl Engine {
         let inside = source.strip_prefix(&dir).map(Path::to_path_buf).ok();
         let relative = match &inside {
             Some(relative) => relative.clone(),
-            None => self.copy_into_project(&source, &dir).await?,
+            None => self.copy_into_project(source, &dir).await?,
         };
 
         let result = self.register_media(session, &dir, &relative, origin).await;

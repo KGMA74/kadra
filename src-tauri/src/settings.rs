@@ -18,7 +18,8 @@ pub struct Settings {
     /// Gardé d'un lancement à l'autre, pour ne pas avoir à reconnecter Claude.
     pub mcp_token: Option<String>,
 
-    /// Ne plus confirmer les imports et exports demandés par Claude.
+    /// Ne plus confirmer ce que demande Claude : imports du dossier du projet, exports,
+    /// changements de projet.
     pub auto_accept: bool,
 }
 

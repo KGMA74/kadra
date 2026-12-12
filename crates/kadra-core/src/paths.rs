@@ -28,6 +28,20 @@ pub fn resolve_inside(root: &Path, path: &Path) -> Result<PathBuf> {
     }
 }
 
+/// Chemin absolu d'un disque de l'ordinateur, sans `..`. Un partage réseau est refusé :
+/// Windows y enverrait les identifiants de l'utilisateur rien qu'en l'ouvrant.
+pub fn is_local_absolute(path: &Path) -> bool {
+    use std::path::Prefix;
+
+    let on_disk = match path.components().next() {
+        Some(Component::Prefix(prefix)) => matches!(prefix.kind(), Prefix::Disk(_)),
+        Some(Component::RootDir) => !cfg!(windows),
+        _ => false,
+    };
+
+    on_disk && path.is_absolute() && path.components().all(|c| c != Component::ParentDir)
+}
+
 /// Garde les caractères sûrs d'un nom de fichier.
 pub fn sanitize_file_stem(name: &str) -> String {
     let clean: String = name
@@ -94,6 +108,41 @@ mod tests {
         assert!(resolve_inside(&root, &outer.path().join("b.mp4")).is_err());
         assert!(resolve_inside(&root, &outer.path().join("projet-bis/c.mp4")).is_err());
         assert!(resolve_inside(&root, Path::new("absent.mp4")).is_err());
+    }
+
+    #[test]
+    fn network_paths_are_not_local() {
+        for bad in [
+            "a.mp4",
+            "../a.mp4",
+            r"\\serveur\partage\a.mp4",
+            "//serveur/partage/a.mp4",
+        ] {
+            let refused = !is_local_absolute(Path::new(bad));
+            // Hors de Windows, « // » n'est qu'une racine.
+            assert!(
+                refused || (!cfg!(windows) && bad.starts_with("//")),
+                "{bad}"
+            );
+        }
+
+        #[cfg(windows)]
+        {
+            assert!(is_local_absolute(Path::new(r"C:\Videos\a.mp4")));
+            assert!(is_local_absolute(Path::new("C:/Videos/a.mp4")));
+            for bad in [
+                r"C:\a\..\b.mp4",
+                r"C:a.mp4",
+                r"\\?\UNC\s\p\a.mp4",
+                r"\\.\pipe\a.mp4",
+                r"\a.mp4",
+            ] {
+                assert!(!is_local_absolute(Path::new(bad)), "{bad}");
+            }
+        }
+
+        #[cfg(not(windows))]
+        assert!(is_local_absolute(Path::new("/home/a.mp4")));
     }
 
     #[test]

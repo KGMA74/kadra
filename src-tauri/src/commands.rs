@@ -21,7 +21,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::{allow_preview, mcp::McpInfo, App};
+use crate::{mcp::McpInfo, App};
 
 /// Message d'erreur affiché tel quel.
 #[derive(Debug, Serialize)]
@@ -162,7 +162,7 @@ pub async fn pick_project(handle: AppHandle, app: State<'_, App>) -> Reply<bool>
         return Ok(false);
     };
 
-    open_dir(&handle, &app, &folder.into_path()?).await?;
+    app.engine.open_project(&folder.into_path()?).await?;
     Ok(true)
 }
 
@@ -203,18 +203,9 @@ pub async fn new_from_template(
 
     let dir = folder.into_path()?;
     template::create(&dir, &template)?;
-    open_dir(&handle, &app, &dir).await?;
+    app.engine.open_project(&dir).await?;
 
     Ok(true)
-}
-
-async fn open_dir(handle: &AppHandle, app: &App, dir: &std::path::Path) -> Reply<()> {
-    allow_preview(handle, dir);
-    app.engine.open_project(dir).await?;
-    app.settings
-        .update(|s| s.last_project = Some(app.engine.dir()));
-
-    Ok(())
 }
 
 /// Shorts tirés de ce projet, et projet d'origine si c'en est un.
@@ -239,19 +230,19 @@ pub fn list_shorts(app: State<'_, App>) -> Shorts {
 }
 
 #[tauri::command]
-pub async fn open_short(handle: AppHandle, app: State<'_, App>, folder: String) -> Reply<()> {
+pub async fn open_short(app: State<'_, App>, folder: String) -> Reply<()> {
     let dir = app.engine.short_dir(&folder)?;
-    open_dir(&handle, &app, &dir).await
+    Ok(app.engine.open_project(&dir).await?)
 }
 
 /// Revient au projet d'où vient ce short.
 #[tauri::command]
-pub async fn open_parent(handle: AppHandle, app: State<'_, App>) -> Reply<()> {
+pub async fn open_parent(app: State<'_, App>) -> Reply<()> {
     let dir = app
         .engine
         .parent_project()
         .ok_or("ce projet n'est pas un short")?;
-    open_dir(&handle, &app, &dir).await
+    Ok(app.engine.open_project(&dir).await?)
 }
 
 #[tauri::command]

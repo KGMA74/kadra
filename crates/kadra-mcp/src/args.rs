@@ -46,6 +46,29 @@ pub struct ProjectArgs {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct OpenProjectArgs {
+    /// Identifier or folder given by list_projects.
+    pub project: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateProjectArgs {
+    /// At most 80 characters. Also names its folder.
+    pub name: String,
+
+    /// Even number of pixels (default 1080).
+    pub width: Option<u32>,
+
+    /// Even number of pixels (default 1920).
+    pub height: Option<u32>,
+
+    /// Default 30.
+    pub fps: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CleanVoiceArgs {
     pub media_id: Uuid,
 

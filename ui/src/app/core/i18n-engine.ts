@@ -48,6 +48,12 @@ const MESSAGES: [string, string][] = [
   // --- Tâches et confirmations ---------------------------------------------------
   ['Aperçu 540p', '540p preview'],
   ['Importer ce fichier ?', 'Import this file?'],
+  [
+    'Importer ce fichier, hors du dossier du projet ?',
+    'Import this file from outside the project folder?',
+  ],
+  ['Ouvrir un autre projet ?', 'Open another project?'],
+  ["Créer un projet et l'ouvrir ?", 'Create a project and open it?'],
   ['Exporter la vidéo ?', 'Export the video?'],
 
   // --- Erreurs -------------------------------------------------------------------
@@ -61,6 +67,16 @@ const MESSAGES: [string, string][] = [
   [
     'ce projet est déjà ouvert dans une autre fenêtre de Kadra',
     'this project is already open in another Kadra window',
+  ],
+  ['projet introuvable : {}', 'project not found: {}'],
+  [
+    'plusieurs projets ont cet identifiant : donne le dossier',
+    'several projects have this identifier: give the folder',
+  ],
+  ['aucun dossier de projets', 'no projects folder'],
+  [
+    'une tâche est en cours (« {} ») : attends sa fin avant de changer de projet',
+    'a task is running (“{}”): wait for it before switching projects',
   ],
   ['rien à annuler', 'nothing to undo'],
   ['rien à rétablir', 'nothing to redo'],

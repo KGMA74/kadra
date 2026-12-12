@@ -23,7 +23,10 @@
       <span>
         {{ 'Accepter sans demander' | t }}
         <span class="muted">
-          {{ 'Claude importe les fichiers du dossier du projet et exporte sans votre accord.' | t }}
+          {{
+            "Claude importe les fichiers du dossier du projet, exporte et change de projet sans votre accord. Un fichier d'un autre dossier vous est toujours demandé."
+              | t
+          }}
         </span>
       </span>
     </label>
