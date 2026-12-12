@@ -1,9 +1,39 @@
 //! Son de la timeline : un bus par rôle, ducking, limiteur.
 
 use super::{motion::expression, Builder};
-use crate::model::{Clip, Property, TrackRole};
+use crate::{
+    model::{Clip, Property, Track, TrackRole},
+    render::mix,
+};
 
 const SAMPLE_RATE: u64 = 48_000;
+
+/// Ce que le compresseur laisse de la musique sous une voix normale.
+const SQUASHED: f64 = 0.08;
+
+/// Son d'un clip, prêt à mélanger.
+pub(super) struct Sound {
+    role: TrackRole,
+    duck_db: Option<f64>,
+    label: String,
+}
+
+impl Sound {
+    pub(super) fn new(track: &Track, label: String) -> Self {
+        Self {
+            role: track.role,
+            duck_db: track.duck_db.filter(|_| track.role == TrackRole::Music),
+            label,
+        }
+    }
+}
+
+/// Un bus par rôle. La musique en a un par réglage, déjà baissé sous la voix.
+struct Buses {
+    main: Option<String>,
+    voice: Option<String>,
+    music: Vec<String>,
+}
 
 impl Builder<'_> {
     pub(super) fn audio(&mut self, clip: &Clip, input: usize, (start, end): (u64, u64)) -> String {
@@ -50,30 +80,112 @@ impl Builder<'_> {
         label
     }
 
-    /// Un bus par rôle, musique compressée par la voix, puis limiteur.
-    pub(super) fn mix(&mut self, clips: &[(TrackRole, String)], total: u64) {
-        let total = self.seconds(total);
-        let main = self.bus(clips, TrackRole::Main, total);
-        let voice = self.bus(clips, TrackRole::Voice, total);
-        let music = self.bus(clips, TrackRole::Music, total);
-
-        let mut buses: Vec<String> = main.into_iter().collect();
-        match (voice, music) {
-            (Some(voice), Some(music)) => {
-                let (mixed, key, ducked) = (self.label('a'), self.label('a'), self.label('a'));
-                self.chains
-                    .push(format!("[{voice}]asplit=2[{mixed}][{key}]"));
-
-                self.chains.push(format!(
-                    "[{music}][{key}]sidechaincompress=threshold=0.03:ratio=8:\
-                     attack=20:release=400[{ducked}]"
-                ));
-
-                buses.extend([mixed, ducked]);
+    fn buses(&mut self, clips: &[Sound], total: f64) -> Buses {
+        let mut settings: Vec<Option<f64>> = Vec::new();
+        for clip in clips.iter().filter(|c| c.role == TrackRole::Music) {
+            if !settings.contains(&clip.duck_db) {
+                settings.push(clip.duck_db);
             }
-
-            (voice, music) => buses.extend(voice.into_iter().chain(music)),
         }
+
+        let of = |role, duck_db| move |clip: &&Sound| clip.role == role && clip.duck_db == duck_db;
+        let main = self.bus(clips.iter().filter(of(TrackRole::Main, None)), total);
+        let mut voice = self.bus(clips.iter().filter(of(TrackRole::Voice, None)), total);
+
+        let mut music: Vec<(String, Option<f64>)> = Vec::new();
+        for duck_db in settings {
+            let bus = self.bus(clips.iter().filter(of(TrackRole::Music, duck_db)), total);
+            music.extend(bus.map(|bus| (bus, duck_db)));
+        }
+
+        let lowered = music.iter().filter(|(_, duck)| *duck != Some(0.0)).count();
+        let mut keys = Vec::new();
+
+        if let (Some(source), true) = (&voice, lowered > 0) {
+            let mixed = self.label('a');
+            keys = (0..lowered).map(|_| self.label('a')).collect();
+
+            let outputs: String = keys.iter().map(|key| format!("[{key}]")).collect();
+            self.chains.push(format!(
+                "[{source}]asplit={}[{mixed}]{outputs}",
+                lowered + 1
+            ));
+            voice = Some(mixed);
+        }
+
+        let mut keys = keys.into_iter();
+        let music = music
+            .into_iter()
+            .map(|(bus, duck_db)| {
+                if duck_db == Some(0.0) {
+                    return bus;
+                }
+
+                match keys.next() {
+                    Some(key) => self.duck(&bus, &key, duck_db),
+                    None => bus,
+                }
+            })
+            .collect();
+
+        Buses { main, voice, music }
+    }
+
+    /// Baisse la musique quand la voix parle.
+    fn duck(&mut self, music: &str, voice: &str, duck_db: Option<f64>) -> String {
+        let compressor = match duck_db {
+            None => "threshold=0.03:ratio=8:attack=20:release=400".to_owned(),
+
+            // Un compresseur qui coupe presque tout, mêlé au son d'origine : l'atténuation
+            // dépend alors du mélange, et à peine du volume de la voix.
+            Some(duck_db) => {
+                let kept = 10_f64.powf(-duck_db / 20.0);
+                let mix = ((1.0 - kept) / (1.0 - SQUASHED)).clamp(0.0, 1.0);
+                format!("threshold=0.01:ratio=20:attack=20:release=400:mix={mix:.3}")
+            }
+        };
+
+        let out = self.label('a');
+        self.chains.push(format!(
+            "[{music}][{voice}]sidechaincompress={compressor}[{out}]"
+        ));
+
+        out
+    }
+
+    /// Un canal par famille de sons, à cadence réduite : on n'en mesure que le niveau.
+    pub(super) fn stems(&mut self, clips: &[Sound], total: u64) {
+        let total = self.seconds(total);
+        let buses = self.buses(clips, total);
+        let rate = mix::RATE;
+        let mut channels = String::new();
+
+        for sources in [
+            buses.voice.into_iter().collect(),
+            buses.music,
+            buses.main.into_iter().collect::<Vec<_>>(),
+        ] {
+            let out = self.label('a');
+            let chain = match sources.is_empty() {
+                true => format!("anullsrc=r={rate}:cl=mono,atrim=end={total:.6}[{out}]"),
+                false => format!(
+                    "{}aresample={rate},aformat=sample_fmts=flt:channel_layouts=mono[{out}]",
+                    amix(&sources)
+                ),
+            };
+
+            self.chains.push(chain);
+            channels += &format!("[{out}]");
+        }
+
+        self.chains.push(format!("{channels}amerge=inputs=3[aout]"));
+    }
+
+    /// Un bus par rôle, musique baissée sous la voix, puis limiteur.
+    pub(super) fn mix(&mut self, clips: &[Sound], total: u64) {
+        let total = self.seconds(total);
+        let Buses { main, voice, music } = self.buses(clips, total);
+        let buses: Vec<String> = main.into_iter().chain(voice).chain(music).collect();
 
         if buses.is_empty() {
             self.chains.push(format!(
@@ -100,18 +212,9 @@ impl Builder<'_> {
         ));
     }
 
-    /// Mixe les clips d'un rôle, complétés par du silence jusqu'à la fin.
-    fn bus(
-        &mut self,
-        clips: &[(TrackRole, String)],
-        role: TrackRole,
-        total: f64,
-    ) -> Option<String> {
-        let labels: Vec<String> = clips
-            .iter()
-            .filter(|(r, _)| *r == role)
-            .map(|(_, label)| label.clone())
-            .collect();
+    /// Mixe des clips, complétés par du silence jusqu'à la fin.
+    fn bus<'c>(&mut self, clips: impl Iterator<Item = &'c Sound>, total: f64) -> Option<String> {
+        let labels: Vec<String> = clips.map(|clip| clip.label.clone()).collect();
 
         if labels.is_empty() {
             return None;

@@ -384,10 +384,12 @@ fn set_track() {
         role: TrackRole::Main,
         muted: true,
         locked: true,
+        duck_db: Some(6.0),
     };
 
     let after = check(p, SetTrack::new(id, settings));
     assert!(after.tracks[0].muted && after.tracks[0].locked);
+    assert_eq!(after.tracks[0].duck_db, Some(6.0));
 }
 
 #[test]
@@ -428,6 +430,7 @@ fn publish_info_is_written_and_restored() {
         title: "Trois astuces".into(),
         description: "La troisième change tout.".into(),
         hashtags: vec!["cuisine".into()],
+        link: "https://exemple.com".into(),
     };
     let after = check(sample(), SetPublish::new(publish.clone()));
     assert_eq!(after.publish, publish);
@@ -437,6 +440,12 @@ fn publish_info_is_written_and_restored() {
         ..Publish::default()
     };
     assert!(SetPublish::new(too_long).apply(&mut sample()).is_err());
+
+    let spaced = Publish {
+        link: "https://exemple.com bonjour".into(),
+        ..Publish::default()
+    };
+    assert!(SetPublish::new(spaced).apply(&mut sample()).is_err());
 }
 
 #[test]

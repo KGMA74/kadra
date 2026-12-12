@@ -55,7 +55,7 @@ function state(revision: number, start = 0): ProjectState {
       height: 1920,
       media: [],
       script: '',
-      publish: { title: '', description: '', hashtags: ['cuisine'] },
+      publish: { title: '', description: '', hashtags: ['cuisine'], link: '' },
       markers: [{ id: 'm1', time: 1, name: 'Scène 1' }],
       tracks: [
         { ...track, id: 't1', kind: 'text', name: 'Texte', clips: [clip] },

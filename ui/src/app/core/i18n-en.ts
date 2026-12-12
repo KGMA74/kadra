@@ -138,6 +138,13 @@ export const EN: Record<string, string> = {
   Renommer: 'Rename',
   Monter: 'Move up',
   'Nom du repère': 'Marker name',
+  'Baisser un peu sous la voix': 'Lower a little under the voice',
+  'Baisser beaucoup sous la voix': 'Lower a lot under the voice',
+  'Ne pas baisser sous la voix': 'Do not lower under the voice',
+  Lien: 'Link',
+  '1080×1920, fichier plus léger': '1080×1920, smaller file',
+  'Ajouté à la description YouTube ; sur TikTok, mettez-le en bio':
+    'Added to the YouTube description; on TikTok, put it in your bio',
   'Ajouter un repère ici': 'Add a marker here',
   'Renommer le repère': 'Rename the marker',
   'Supprimer le repère': 'Delete the marker',

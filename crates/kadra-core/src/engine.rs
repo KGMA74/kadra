@@ -37,7 +37,7 @@ use crate::{
     jobs::{Job, JobKind, JobStatus, Jobs},
     model::{file_name, MediaItem, Project, TextStyle, TrackRole},
     paths,
-    render::{self, ExportOptions, Quality},
+    render::{self, mix::MixReport, Quality},
     speech::{self, CaptionLimits, Finding},
     storage::{self, CACHE_DIR, EXPORT_DIR, MEDIA_DIR, TRANSCRIPTS_DIR},
     styles,

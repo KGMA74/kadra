@@ -47,6 +47,7 @@ const MESSAGES: [string, string][] = [
 
   // --- Tâches et confirmations ---------------------------------------------------
   ['Aperçu 540p', '540p preview'],
+  ["Aperçu d'un passage", 'Preview of a passage'],
   ['Importer ce fichier ?', 'Import this file?'],
   [
     'Importer ce fichier, hors du dossier du projet ?',
@@ -176,6 +177,14 @@ const MESSAGES: [string, string][] = [
   ['ce nettoyage est déjà en cours', 'this cleaning is already running'],
   ['nettoyage interrompu : {}', 'cleaning interrupted: {}'],
   ['aucun silence à couper', 'no silence to cut'],
+  ["le montage n'a pas de son", 'the edit has no sound'],
+  ['la musique baisse de 0 à 30 dB sous la voix', 'music is lowered 0 to 30 dB under the voice'],
+  ['seule une piste musique baisse sous la voix', 'only a music track is lowered under the voice'],
+  ['le débit va de 1 à 80 Mbit/s', 'the bitrate goes from 1 to 80 Mbit/s'],
+  [
+    'le lien fait 300 caractères au plus, sans espace',
+    'the link has at most 300 characters, no space',
+  ],
   ["le montage a changé pendant l'analyse", 'the edit changed during the analysis'],
   [
     '{} est introuvable (lancez scripts/fetch-ffmpeg.ps1)',

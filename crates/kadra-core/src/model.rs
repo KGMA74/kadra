@@ -71,6 +71,10 @@ pub struct Publish {
     pub description: String,
     #[serde(default)]
     pub hashtags: Vec<String>,
+
+    /// Adresse à mettre en avant : dans la description, ou dans la bio sur TikTok.
+    #[serde(default)]
+    pub link: String,
 }
 
 impl Publish {
@@ -78,6 +82,7 @@ impl Publish {
     pub fn normalized(mut self) -> Self {
         self.title = self.title.trim().into();
         self.description = self.description.trim().into();
+        self.link = self.link.trim().into();
 
         let mut seen = Vec::<String>::new();
         for tag in self.hashtags.iter().flat_map(|t| t.split_whitespace()) {
@@ -101,6 +106,11 @@ impl Publish {
             return Err(Error::invalid(format!(
                 "la description fait {MAX_DESCRIPTION} caractères au plus"
             )));
+        }
+        if self.link.chars().count() > 300 || self.link.contains(char::is_whitespace) {
+            return Err(Error::invalid(
+                "le lien fait 300 caractères au plus, sans espace",
+            ));
         }
         if self.hashtags.len() > MAX_HASHTAGS || self.hashtags.iter().any(|t| t.len() > 100) {
             return Err(Error::invalid(format!(
@@ -141,6 +151,11 @@ pub struct Track {
     pub name: String,
     pub muted: bool,
     pub locked: bool,
+
+    /// Piste musique : de combien de décibels elle baisse quand quelqu'un parle. 0 pour
+    /// ne pas baisser ; absent, c'est automatique.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck_db: Option<f64>,
 
     /// Toujours triés par `start`, sans chevauchement.
     pub clips: Vec<Clip>,
@@ -456,6 +471,7 @@ impl Track {
             name: name.into(),
             muted: false,
             locked: false,
+            duck_db: None,
             clips: Vec::new(),
         }
     }
@@ -650,6 +666,15 @@ impl Project {
     }
 
     fn validate_track(&self, track: &Track) -> Result<()> {
+        if track
+            .duck_db
+            .is_some_and(|duck| !(0.0..=30.0).contains(&duck))
+        {
+            return Err(Error::invalid(
+                "la musique baisse de 0 à 30 dB sous la voix",
+            ));
+        }
+
         if track.name.trim().is_empty() || track.name.chars().count() > 40 {
             return Err(Error::invalid(
                 "le nom d'une piste fait de 1 à 40 caractères",

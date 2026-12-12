@@ -2,6 +2,7 @@
 
 mod ass;
 pub mod graph;
+pub mod mix;
 
 use std::{
     ffi::OsString,
@@ -33,7 +34,16 @@ pub enum Preset {
     /// À la taille du projet.
     #[serde(rename = "project")]
     Project,
+
+    /// Vertical, à un débit que le site ne trouve pas trop lourd.
+    #[serde(rename = "tiktok")]
+    Tiktok,
+    #[serde(rename = "reels")]
+    Reels,
 }
+
+/// Mégabits par seconde possibles.
+const BITRATES: std::ops::RangeInclusive<u32> = 1..=80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportOptions {
@@ -44,6 +54,10 @@ pub struct ExportOptions {
 
     /// Amener le son au volume attendu par YouTube et TikTok.
     pub normalize: bool,
+
+    /// Débit de l'image. Absent : celui du préréglage, ou à qualité constante.
+    #[serde(default)]
+    pub bitrate_mbps: Option<u32>,
 }
 
 impl ExportOptions {
@@ -52,6 +66,23 @@ impl ExportOptions {
             preset,
             hardware: true,
             normalize: true,
+            bitrate_mbps: None,
+        }
+    }
+
+    fn bitrate(self) -> Option<u32> {
+        self.bitrate_mbps.or(match self.preset {
+            Preset::Tiktok | Preset::Reels => Some(12),
+            _ => None,
+        })
+    }
+
+    pub fn validate(self) -> Result<()> {
+        match self.bitrate_mbps {
+            Some(rate) if !BITRATES.contains(&rate) => {
+                Err(Error::invalid("le débit va de 1 à 80 Mbit/s"))
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -66,6 +97,12 @@ const MAX_GAIN: f64 = 24.0;
 pub enum Quality {
     /// Aperçu 540p, rapide.
     Preview,
+
+    /// Aperçu d'un passage, en millisecondes.
+    Excerpt {
+        start: u64,
+        end: u64,
+    },
     Export(ExportOptions),
 }
 
@@ -75,6 +112,8 @@ impl Preset {
             Self::Shorts => "shorts",
             Self::Youtube => "youtube",
             Self::Project => "video",
+            Self::Tiktok => "tiktok",
+            Self::Reels => "reels",
         }
     }
 }
@@ -82,9 +121,9 @@ impl Preset {
 impl Quality {
     fn size(self, project: &Project) -> (u32, u32) {
         match self {
-            Self::Preview => fit_short_side(project, 540),
+            Self::Preview | Self::Excerpt { .. } => fit_short_side(project, 540),
             Self::Export(options) => match options.preset {
-                Preset::Shorts => (1080, 1920),
+                Preset::Shorts | Preset::Tiktok | Preset::Reels => (1080, 1920),
                 Preset::Youtube => (1920, 1080),
                 Preset::Project => (project.width, project.height),
             },
@@ -94,7 +133,7 @@ impl Quality {
     /// Encodeurs à essayer, dans l'ordre.
     async fn encoders(self, ffmpeg: &Ffmpeg) -> Vec<Encoder> {
         match self {
-            Self::Preview => vec![Encoder {
+            Self::Preview | Self::Excerpt { .. } => vec![Encoder {
                 name: "libx264",
                 options: &["-preset", "veryfast", "-crf", "27"],
             }],
@@ -112,10 +151,36 @@ impl Quality {
 
     fn audio_bitrate(self) -> &'static str {
         match self {
-            Self::Preview => "128k",
+            Self::Preview | Self::Excerpt { .. } => "128k",
             Self::Export(_) => "192k",
         }
     }
+}
+
+/// Réglages d'un encodeur pour un débit donné, à la place de sa qualité constante.
+fn bitrate_args(encoder: Encoder, mbps: u32) -> Vec<String> {
+    let mut args: Vec<String> = match encoder.name {
+        "libx264" => vec!["-preset".into(), "medium".into()],
+        "h264_nvenc" => vec!["-preset".into(), "p5".into(), "-rc".into(), "vbr".into()],
+        "h264_amf" => vec![
+            "-quality".into(),
+            "quality".into(),
+            "-rc".into(),
+            "vbr_peak".into(),
+        ],
+        _ => Vec::new(),
+    };
+
+    let rates = [
+        ("-b:v", mbps),
+        ("-maxrate", mbps * 3 / 2),
+        ("-bufsize", mbps * 2),
+    ];
+    for (option, rate) in rates {
+        args.extend([option.into(), format!("{}k", rate.max(1) * 1000)]);
+    }
+
+    args
 }
 
 fn even(value: f64) -> u32 {
@@ -280,14 +345,29 @@ pub async fn render(
     for encoder in quality.encoders(ffmpeg).await {
         let mut args = video_args(project, project_dir, &plan)?;
         args.extend(["-map", "[aout]", "-c:v", encoder.name].map(OsString::from));
-        args.extend(encoder.options.iter().map(OsString::from));
+        match quality {
+            Quality::Export(options) if options.bitrate().is_some() => {
+                let mbps = options.bitrate().unwrap_or_default();
+                args.extend(bitrate_args(encoder, mbps).into_iter().map(OsString::from));
+            }
+            _ => args.extend(encoder.options.iter().map(OsString::from)),
+        }
         args.extend(["-c:a", "aac", "-b:a", quality.audio_bitrate()].map(OsString::from));
         args.extend(["-r", &project.fps.to_string()].map(OsString::from));
         args.extend(["-movflags", "+faststart"].map(OsString::from));
+
+        let mut duration = plan.duration;
+        if let Quality::Excerpt { start, end } = quality {
+            let from = start as f64 / 1000.0;
+            duration = end as f64 / 1000.0 - from;
+            let (from, length) = (format!("{from:.3}"), format!("{duration:.3}"));
+            args.extend(["-ss", &from, "-t", &length].map(OsString::from));
+        }
+
         args.push(partial.clone().into());
 
         result = ffmpeg
-            .run_with_progress(args, &work.0, plan.duration, cancel, &mut on_progress)
+            .run_with_progress(args, &work.0, duration, cancel, &mut on_progress)
             .await;
 
         // Une carte graphique peut refuser le travail : le processeur prend le relais.

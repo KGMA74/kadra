@@ -20,6 +20,9 @@ export type StylePreset =
 /** Polices proposées : celles de `fonts.rs`. */
 export const FONTS = [
   'Arial',
+  'Poppins',
+  'Montserrat',
+  'Inter',
   'Archivo Black',
   'Bebas Neue',
   'Russo One',
@@ -137,6 +140,9 @@ export interface Track {
   name: string;
   muted: boolean;
   locked: boolean;
+
+  /** Piste musique : baisse sous la voix, en dB. Absent : automatique. */
+  duck_db?: number;
   clips: Clip[];
 }
 
@@ -224,6 +230,7 @@ export interface Publish {
   title: string;
   description: string;
   hashtags: string[];
+  link: string;
 }
 
 export interface ProjectState {
@@ -304,7 +311,7 @@ export interface McpInfo {
   auto_accept: boolean;
 }
 
-export type Preset = 'shorts_9x16' | 'youtube_16x9' | 'project';
+export type Preset = 'shorts_9x16' | 'youtube_16x9' | 'project' | 'tiktok' | 'reels';
 
 export interface ExportOptions {
   preset: Preset;
@@ -357,13 +364,20 @@ export type EditIntent =
       locked?: boolean;
       name?: string;
       role?: TrackRole;
+      duck_db?: number;
     }
   | { type: 'add_track'; kind: TrackKind; role?: TrackRole; name?: string; index?: number }
   | { type: 'remove_track'; track_id: string }
   | { type: 'move_track'; track_id: string; index: number }
   | { type: 'set_project'; name?: string; fps?: number; width?: number; height?: number }
   | { type: 'set_script'; script: string }
-  | { type: 'set_publish'; title?: string; description?: string; hashtags?: string[] }
+  | {
+      type: 'set_publish';
+      title?: string;
+      description?: string;
+      hashtags?: string[];
+      link?: string;
+    }
   | { type: 'add_marker'; time: number; name?: string }
   | { type: 'update_marker'; marker_id: string; time?: number; name?: string }
   | { type: 'remove_marker'; marker_id: string }

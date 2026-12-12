@@ -62,8 +62,8 @@ interface Source {
 
 /** Écart toléré entre un média et la tête de lecture pendant la lecture. */
 const DRIFT = 0.15;
-/** Atténuation approximative de la musique sous la voix (l'export fait un vrai ducking). */
-const DUCKING = 0.35;
+/** Baisse approximative de la musique sous la voix, en dB, quand elle est automatique. */
+const DUCKING = 10;
 
 @Component({
   selector: 'k-preview',
@@ -233,10 +233,10 @@ export class Preview {
       }
 
       const fade = fadeAt(clip, now);
-      const ducking = track.role === 'music' && voice ? DUCKING : 1;
+      const duck = track.role === 'music' && voice ? (track.duck_db ?? DUCKING) : 0;
       el.muted = track.muted || el.dataset['silent'] === 'true' || now >= clipEnd(clip);
       const level = valueAt(clip, 'volume', now - clip.start);
-      el.volume = clamp(10 ** (level / 20) * fade * ducking, 0, 1);
+      el.volume = clamp(10 ** ((level - duck) / 20) * fade, 0, 1);
     }
 
     for (const { nativeElement: el } of this.textElements()) {

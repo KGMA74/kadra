@@ -17,6 +17,8 @@ export class ExportDialog {
 
   protected readonly presets: { id: Preset; name: string; detail: string }[] = [
     { id: 'shorts_9x16', name: 'Shorts', detail: '1080×1920' },
+    { id: 'tiktok', name: 'TikTok', detail: '1080×1920, fichier plus léger' },
+    { id: 'reels', name: 'Reels', detail: '1080×1920, fichier plus léger' },
     { id: 'youtube_16x9', name: 'YouTube', detail: '1920×1080, bandes noires' },
     { id: 'project', name: 'Projet', detail: this.projectSize() },
   ];

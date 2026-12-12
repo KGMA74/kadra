@@ -5,7 +5,7 @@ import { Publish } from './core/models';
 import { EditorStore } from './core/store';
 import { Modal } from './modal';
 
-const NO_PUBLISH: Publish = { title: '', description: '', hashtags: [] };
+const NO_PUBLISH: Publish = { title: '', description: '', hashtags: [], link: '' };
 /** Longueur maximale d'une légende TikTok. */
 const TIKTOK_MAX = 2200;
 
@@ -42,12 +42,12 @@ export class PublishDialog {
 
   /** YouTube range la vidéo dans les Shorts avec #Shorts. */
   protected readonly youtubeText = computed(() => {
-    const { description, hashtags } = this.publish();
+    const { description, hashtags, link } = this.publish();
     const tags = hashtags.some((h) => h.toLowerCase() === 'shorts')
       ? hashtags
       : [...hashtags, 'Shorts'];
 
-    return join(description, tags.map((h) => `#${h}`).join(' '));
+    return join(description, link, tags.map((h) => `#${h}`).join(' '));
   });
 
   protected readonly tiktokText = computed(() => {
@@ -110,6 +110,7 @@ export class PublishDialog {
     const same =
       (patch.title === undefined || patch.title.trim() === current.title) &&
       (patch.description === undefined || patch.description.trim() === current.description) &&
+      (patch.link === undefined || patch.link.trim() === current.link) &&
       (patch.hashtags === undefined ||
         patch.hashtags.filter(Boolean).join(' ') === this.tags().replaceAll('#', ''));
 

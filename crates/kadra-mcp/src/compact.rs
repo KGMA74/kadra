@@ -111,6 +111,7 @@ fn summary(project: &Project) -> Value {
                 "name": track.name,
                 "muted": track.muted,
                 "locked": track.locked,
+                "duck_db": track.duck_db,
                 "clips": track.clips.len(),
                 "start": track.clips.first().map_or(0.0, |c| c.start),
                 "end": track.end(),

@@ -357,6 +357,21 @@ export class Timeline {
           ]
         : [];
 
+    const duck = (label: string, value: number): MenuItem => ({
+      label,
+      disabled: track.duck_db === value,
+      action: () => void this.store.edit({ type: 'set_track', track_id: track.id, duck_db: value }),
+    });
+
+    const ducking =
+      track.role === 'music'
+        ? [
+            duck('Baisser un peu sous la voix', 6),
+            duck('Baisser beaucoup sous la voix', 15),
+            duck('Ne pas baisser sous la voix', 0),
+          ]
+        : [];
+
     this.store.menu.set({
       x: event.clientX,
       y: event.clientY,
@@ -365,6 +380,7 @@ export class Timeline {
         { label: 'Monter', action: move(index - 1), disabled: index === 0 },
         { label: 'Descendre', action: move(index + 1), disabled: index === last },
         ...roles,
+        ...ducking,
         {
           label: 'Supprimer la piste',
           danger: true,

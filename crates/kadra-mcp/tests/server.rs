@@ -148,6 +148,7 @@ async fn lists_everything_from_the_spec() {
         "preview_media",
         "get_frames",
         "edit_batch",
+        "analyze_mix",
         "cut_ranges",
         "set_track",
         "list_jobs",

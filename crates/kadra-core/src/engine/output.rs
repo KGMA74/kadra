@@ -36,6 +36,14 @@ impl Engine {
         render::sheet_jpg(&self.ffmpeg, &project, &dir, media, &times).await
     }
 
+    /// Niveaux de la voix et de la musique au fil du montage.
+    pub async fn analyze_mix(&self) -> Result<MixReport> {
+        let (dir, project) = self.snapshot();
+        render::mix::analyze(&self.ffmpeg, &project, &dir)
+            .await?
+            .ok_or_else(|| Error::invalid("le montage n'a pas de son"))
+    }
+
     /// Lance un rendu en arrière-plan. Les exports vont dans `exports/`.
     pub fn start_render(self: &Arc<Self>, quality: Quality, name: Option<&str>) -> Result<Job> {
         let (dir, project) = self.snapshot();
@@ -43,7 +51,19 @@ impl Engine {
 
         let (kind, label) = match quality {
             Quality::Preview => (JobKind::Preview, "Aperçu 540p".to_owned()),
-            Quality::Export(ExportOptions { preset, .. }) => {
+            Quality::Excerpt { start, end } => {
+                let (from, to) = (start as f64 / 1000.0, end as f64 / 1000.0);
+                if start + 100 > end || from >= project.duration() {
+                    return Err(Error::invalid(format!(
+                        "passage invalide : de {from:.2} à {to:.2} s"
+                    )));
+                }
+
+                (JobKind::Preview, "Aperçu d'un passage".to_owned())
+            }
+            Quality::Export(options) => {
+                options.validate()?;
+                let preset = options.preset;
                 let name = name
                     .filter(|n| !n.trim().is_empty())
                     .unwrap_or(&project.name);
@@ -65,6 +85,7 @@ impl Engine {
         tokio::spawn(async move {
             let target = match quality {
                 Quality::Preview => dir.join(CACHE_DIR).join("preview.mp4"),
+                Quality::Excerpt { .. } => dir.join(CACHE_DIR).join("preview-part.mp4"),
                 Quality::Export(_) => paths::unique_path(&dir.join(EXPORT_DIR), &label, "mp4"),
             };
 

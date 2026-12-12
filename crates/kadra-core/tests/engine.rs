@@ -998,3 +998,99 @@ async fn real_voice() {
         println!("{:6.2} {:6.2} {}", word.start, word.end, word.text);
     }
 }
+
+#[tokio::test]
+async fn music_goes_down_under_the_voice() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("mix");
+
+    let (speech, music) = (temp.path().join("voix.wav"), temp.path().join("fond.wav"));
+    voice(&speech);
+    let source = "aevalsrc=0.2*sin(2*PI*200*t):d=3:s=48000";
+    generate(&music, &["-f", "lavfi", "-i", source]);
+
+    let engine = open(ffmpeg.clone(), &dir);
+    let speech = engine.import_media(&speech, Origin::Ui).await.unwrap().id;
+    let music = engine.import_media(&music, Origin::Ui).await.unwrap().id;
+
+    let tracks = engine.state().project.tracks;
+    let of = |role| tracks.iter().find(|t| t.role == role).unwrap().id;
+    let (voice_track, music_track) = (of(TrackRole::Voice), of(TrackRole::Music));
+
+    edit(
+        &engine,
+        json!({ "type": "add_clip", "media_id": speech, "track_id": voice_track }),
+    );
+    edit(
+        &engine,
+        json!({ "type": "add_clip", "media_id": music, "track_id": music_track }),
+    );
+
+    // Écart de la musique entre le silence et la parole.
+    let mut lowered = Vec::new();
+    for duck_db in [None, Some(0.0), Some(6.0), Some(15.0)] {
+        if let Some(duck_db) = duck_db {
+            let intent = json!({
+                "type": "set_track", "track_id": music_track, "duck_db": duck_db
+            });
+            let intent: EditIntent = serde_json::from_value(intent).unwrap();
+            engine.edit(intent, Origin::Ui).unwrap();
+        }
+
+        let report = engine.analyze_mix().await.unwrap();
+        assert_eq!(report.voice_db.len(), 6, "{report:?}");
+        assert!(report.voice_db[2] < -50.0, "silence au milieu : {report:?}");
+        lowered.push(report.music_db[3] - report.music_db[1]);
+    }
+
+    assert!(lowered[0] > 5.0, "{lowered:?}");
+    assert!(lowered[1].abs() <= 1.0, "{lowered:?}");
+    assert!((lowered[2] - 6.0).abs() <= 1.5, "{lowered:?}");
+    assert!((lowered[3] - 15.0).abs() <= 2.0, "{lowered:?}");
+
+    let wrong = json!({ "type": "set_track", "track_id": voice_track, "duck_db": 6.0 });
+    let wrong: EditIntent = serde_json::from_value(wrong).unwrap();
+    assert!(engine.edit(wrong, Origin::Ui).is_err());
+
+    // Un passage seulement.
+    let part = Quality::Excerpt {
+        start: 1000,
+        end: 2500,
+    };
+    let job = engine.start_render(part, None).unwrap();
+    let job = wait(&engine, job.id).await;
+    assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+    let info = ffmpeg.probe(&job.output.unwrap()).await.unwrap();
+    assert!(
+        (info.duration - 1.5).abs() < 0.06,
+        "durée {}",
+        info.duration
+    );
+
+    let after = Quality::Excerpt {
+        start: 9000,
+        end: 9500,
+    };
+    assert!(engine.start_render(after, None).is_err());
+
+    // Préréglage d'un site, puis débit imposé.
+    for (preset, bitrate_mbps) in [(Preset::Tiktok, None), (Preset::Reels, Some(5))] {
+        let options = ExportOptions {
+            bitrate_mbps,
+            ..ExportOptions::new(preset)
+        };
+        let job = engine.start_render(Quality::Export(options), None).unwrap();
+        let job = wait(&engine, job.id).await;
+        assert_eq!(job.status, JobStatus::Done, "{:?}", job.error);
+
+        let info = ffmpeg.probe(&job.output.unwrap()).await.unwrap();
+        assert_eq!((info.width, info.height), (1080, 1920));
+    }
+
+    let options = ExportOptions {
+        bitrate_mbps: Some(500),
+        ..ExportOptions::new(Preset::Reels)
+    };
+    assert!(engine.start_render(Quality::Export(options), None).is_err());
+}

@@ -459,7 +459,8 @@ pub struct AddTextArgs {
     /// animation (default yellow).
     pub highlight_color: Option<String>,
 
-    /// Arial (default), Bebas Neue (tall capitals), Archivo Black (heavy), Russo One (tech),
+    /// Arial (default), Poppins, Montserrat or Inter (modern and bold, usual in shorts),
+    /// Bebas Neue (tall capitals), Archivo Black (heavy), Russo One (tech),
     /// Titan One or Lilita One (round), Luckiest Guy (comic), Abril Fatface (elegant),
     /// Permanent Marker or Caveat Brush (handwritten), Special Elite (typewriter).
     pub font: Option<String>,
@@ -773,6 +774,11 @@ pub struct SetTrackArgs {
     /// Audio tracks only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<RoleArg>,
+
+    /// Music tracks only: how many decibels quieter the music gets while the voice track
+    /// speaks, 0 (never) to 30. Not set: automatic, about 10 dB under a normal voice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duck_db: Option<f64>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
@@ -922,6 +928,11 @@ pub struct SetPublishArgs {
     /// YouTube by itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hashtags: Option<Vec<String>>,
+
+    /// Web address to promote. Kadra adds it to the YouTube description; TikTok has no
+    /// clickable links there, so say « lien dans la bio » in the description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -942,6 +953,24 @@ pub enum PresetArg {
     /// The size of the project.
     #[serde(rename = "project")]
     Project,
+
+    /// 1080×1920 at 12 Mbit/s.
+    #[serde(rename = "tiktok")]
+    Tiktok,
+
+    /// 1080×1920 at 12 Mbit/s.
+    #[serde(rename = "reels")]
+    Reels,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RenderPreviewArgs {
+    /// Start of the part to render, in seconds (default: the beginning).
+    pub from: Option<f64>,
+
+    /// End of the part to render, in seconds (default: the end).
+    pub to: Option<f64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -954,6 +983,10 @@ pub struct ExportArgs {
 
     /// Bring the sound to -14 LUFS, the level of YouTube and TikTok (default true).
     pub normalize: Option<bool>,
+
+    /// Average picture bitrate in Mbit/s, 1 to 80 (default: that of the preset, or constant
+    /// high quality).
+    pub bitrate_mbps: Option<u32>,
 }
 
 #[derive(Deserialize, JsonSchema)]

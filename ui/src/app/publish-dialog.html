@@ -41,6 +41,23 @@
     />
   </label>
 
+  <label class="field">
+    <span>
+      {{ 'Lien' | t }}
+      <span class="muted">{{
+        'Ajouté à la description YouTube ; sur TikTok, mettez-le en bio' | t
+      }}</span>
+    </span>
+    <input
+      #link
+      type="url"
+      maxlength="300"
+      placeholder="https://"
+      [value]="publish().link"
+      (blur)="save({ link: link.value })"
+    />
+  </label>
+
   <ul class="checks">
     @for (check of checks(); track check.text) {
       <li [class.warn]="!check.ok">

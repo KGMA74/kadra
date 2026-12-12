@@ -10,9 +10,10 @@ mod picture;
 mod sound;
 
 use super::ass::{self, Cue};
+use sound::Sound;
 
 use crate::{
-    model::{Clip, MediaItem, Project, Track, TrackKind, TrackRole},
+    model::{Clip, MediaItem, Project, Track, TrackKind},
     Error, Result,
 };
 
@@ -51,7 +52,7 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
     }
 
     b.base(total);
-    let mut audio: Vec<(TrackRole, String)> = Vec::new();
+    let mut audio: Vec<Sound> = Vec::new();
     let mut cues = Vec::new();
 
     for track in project.tracks.iter().rev() {
@@ -76,7 +77,7 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
                     b.video(clip, input, span, extra);
 
                     if b.is_audible(track, clip)? {
-                        audio.push((track.role, b.audio(clip, input, span)));
+                        audio.push(Sound::new(track, b.audio(clip, input, span)));
                     }
                 }
 
@@ -86,7 +87,7 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
                             continue;
                         };
 
-                        audio.push((track.role, b.audio(clip, input, span)));
+                        audio.push(Sound::new(track, b.audio(clip, input, span)));
                     }
                 }
             }
@@ -102,6 +103,21 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
 
 /// Son seul du montage, mesuré, sortie `[aout]`. Rien s'il est muet.
 pub fn sound(project: &Project) -> Result<Option<Plan>> {
+    sound_only(project, |b, audio, total| {
+        b.measure = true;
+        b.mix(audio, total);
+    })
+}
+
+/// Voix, musique et bruitages séparés, sur les trois canaux de `[aout]`.
+pub fn stems(project: &Project) -> Result<Option<Plan>> {
+    sound_only(project, |b, audio, total| b.stems(audio, total))
+}
+
+fn sound_only(
+    project: &Project,
+    finish: impl FnOnce(&mut Builder<'_>, &[Sound], u64),
+) -> Result<Option<Plan>> {
     let mut b = Builder::new(project);
     let total = b.frame(project.duration());
     let mut audio = Vec::new();
@@ -114,7 +130,7 @@ pub fn sound(project: &Project) -> Result<Option<Plan>> {
             }
 
             if let Some(input) = b.input(clip, 0) {
-                audio.push((track.role, b.audio(clip, input, span)));
+                audio.push(Sound::new(track, b.audio(clip, input, span)));
             }
         }
     }
@@ -123,8 +139,7 @@ pub fn sound(project: &Project) -> Result<Option<Plan>> {
         return Ok(None);
     }
 
-    b.measure = true;
-    b.mix(&audio, total);
+    finish(&mut b, &audio, total);
 
     Ok(Some(b.build(total)))
 }

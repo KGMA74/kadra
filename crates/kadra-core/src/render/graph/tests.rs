@@ -81,7 +81,7 @@ fn text_content_never_reaches_the_graph() {
 #[test]
 fn text_goes_behind_the_tracks_above_it() {
     let mut p = sample();
-    let mut above = Track::new(TrackKind::Video, TrackRole::Main, "Images");
+    let mut above = Track::new(TrackKind::Video, crate::model::TrackRole::Main, "Images");
     above.clips = vec![clip(p.media[0].id, 1.0, 0.0, 2.0)];
     p.tracks.insert(0, above);
 

@@ -414,6 +414,20 @@ impl KadraServer {
         self.run("loudness", name, false, work).await
     }
 
+    #[tool(
+        description = "Levels of the voice, the music and the sound effects over time, as the \
+                       export mixes them (the music already lowered under the voice), so you \
+                       can judge the balance without hearing it. while_speaking.margin_db is \
+                       how far the voice is above the music: 12 dB or more is comfortable. \
+                       masked lists the passages under 8 dB, where the words get lost: lower \
+                       the music there with set_audio, or use set_track duck_db.",
+        annotations(read_only_hint = true)
+    )]
+    async fn analyze_mix(&self) -> CallToolResult {
+        self.run("analyze_mix", "", false, self.engine.analyze_mix())
+            .await
+    }
+
     // --- Édition ----------------------------------------------------------
 
     #[tool(
@@ -659,7 +673,10 @@ impl KadraServer {
         self.edit("remove_media", summary, args).await
     }
 
-    #[tool(description = "Mute, hide, lock or rename a track.")]
+    #[tool(
+        description = "Mute, hide, lock or rename a track, change its role, or set how much a \
+                       music track gets quieter while someone speaks (duck_db)."
+    )]
     async fn set_track(&self, Parameters(args): Parameters<SetTrackArgs>) -> CallToolResult {
         let summary = self.track_name(args.track_id);
         self.edit("set_track", summary, args).await
@@ -803,12 +820,28 @@ impl KadraServer {
     // --- Rendu ------------------------------------------------------------
 
     #[tool(
-        description = "Start a quick 540p render into the cache. Returns a job to follow with \
-                       get_job."
+        description = "Render a quick 540p video, whole or between two times, to judge the pace \
+                       and not only still images. Returns a job: once get_job says done, its \
+                       output is the absolute path of the MP4 file. Replaced by the next one."
     )]
-    async fn render_preview(&self) -> CallToolResult {
+    async fn render_preview(
+        &self,
+        Parameters(args): Parameters<RenderPreviewArgs>,
+    ) -> CallToolResult {
+        let quality = match (args.from, args.to) {
+            (None, None) => Quality::Preview,
+            (from, to) => {
+                let end = to.unwrap_or_else(|| self.engine.state().duration);
+                let millis = |time: f64| (time.max(0.0) * 1000.0).round() as u64;
+                Quality::Excerpt {
+                    start: millis(from.unwrap_or(0.0)),
+                    end: millis(end),
+                }
+            }
+        };
+
         let work = async {
-            let job = self.engine.start_render(Quality::Preview, None)?;
+            let job = self.engine.start_render(quality, None)?;
             Ok(self.render_job(&job))
         };
         self.run("render_preview", "", false, work).await
@@ -825,14 +858,18 @@ impl KadraServer {
             PresetArg::Shorts => (Preset::Shorts, "Shorts 1080×1920"),
             PresetArg::Youtube => (Preset::Youtube, "YouTube 1920×1080"),
             PresetArg::Project => (Preset::Project, "taille du projet"),
+            PresetArg::Tiktok => (Preset::Tiktok, "TikTok 1080×1920"),
+            PresetArg::Reels => (Preset::Reels, "Reels 1080×1920"),
         };
 
         let options = ExportOptions {
             normalize: args.normalize.unwrap_or(true),
+            bitrate_mbps: args.bitrate_mbps,
             ..ExportOptions::new(preset)
         };
 
         let work = async {
+            options.validate()?;
             self.engine
                 .confirm("Exporter la vidéo ?".into(), label.into())
                 .await?;

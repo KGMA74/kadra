@@ -190,6 +190,7 @@ pub enum EditIntent {
         locked: Option<bool>,
         name: Option<String>,
         role: Option<TrackRole>,
+        duck_db: Option<f64>,
     },
 
     AddTrack {
@@ -225,6 +226,7 @@ pub enum EditIntent {
         title: Option<String>,
         description: Option<String>,
         hashtags: Option<Vec<String>>,
+        link: Option<String>,
     },
 
     /// Retire des passages sur toutes les pistes (sauf la musique) et resserre.
@@ -322,14 +324,17 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("set_speed", &[&["clip_id", "speed", "ripple"]]),
     (
         "set_track",
-        &[&["track_id", "muted", "locked", "name", "role"]],
+        &[&["track_id", "muted", "locked", "name", "role", "duck_db"]],
     ),
     ("add_track", &[&["kind", "role", "name", "index"]]),
     ("remove_track", &[&["track_id"]]),
     ("move_track", &[&["track_id", "index"]]),
     ("set_project", &[&["name", "fps", "width", "height"]]),
     ("set_script", &[&["script"]]),
-    ("set_publish", &[&["title", "description", "hashtags"]]),
+    (
+        "set_publish",
+        &[&["title", "description", "hashtags", "link"]],
+    ),
     ("cut_ranges", &[&["ranges"]]),
 ];
 
@@ -952,11 +957,19 @@ impl EditIntent {
                 locked,
                 name,
                 role,
+                duck_db,
             } => {
                 let mut settings = TrackSettings::of(project.track(track_id)?);
                 settings.muted = muted.unwrap_or(settings.muted);
                 settings.locked = locked.unwrap_or(settings.locked);
                 settings.role = role.unwrap_or(settings.role);
+                settings.duck_db = duck_db.or(settings.duck_db);
+                if duck_db.is_some() && settings.role != TrackRole::Music {
+                    return Err(Error::invalid(
+                        "seule une piste musique baisse sous la voix",
+                    ));
+                }
+
                 if let Some(name) = name {
                     settings.name = name.trim().into();
                 }
@@ -1011,12 +1024,14 @@ impl EditIntent {
                 title,
                 description,
                 hashtags,
+                link,
             } => {
                 let current = project.publish.clone();
                 let publish = Publish {
                     title: title.unwrap_or(current.title),
                     description: description.unwrap_or(current.description),
                     hashtags: hashtags.unwrap_or(current.hashtags),
+                    link: link.unwrap_or(current.link),
                 };
 
                 (Box::new(SetPublish::new(publish.normalized())), None)
