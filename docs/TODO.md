@@ -109,7 +109,16 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Afrobeat, amapiano, coupé-décalé, joués par des instruments échantillonnés
 - [x] whisper et les instruments dans les installeurs des trois systèmes
 - [ ] Essayer un installeur macOS et Linux avec whisper
-- [ ] Écouter ces musiques : équilibrées par la mesure seulement
+
+## 19. Retours du 12 décembre
+- [ ] Générateur de scènes natif : carte, écran de téléphone, liste de points (ne plus dépendre d'un script externe)
+- [ ] `replace_range` en ripple : raccourcir la musique avec un fondu (`trim_music`) et renvoyer la liste des clips touchés (bruitages décalés ou coupés)
+- [ ] `fix_transcript` : normaliser la ponctuation (« ? » orphelin, majuscules en milieu de phrase)
+- [ ] FPS du projet : indiquer d'où vient la valeur dans `get_project` et permettre de la fixer avec `set_project`
+- [ ] `import_media` : une seule approbation pour plusieurs fichiers hors dossier projet
+- [ ] `remove_media` : option pour supprimer aussi le fichier du dossier
+- [ ] Écart `list_markers` / `get_project` : 6 repères affichés au lieu de 7 juste après l'ajout
+- [ ] Écouter la musique afrobeat générée et décider si elle sonne assez naturelle (les autres aussi : équilibrées par la mesure seulement)
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?
