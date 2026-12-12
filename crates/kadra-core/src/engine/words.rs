@@ -1,7 +1,10 @@
 //! Les paroles : transcription, corrections et sous-titres.
 
-use super::*;
-use crate::{align, model::Clip, render::room::Room};
+use super::{
+    corrections::{edit_words, replace_phrase},
+    *,
+};
+use crate::{model::Clip, render::room::Room};
 
 /// Ce qui est dit dans le montage, en temps de la timeline.
 #[derive(Debug, Clone, Serialize)]
@@ -279,96 +282,6 @@ fn not_transcribed(project: &Project, media: &[Uuid]) -> String {
     )
 }
 
-fn edit_words(words: &mut Vec<Word>, edits: &[WordEdit]) -> Result<()> {
-    if let Some(edit) = edits.iter().find(|e| e.index >= words.len()) {
-        return Err(Error::invalid(format!(
-            "le mot {} n'existe pas : la transcription en compte {}",
-            edit.index,
-            words.len()
-        )));
-    }
-
-    // Du dernier au premier : les rangs suivants changent quand un mot en devient deux.
-    let mut ordered: Vec<&WordEdit> = edits.iter().collect();
-    ordered.sort_by_key(|e| std::cmp::Reverse(e.index));
-    if ordered
-        .windows(2)
-        .any(|pair| pair[0].index == pair[1].index)
-    {
-        return Err(Error::invalid("un même mot est corrigé deux fois"));
-    }
-
-    for edit in ordered {
-        rewrite(words, edit.index..edit.index + 1, &edit.text);
-    }
-
-    Ok(())
-}
-
-/// Remplace une expression partout où elle est dite. Retourne le nombre de fois.
-fn replace_phrase(words: &mut Vec<Word>, replacement: &Replacement) -> Result<usize> {
-    let from: Vec<String> = align::split_words(&replacement.from)
-        .iter()
-        .map(|w| speech::normalize(w))
-        .collect();
-
-    if from.iter().all(String::is_empty) {
-        return Err(Error::invalid("l'expression à remplacer est vide"));
-    }
-
-    let mut count = 0;
-    let mut index = 0;
-
-    while index + from.len() <= words.len() {
-        let range = index..index + from.len();
-        let same = words[range.clone()]
-            .iter()
-            .zip(&from)
-            .all(|(word, wanted)| speech::normalize(&word.text) == *wanted);
-
-        if same {
-            index += rewrite(words, range, &replacement.to);
-            count += 1;
-        } else {
-            index += 1;
-        }
-    }
-
-    Ok(count)
-}
-
-/// Écrit `text` à la place de quelques mots, sur le même temps. La ponctuation finale est
-/// gardée si le nouveau texte n'en a pas. Retourne le nombre de mots écrits.
-fn rewrite(words: &mut Vec<Word>, range: std::ops::Range<usize>, text: &str) -> usize {
-    let mut fresh = align::split_words(text);
-    let old = &words[range.clone()];
-
-    if let (Some(last), Some(before)) = (fresh.last_mut(), old.last()) {
-        if last.ends_with(char::is_alphanumeric) {
-            let end = before.text.trim_end_matches(|c: char| !c.is_alphanumeric());
-            last.push_str(&before.text[end.len()..]);
-        }
-    }
-
-    let timed = if fresh.len() == old.len() {
-        old.iter()
-            .zip(&fresh)
-            .map(|(word, text)| Word {
-                text: text.clone(),
-                ..word.clone()
-            })
-            .collect()
-    } else {
-        match (old.first(), old.last()) {
-            (Some(first), Some(last)) => align::spread(&fresh, first.start, last.end),
-            _ => Vec::new(),
-        }
-    };
-
-    words.splice(range, timed);
-    fresh.len()
-}
-
 fn read_transcript(dir: &Path, media_id: Uuid) -> Option<Transcript> {
     let json = std::fs::read(transcript_file(dir, media_id)).ok()?;
     serde_json::from_slice(&json).ok()
@@ -382,69 +295,4 @@ async fn save_transcript(dir: &Path, media_id: Uuid, transcript: &Transcript) ->
     tokio::fs::rename(&partial, &target).await?;
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn said(text: &str) -> Vec<Word> {
-        align::split_words(text)
-            .into_iter()
-            .enumerate()
-            .map(|(i, text)| Word {
-                start: i as f64,
-                end: i as f64 + 0.8,
-                text,
-            })
-            .collect()
-    }
-
-    fn text(words: &[Word]) -> String {
-        let words: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
-        words.join(" ")
-    }
-
-    fn replace(words: &mut Vec<Word>, from: &str, to: &str) -> usize {
-        let replacement = Replacement {
-            from: from.into(),
-            to: to.into(),
-        };
-        replace_phrase(words, &replacement).unwrap()
-    }
-
-    #[test]
-    fn phrases_are_replaced_on_the_same_time() {
-        let mut words = said("Orange monnaie, mauva monnaie, et Mauva Monnaie. Terzi api ti");
-
-        assert_eq!(replace(&mut words, "mauva monnaie", "Moov Money"), 2);
-        assert_eq!(replace(&mut words, "Terzi api ti", "ChatGPT"), 1);
-        assert_eq!(replace(&mut words, "absent", "rien"), 0);
-        assert_eq!(
-            text(&words),
-            "Orange monnaie, Moov Money, et Moov Money. ChatGPT"
-        );
-        assert_eq!((words[2].start, words[3].start), (2.0, 3.0));
-
-        // Trois mots entendus, un seul dit : il prend tout leur temps.
-        assert_eq!((words[7].start, words[7].end), (7.0, 9.8));
-        assert_eq!(replace(&mut words, "chatgpt", "Chat GPT"), 1);
-        assert!(words[8].start > 8.0 && words[8].end == 9.8);
-    }
-
-    #[test]
-    fn words_are_edited_by_rank() {
-        let mut words = said("un euh trois quatre");
-        let edit = |index, text: &str| WordEdit {
-            index,
-            text: text.into(),
-        };
-
-        edit_words(&mut words, &[edit(1, ""), edit(3, "quatre cinq")]).unwrap();
-        assert_eq!(text(&words), "un trois quatre cinq");
-        assert_eq!(words[1].start, 2.0);
-
-        assert!(edit_words(&mut words, &[edit(4, "x")]).is_err());
-        assert!(edit_words(&mut words, &[edit(0, "x"), edit(0, "y")]).is_err());
-    }
 }

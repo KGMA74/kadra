@@ -80,7 +80,11 @@ impl KadraServer {
         description = "Correct the transcript of a media without touching the times of the \
                        words. replacements change a phrase everywhere it is said (case and \
                        punctuation are ignored when searching); edits change one word by its \
-                       index. The number of words may change. Do this before add_captions, or \
+                       index. The number of words may change. The punctuation that followed the \
+                       phrase is kept, unless you write it in from: « phone ? » → « phone » \
+                       removes a stray question mark, and the next word loses its capital if it \
+                       no longer starts a sentence. An edit with the same word without its \
+                       punctuation does the same. Do this before add_captions, or \
                        call add_captions again after."
     )]
     async fn fix_transcript(

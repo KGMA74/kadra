@@ -2,6 +2,7 @@
 //! de vérité, et publie chaque changement.
 
 mod assistant;
+mod corrections;
 mod looks;
 mod media;
 mod output;
