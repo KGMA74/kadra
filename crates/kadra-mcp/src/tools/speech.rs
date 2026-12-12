@@ -50,27 +50,43 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "What is said, word by word with times. With media_id, each word has the \
-                       index that fix_transcript expects. Transcribe the media first.",
+        description = "What is said, one line per sentence or pause: start-end | text. With \
+                       media_id, each line begins with the index of its first word (index | \
+                       start-end | text); count from it to get the index that fix_transcript \
+                       expects. Ask for words only to cut inside a sentence. Transcribe the \
+                       media first.",
         annotations(read_only_hint = true)
     )]
     async fn get_transcript(&self, Parameters(args): Parameters<TranscriptArgs>) -> CallToolResult {
         let work = async {
-            match args.media_id {
+            let (time, language, words) = match args.media_id {
                 Some(id) => {
                     let transcript = self.engine.transcript(id)?;
-                    Ok(json!({
-                        "time": "media",
-                        "language": transcript.language,
-                        "words": numbered(&transcript.words),
-                    }))
+                    ("media", Some(transcript.language), transcript.words)
                 }
+                None => ("timeline", None, self.engine.timeline_words()),
+            };
 
-                None => Ok(json!({
-                    "time": "timeline",
-                    "words": self.engine.timeline_words(),
-                })),
+            // Le rang compte tous les mots, même avec from et to.
+            let from = args.from.unwrap_or(0.0);
+            let to = args.to.unwrap_or(f64::INFINITY);
+            let first = words.iter().take_while(|w| w.end <= from).count();
+            let count = words[first..].iter().take_while(|w| w.start < to).count();
+            let shown = first..first + count;
+            let numbered = args.media_id.is_some();
+
+            let mut answer = json!({ "time": time });
+            if let Some(language) = language {
+                answer["language"] = json!(language);
             }
+
+            if args.words {
+                answer["words"] = json!(each_word(&words, shown, numbered));
+            } else {
+                answer["lines"] = json!(crate::compact::transcript(&words, shown, numbered));
+            }
+
+            Ok(answer)
         };
 
         self.run("get_transcript", "", false, work).await
@@ -265,12 +281,15 @@ fn described(saved: &SavedStyle) -> Value {
 }
 
 /// Les mots et leur rang, qu'on ne peut pas demander à Claude de compter.
-fn numbered(words: &[Word]) -> Vec<Value> {
-    words
-        .iter()
-        .enumerate()
-        .map(|(index, word)| {
-            json!({ "index": index, "start": word.start, "end": word.end, "text": word.text })
+fn each_word(words: &[Word], shown: std::ops::Range<usize>, numbered: bool) -> Vec<Value> {
+    shown
+        .map(|index| {
+            let mut word = json!(words[index]);
+            if numbered {
+                word["index"] = json!(index);
+            }
+
+            word
         })
         .collect()
 }

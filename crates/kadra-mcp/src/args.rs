@@ -282,6 +282,15 @@ pub struct TranscriptArgs {
     /// Transcript of this media, in source file time. Default: transcript of the whole edit,
     /// in timeline time.
     pub media_id: Option<Uuid>,
+
+    /// One object per word, with its own times, instead of one line per sentence (default
+    /// false). Long: give from and to.
+    #[serde(default)]
+    pub words: bool,
+
+    /// Only what is said between these times, in seconds.
+    pub from: Option<f64>,
+    pub to: Option<f64>,
 }
 
 #[derive(Deserialize, JsonSchema)]

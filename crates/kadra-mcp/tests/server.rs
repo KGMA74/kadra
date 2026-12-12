@@ -341,6 +341,14 @@ async fn finds_files_and_edits_in_one_step() {
     )
     .unwrap();
     let spoken = h.ok("get_transcript", json!({})).await;
+    assert!(
+        spoken["lines"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("| Bonjour toi"),
+        "{spoken}"
+    );
+    let spoken = h.ok("get_transcript", json!({"words": true})).await;
     assert_eq!(spoken["words"][1]["text"], "toi", "{spoken}");
     let captions = json!({"max_words": 1, "color": "#FFCC00", "preset": "one_word",
                           "animation": "pop"});
@@ -570,8 +578,9 @@ async fn one_scene_changes_alone() {
     )
     .unwrap();
 
-    let words = h.ok("get_transcript", json!({"media_id": id})).await;
-    assert_eq!(words["words"][1]["index"], 1, "{words}");
+    let words = json!({"media_id": id, "words": true, "from": 0.5});
+    let words = h.ok("get_transcript", words).await;
+    assert_eq!(words["words"][0]["index"], 1, "{words}");
 
     let fix = json!({"media_id": id, "replacements": [
         {"from": "mauva monnaie", "to": "Moov Money"}, {"from": "absent", "to": "x"}]});

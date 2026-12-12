@@ -3,7 +3,12 @@
 //! Les champs d'un clip égaux à leur valeur par défaut sont omis, les chemins du cache
 //! retirés, et les nombres arrondis à la milliseconde.
 
-use kadra_core::model::{Clip, Effects, Framing, Project, TextStyle, Transform};
+use kadra_core::{
+    model::{Clip, Effects, Framing, Project, TextStyle, Transform},
+    transcribe::Word,
+};
+use std::ops::Range;
+
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
@@ -96,6 +101,46 @@ pub fn project(project: &Project, view: &View) -> Value {
 
     round(&mut value);
     value
+}
+
+/// Un texte et ses bornes, en une ligne courte : « 1.20-2.45 | Bonjour ».
+pub fn line(start: f64, end: f64, text: &str) -> String {
+    let text: Vec<&str> = text.split_whitespace().collect();
+    format!("{start:.2}-{end:.2} | {}", text.join(" "))
+}
+
+/// Paroles par phrases, coupées aussi aux pauses et tous les douze mots. Avec `numbered`,
+/// chaque ligne commence par le rang de son premier mot.
+pub fn transcript(words: &[Word], shown: Range<usize>, numbered: bool) -> Vec<String> {
+    const LONGEST: usize = 12;
+    const PAUSE: f64 = 0.6;
+
+    let mut lines = Vec::new();
+    let mut from = shown.start;
+
+    for i in shown.clone() {
+        let word = &words[i];
+        let done = word.text.ends_with(['.', '?', '!', '…'])
+            || i + 1 - from >= LONGEST
+            || i + 1 == shown.end
+            || words[i + 1].start - word.end > PAUSE;
+
+        if !done {
+            continue;
+        }
+
+        let said: Vec<&str> = words[from..=i].iter().map(|w| w.text.as_str()).collect();
+        let line = line(words[from].start, word.end, &said.join(" "));
+        lines.push(if numbered {
+            format!("{from} | {line}")
+        } else {
+            line
+        });
+
+        from = i + 1;
+    }
+
+    lines
 }
 
 /// Pistes sans leurs clips, médias et repères : de quoi trouver les identifiants.
@@ -227,6 +272,40 @@ mod tests {
         assert!(clip.get("effects").is_none());
         assert!(clip.get("media_id").is_none());
         assert!(clip.get("speed").is_none());
+    }
+
+    #[test]
+    fn a_transcript_reads_by_sentences() {
+        let word = |start: f64, text: &str| Word {
+            start,
+            end: start + 0.3,
+            text: text.into(),
+        };
+        let mut words = vec![
+            word(0.0, "Bonjour"),
+            word(0.3, "toi."),
+            word(0.6, "Je"),
+            word(0.9, "paie"),
+            word(2.5, "ici"),
+        ];
+
+        assert_eq!(
+            transcript(&words, 0..5, true),
+            [
+                "0 | 0.00-0.60 | Bonjour toi.",
+                "2 | 0.60-1.20 | Je paie",
+                "4 | 2.50-2.80 | ici"
+            ]
+        );
+        assert_eq!(
+            transcript(&words, 0..5, false)[0],
+            "0.00-0.60 | Bonjour toi."
+        );
+        assert_eq!(transcript(&words, 3..4, true), ["3 | 0.90-1.20 | paie"]);
+
+        words = (0..30).map(|i| word(f64::from(i) * 0.3, "mot")).collect();
+        assert_eq!(transcript(&words, 0..30, true).len(), 3);
+        assert!(transcript(&[], 0..0, true).is_empty());
     }
 
     #[test]
