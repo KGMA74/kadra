@@ -58,6 +58,10 @@ const MESSAGES: [string, string][] = [
     'Importer ces fichiers, dont certains hors du dossier du projet ?',
     'Import these files, some from outside the project folder?',
   ],
+  [
+    'Retirer ce média et mettre son fichier à la corbeille ?',
+    'Remove this media and move its file to the trash?',
+  ],
   ['Ouvrir un autre projet ?', 'Open another project?'],
   ["Créer un projet et l'ouvrir ?", 'Create a project and open it?'],
   ['Exporter la vidéo ?', 'Export the video?'],

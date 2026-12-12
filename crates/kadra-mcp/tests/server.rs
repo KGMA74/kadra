@@ -757,3 +757,44 @@ async fn captions_keep_a_look_and_avoid_what_is_on_screen() {
     h.fails("save_caption_style", json!({ "name": "karaoke" }))
         .await;
 }
+
+/// Le fichier d'un média ne part qu'avec l'accord de l'utilisateur.
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_the_file_when_the_user_refuses() {
+    let Some(h) = start().await else { return };
+    h.write_voice();
+    h.engine.set_auto_accept(true);
+    let first = h.ok("import_media", json!({"path": "voix.wav"})).await;
+    let delete = json!({"media_id": first["id"], "delete_file": true});
+
+    // Demandé même quand tout est accepté d'avance.
+    h.answer_next(false);
+    h.fails("remove_media", delete.clone()).await;
+    assert_eq!(h.engine.state().project.media.len(), 1);
+
+    // Encore utilisé : refusé sans rien demander.
+    h.ok("add_clip", json!({"media_id": first["id"]})).await;
+    let error = h.fails("remove_media", delete).await;
+    assert!(error.contains("sert encore"), "{error}");
+    h.ok("undo", json!({})).await;
+
+    // Sans delete_file, le fichier reste.
+    h.ok("remove_media", json!({"media_id": first["id"]})).await;
+    assert!(h.dir.path().join("voix.wav").is_file());
+}
+
+/// À lancer à la main : laisse un petit fichier dans la corbeille.
+#[ignore = "met un fichier à la corbeille de l'ordinateur"]
+#[tokio::test(flavor = "multi_thread")]
+async fn moves_the_file_to_the_trash() {
+    let Some(h) = start().await else { return };
+    h.write_voice();
+    h.engine.set_auto_accept(true);
+    let media = h.ok("import_media", json!({"path": "voix.wav"})).await;
+
+    h.answer_next(true);
+    let delete = json!({"media_id": media["id"], "delete_file": true});
+    h.ok("remove_media", delete).await;
+    assert!(h.engine.state().project.media.is_empty());
+    assert!(!h.dir.path().join("voix.wav").exists());
+}

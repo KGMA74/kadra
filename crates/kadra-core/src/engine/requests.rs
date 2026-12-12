@@ -107,4 +107,66 @@ impl Engine {
 
         self.bring(&source, Origin::Mcp).await
     }
+
+    /// Retire un média et met son fichier à la corbeille. Toujours demandé : annuler dans
+    /// Kadra ne fait pas revenir le fichier.
+    pub async fn request_delete(&self, media_id: Uuid, remove_clips: bool) -> Result<EditOutcome> {
+        let (dir, project) = self.snapshot();
+        let session = lock(&self.editor).session;
+        let media = project.media(media_id)?;
+
+        let intent = EditIntent::RemoveMedia {
+            media_id,
+            remove_clips,
+        };
+
+        // Refusé tout de suite si le média sert encore.
+        intent.clone().into_command(&project)?;
+
+        if !dir.join(&media.path).is_file() {
+            return Err(Error::invalid(
+                "le fichier de ce média n'existe plus : retire-le sans delete_file",
+            ));
+        }
+
+        let file = paths::resolve_inside(&dir, &media.path)?;
+        self.ask(
+            "Retirer ce média et mettre son fichier à la corbeille ?".into(),
+            file.display().to_string(),
+            false,
+        )
+        .await?;
+
+        if lock(&self.editor).session != session {
+            return Err(Error::Cancelled);
+        }
+
+        let outcome = self.edit(intent, Origin::Mcp)?;
+        let trashed = tokio::task::spawn_blocking(move || trash_file(&file)).await;
+
+        match trashed {
+            Ok(Ok(())) => Ok(outcome),
+            Ok(Err(error)) => Err(Error::invalid(format!(
+                "le média est retiré, mais son fichier est resté en place : {error}"
+            ))),
+            Err(_) => Err(Error::invalid(
+                "le média est retiré, mais son fichier est resté en place",
+            )),
+        }
+    }
+}
+
+fn trash_file(file: &Path) -> std::result::Result<(), trash::Error> {
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+
+        // Par défaut, le Finder est piloté : macOS demanderait une permission de plus.
+        let mut context = trash::TrashContext::default();
+        context.set_delete_method(DeleteMethod::NsFileManager);
+        context.delete(file)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    trash::delete(file)
 }

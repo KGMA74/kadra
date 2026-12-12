@@ -17,6 +17,7 @@ tiny-skia = "0.11"
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+trash = "5.2"
 ttf-parser = "0.25"
 uuid.workspace = true
 

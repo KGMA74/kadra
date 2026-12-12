@@ -709,9 +709,19 @@ impl KadraServer {
         self.edit("duplicate_clip", summary, args).await
     }
 
-    #[tool(description = "Take a media out of the project. Its file stays in the project folder.")]
+    #[tool(
+        description = "Take a media out of the project. Its file stays in the project folder, \
+                       unless delete_file is true: it then goes to the trash of the computer, \
+                       if the user accepts. Undoing brings the media back, not its file. Not \
+                       available in edit_batch."
+    )]
     async fn remove_media(&self, Parameters(args): Parameters<RemoveMediaArgs>) -> CallToolResult {
         let summary = self.media_name(args.media_id);
+        if args.delete_file {
+            let work = self.engine.request_delete(args.media_id, args.remove_clips);
+            return self.run("remove_media", summary, true, work).await;
+        }
+
         self.edit("remove_media", summary, args).await
     }
 

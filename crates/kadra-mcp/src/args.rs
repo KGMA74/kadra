@@ -405,6 +405,11 @@ pub struct RemoveMediaArgs {
     /// Also remove the clips made from it (default false: refused while it is used).
     #[serde(default)]
     pub remove_clips: bool,
+
+    /// Also move its file to the trash of the computer (default false). The user always has
+    /// to accept.
+    #[serde(default, skip_serializing)]
+    pub delete_file: bool,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
