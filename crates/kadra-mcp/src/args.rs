@@ -19,6 +19,17 @@ pub struct PathArgs {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct AnalyzeMixArgs {
+    /// Only while_speaking and masked, without the levels over time (default false).
+    #[serde(default)]
+    pub summary_only: bool,
+
+    /// Seconds between two levels (default 2, at least 0.5).
+    pub step: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportArgs {
     /// One file: relative to the project folder, or absolute.
     pub path: Option<String>,

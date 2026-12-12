@@ -434,9 +434,18 @@ impl KadraServer {
                        the music there with set_audio, or use set_track duck_db.",
         annotations(read_only_hint = true)
     )]
-    async fn analyze_mix(&self) -> CallToolResult {
-        self.run("analyze_mix", "", false, self.engine.analyze_mix())
-            .await
+    async fn analyze_mix(&self, Parameters(args): Parameters<AnalyzeMixArgs>) -> CallToolResult {
+        let work = async {
+            let report = self.engine.analyze_mix().await?;
+
+            Ok(if args.summary_only {
+                report.without_levels()
+            } else {
+                report.coarser(args.step.unwrap_or(2.0))
+            })
+        };
+
+        self.run("analyze_mix", "", false, work).await
     }
 
     // --- Édition ----------------------------------------------------------

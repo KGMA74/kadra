@@ -60,6 +60,33 @@ pub struct Masked {
     pub margin_db: f64,
 }
 
+impl MixReport {
+    /// Regroupe les niveaux par pas d'au moins `step` secondes : plus court à lire. Les
+    /// passages gênés gardent leur précision.
+    pub fn coarser(mut self, step: f64) -> Self {
+        let group = (step / self.step).round().max(1.0) as usize;
+
+        for levels in [&mut self.voice_db, &mut self.music_db, &mut self.effects_db] {
+            *levels = levels
+                .chunks(group)
+                .map(|part| mean(part, &(0..part.len()).collect::<Vec<_>>()).round())
+                .collect();
+        }
+
+        self.step *= group as f64;
+        self
+    }
+
+    /// Sans les niveaux au fil du temps.
+    pub fn without_levels(mut self) -> Self {
+        for levels in [&mut self.voice_db, &mut self.music_db, &mut self.effects_db] {
+            levels.clear();
+        }
+
+        self
+    }
+}
+
 /// Mesure le montage. Rien s'il est muet.
 pub async fn analyze(
     ffmpeg: &Ffmpeg,
@@ -220,6 +247,25 @@ mod tests {
         let balance = report.while_speaking.unwrap();
         assert_eq!(balance.voice_db, -20.0);
         assert!(balance.music_db > -26.0 && balance.music_db < -23.0);
+    }
+
+    #[test]
+    fn levels_can_be_grouped_or_left_out() {
+        let raw = stems(&[(2.0, [0.1, 0.0, 0.0]), (1.5, [0.0, 0.1, 0.0])]);
+        let full = report(&raw, 3.5);
+
+        let short = full.clone().coarser(2.0);
+        assert_eq!((short.step, short.voice_db.len()), (2.0, 2));
+        assert_eq!(short.voice_db, [-20.0, -60.0]);
+        assert_eq!(short.music_db, [-60.0, -20.0]);
+        assert_eq!(short.while_speaking, full.while_speaking);
+
+        // Plus fin que la mesure : rien ne change.
+        assert_eq!(full.clone().coarser(0.1), full);
+
+        let summary = serde_json::to_value(full.without_levels()).unwrap();
+        assert!(summary.get("voice_db").is_none(), "{summary}");
+        assert!(summary.get("while_speaking").is_some(), "{summary}");
     }
 
     #[test]
