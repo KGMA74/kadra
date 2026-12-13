@@ -139,11 +139,11 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 - [x] Outils MCP : `create_scene` avec `start` et `theme`, `list_primitives`, images de contrôle d'une scène
 
 ### 3D, niveau 1 : un élément plat mis en perspective (`transform3d`)
-- [ ] Homographie, copie inverse bilinéaire, bords lissés, alpha prémultiplié
-- [ ] Face arrière (`back`, `card_back`) lisible, ombre qui suit l'inclinaison
-- [ ] Animations `flip`, `tilt`, `swing_in`, `orbit`, `push_in`, `follow_pointer`, déclenchées aussi sur un mot
-- [ ] Reflet qui glisse sur la carte, léger flou de mouvement pendant un `flip`
-- [ ] Objectif : moins de 2 s de calcul par seconde de vidéo à 60 i/s, sans bords crénelés ni scintillement
+- [x] Homographie, copie inverse bilinéaire, bords lissés, alpha prémultiplié
+- [x] Face arrière (`back`, `card_back`) lisible, ombre qui suit l'inclinaison
+- [x] Animations `flip`, `tilt`, `swing_in`, `orbit`, `push_in`, `follow_pointer`, déclenchées aussi sur un mot
+- [x] Reflet qui glisse sur la carte, léger flou de mouvement pendant un `flip`
+- [x] Objectif : moins de 2 s de calcul par seconde de vidéo à 60 i/s, sans bords crénelés ni scintillement
 
 ### 3D, niveau 2 : objets en volume (`wgpu`, hors écran)
 - [ ] Plan texturé rendu hors écran (MSAA 4x, fond transparent), composé avec le 2D ; vitesse mesurée sur un PC modeste

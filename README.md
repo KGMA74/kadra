@@ -50,7 +50,7 @@ gives Claude the same commands as you, on the same timeline, right before your e
 | **Sound** | Volume, fades, music automatically lowered under the voice |
 | **Recording** | Record your voice in Kadra, with a teleprompter whose text Claude can write |
 | **Sound effects and music** | Made on your computer: original and royalty-free, including afrobeat, amapiano and coupé-décalé |
-| **Animated scenes** | Titles, bank cards, phone screens, lists, counters and charts, drawn by Kadra over the edit, timed on the words of the voice, with reusable themes |
+| **Animated scenes** | Titles, bank cards, phone screens, lists, counters and charts, drawn by Kadra over the edit, timed on the words of the voice, tilted or flipped in perspective, with reusable themes |
 | **Shorts** | Several shorts from one long video, each in its own project |
 | **Chat** | A tab to talk to Claude inside Kadra, through Claude Code |
 | **Templates** | Start from a tutorial, a top 3 or a before/after, or save your own project as a template |

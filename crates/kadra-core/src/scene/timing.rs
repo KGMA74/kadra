@@ -222,7 +222,9 @@ impl Clock<'_> {
             _ => {}
         }
 
-        Ok(())
+        // Le dos fait partie de l'élément : il a le même début.
+        let back = element.transform3d.as_mut().and_then(|t| t.back.as_mut());
+        back.map_or(Ok(()), |back| self.element(back, start))
     }
 
     /// Dans un écran, un encart de réussite sans instant vient après le reste.

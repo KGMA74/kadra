@@ -77,6 +77,14 @@ const COMMON: &[(&str, &str)] = &[
         "keyframes: [{property: x|y|scale|rotation|opacity|progress, keyframes: [{time, \
          value, easing: linear|ease|hold}]}]",
     ),
+    (
+        "transform3d",
+        "lays the element on a plane in perspective: {rotate_x (positive: top goes away), \
+         rotate_y (positive: right goes away), rotate_z (clockwise), perspective: 1200 (small = \
+         strong), z, back: element seen from behind, e.g. {type: card_back}, shadow: {opacity \
+         0.45, blur 30, offset_y 24, follow_tilt true}, shine: moving gloss, default on a card}. \
+         The 3D anims work without it",
+    ),
 ];
 
 const ANIMS: &[(&str, &str)] = &[
@@ -95,6 +103,28 @@ const ANIMS: &[(&str, &str)] = &[
     ("stamp", "falls and lands like a rubber stamp"),
     ("rotate_in", "arrives tilted"),
     ("draw_line", "a line or bar grows"),
+    (
+        "swing_in",
+        "3D: arrives turned and straightens up; from: degrees (-60), duration (0.6)",
+    ),
+    (
+        "flip",
+        "3D: half turn showing transform3d.back; axis: y|x, duration (0.9), amount: degrees (180), \
+         easing: back|ease|linear. Two flips come back to the front",
+    ),
+    (
+        "tilt",
+        "3D: sways gently forever as if held in a hand; amount: degrees (8)",
+    ),
+    ("orbit", "3D: turns forever; speed: degrees per second (60)"),
+    (
+        "push_in",
+        "3D: comes towards the camera; from_z (-600), to_z (0), duration (0.8)",
+    ),
+    (
+        "follow_pointer",
+        "3D: faces a point; target: {x, y} or [{time, x, y}], amount: degrees (18)",
+    ),
 ];
 
 const ANIM_SETTINGS: &str = "every anim takes at, delay (seconds) and speed";
@@ -210,6 +240,16 @@ const PRIMITIVES: &[Primitive] = &[
         ],
     ),
     (
+        "card_back",
+        "back of a bank card, for transform3d.back",
+        &[
+            ("size", "default: the size of the front"),
+            ("brand", "default: the theme's brand"),
+            ("cvv", "true: hidden as dots, or a text"),
+            ("label", "small line at the bottom"),
+        ],
+    ),
+    (
         "stamp",
         "framed rubber stamp; use with the stamp anim",
         &[("text", "\\n allowed"), ("size", "letters, default 92")],
@@ -320,8 +360,18 @@ pub fn catalogue() -> Value {
 }
 
 /// Éléments qui apparaissent en fondu si rien d'autre n'est demandé.
-const SOFT: [&str; 11] = [
-    "chip", "badge", "button", "card", "phone", "field", "option", "list_row", "panel", "success",
+const SOFT: [&str; 12] = [
+    "card_back",
+    "chip",
+    "badge",
+    "button",
+    "card",
+    "phone",
+    "field",
+    "option",
+    "list_row",
+    "panel",
+    "success",
     "stamp",
 ];
 
@@ -494,6 +544,14 @@ fn tidy(value: &mut Value, depth: usize) -> Result<()> {
         _ => Ok(()),
     };
 
+    if let Some(back) = fields
+        .get_mut("transform3d")
+        .and_then(|look| look.get_mut("back"))
+        .filter(|back| !back.is_null())
+    {
+        tidy(back, depth + 1)?;
+    }
+
     inside(fields.get_mut("children"))?;
     if let Some(Value::Array(screens)) = fields.get_mut("screens") {
         for screen in screens {
@@ -549,8 +607,21 @@ fn tidy_anims(fields: &mut Map<String, Value>, kind: &str) -> Result<()> {
         )),
     }
 
+    // Un mouvement sans fin ne fait pas entrer l'élément.
+    const ENDLESS: [&str; 7] = [
+        "shake",
+        "float",
+        "pulse",
+        "tilt",
+        "orbit",
+        "flip",
+        "follow_pointer",
+    ];
     let late = fields.contains_key("at") || fields.contains_key("delay");
-    let still = anims.is_empty() && !fields.contains_key("enter");
+    let still = anims
+        .iter()
+        .all(|(name, _)| ENDLESS.contains(&name.as_str()))
+        && !fields.contains_key("enter");
     if late && still && SOFT.contains(&kind) {
         let speed = [("speed".to_owned(), json!(4.5))].into_iter().collect();
         anims.push(("fade_in".into(), speed));

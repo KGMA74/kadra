@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{timing::At, Element, Shape};
+use super::{space::Space, timing::At, Element, Shape};
 use crate::model::Easing;
 
 /// Façon d'apparaître ou de disparaître.
@@ -63,12 +63,29 @@ pub struct Anim {
     #[serde(default)]
     pub speed: Option<f32>,
 
-    /// Côté d'où glisse l'élément.
+    /// Côté d'où glisse l'élément, ou angle d'où il pivote.
     #[serde(default)]
-    pub from: Option<Side>,
+    pub from: Option<From>,
     /// Chemin parcouru en glissant, ou largeur d'une secousse.
     #[serde(default)]
     pub distance: Option<f32>,
+
+    // --- Dans l'espace -----------------------------------------------------
+    #[serde(default)]
+    pub duration: Option<f32>,
+    /// Angle, en degrés.
+    #[serde(default)]
+    pub amount: Option<f32>,
+    #[serde(default)]
+    pub axis: Option<Axis>,
+    #[serde(default)]
+    pub easing: Option<Curve>,
+    #[serde(default)]
+    pub from_z: Option<f32>,
+    #[serde(default)]
+    pub to_z: Option<f32>,
+    #[serde(default)]
+    pub target: Option<Target>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +101,19 @@ pub enum AnimKind {
     RotateIn,
     DrawLine,
     TypeFill,
+
+    /// Demi-tour : l'avant puis le dos.
+    Flip,
+    /// Balance doucement, comme tenu à la main.
+    Tilt,
+    /// Arrive pivoté et se redresse.
+    SwingIn,
+    /// Tourne sans fin autour de l'axe vertical.
+    Orbit,
+    /// Se tourne vers un point.
+    FollowPointer,
+    /// Avance vers la caméra.
+    PushIn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,13 +125,104 @@ pub enum Side {
     Down,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum From {
+    Side(Side),
+    Angle(f32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Axis {
+    X,
+    Y,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Curve {
+    Linear,
+    Ease,
+    Back,
+}
+
+/// Point regardé, fixe ou qui se déplace ; en fractions de l'image.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Target {
+    Point { x: f32, y: f32 },
+    Path(Vec<Stop>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stop {
+    pub time: f32,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Target {
+    fn at(&self, t: f32) -> (f32, f32) {
+        let stops = match self {
+            Self::Point { x, y } => return (*x, *y),
+            Self::Path(stops) => stops,
+        };
+
+        let along = |value: fn(&Stop) -> f32| {
+            let keys: Vec<Key> = stops
+                .iter()
+                .map(|stop| Key {
+                    time: stop.time,
+                    value: value(stop),
+                    easing: Easing::Ease,
+                })
+                .collect();
+            interpolate(&keys, t).unwrap_or(0.5)
+        };
+        (along(|s| s.x), along(|s| s.y))
+    }
+}
+
+impl AnimKind {
+    pub fn is_spatial(self) -> bool {
+        matches!(
+            self,
+            Self::Flip
+                | Self::Tilt
+                | Self::SwingIn
+                | Self::Orbit
+                | Self::FollowPointer
+                | Self::PushIn
+        )
+    }
+}
+
 impl Anim {
-    pub fn numbers(&self) -> [f32; 3] {
-        [
-            self.delay,
-            self.speed.unwrap_or(1.0),
-            self.distance.unwrap_or(0.0),
-        ]
+    pub fn numbers(&self) -> Vec<f32> {
+        let mut numbers = vec![self.delay];
+        let options = [
+            self.speed,
+            self.distance,
+            self.duration,
+            self.amount,
+            self.from_z,
+            self.to_z,
+        ];
+        numbers.extend(options.into_iter().flatten());
+
+        if let Some(From::Angle(angle)) = self.from {
+            numbers.push(angle);
+        }
+        match &self.target {
+            Some(Target::Point { x, y }) => numbers.extend([*x, *y]),
+            Some(Target::Path(stops)) => {
+                numbers.extend(stops.iter().flat_map(|s| [s.time, s.x, s.y]));
+            }
+            None => {}
+        }
+        numbers
     }
 
     /// `t` : temps de la scène ; `start` : arrivée de l'élément.
@@ -122,11 +243,11 @@ impl Anim {
                 let shown = ease(speed(3.0) * t);
                 let away = (1.0 - shown) * self.distance.unwrap_or(250.0);
 
-                match self.from.unwrap_or(Side::Left) {
-                    Side::Left => pose.dx -= away,
-                    Side::Right => pose.dx += away,
-                    Side::Up => pose.dy -= away,
-                    Side::Down => pose.dy += away,
+                match self.from {
+                    Some(From::Side(Side::Right)) => pose.dx += away,
+                    Some(From::Side(Side::Up)) => pose.dy -= away,
+                    Some(From::Side(Side::Down)) => pose.dy += away,
+                    _ => pose.dx -= away,
                 }
                 pose.opacity *= shown;
             }
@@ -159,6 +280,69 @@ impl Anim {
 
             // Le champ s'en sert lui-même : voir `phone`.
             AnimKind::TypeFill => {}
+
+            _ => self.turn(pose, t, from),
+        }
+    }
+
+    /// Mouvements dans l'espace. `t` : temps depuis `from`, le début de l'animation.
+    fn turn(&self, pose: &mut Pose, t: f32, from: f32) {
+        let after = t.max(0.0);
+        let speed = self.speed.unwrap_or(1.0);
+        let length = |usual: f32| self.duration.unwrap_or(usual).max(0.01);
+        let (x, y) = (pose.x, pose.y);
+        let space = pose.space.get_or_insert_default();
+
+        match self.kind {
+            AnimKind::Flip => {
+                let x = t / length(0.9);
+                let done = match self.easing.unwrap_or(Curve::Back) {
+                    Curve::Linear => x.clamp(0.0, 1.0),
+                    Curve::Ease => smooth(x),
+                    Curve::Back => turn_over(x),
+                };
+                let angle = self.amount.unwrap_or(180.0) * done;
+                match self.axis.unwrap_or(Axis::Y) {
+                    Axis::X => space.x += angle,
+                    Axis::Y => space.y += angle,
+                }
+            }
+
+            // Deux cadences : la main ne repasse jamais au même endroit.
+            AnimKind::Tilt => {
+                let amount = self.amount.unwrap_or(8.0);
+                space.y += amount * (after * 1.6 * speed).sin();
+                space.x += amount * 0.45 * (after * 1.1 * speed).sin();
+            }
+
+            AnimKind::SwingIn => {
+                let angle = match self.from {
+                    Some(From::Angle(angle)) => angle,
+                    Some(From::Side(Side::Right)) => 60.0,
+                    _ => -60.0,
+                };
+                let x = t / length(0.6);
+                space.y += angle * (1.0 - ease(x));
+                pose.opacity *= ease(x * 2.5);
+            }
+
+            AnimKind::Orbit => space.y += after * self.speed.unwrap_or(60.0),
+
+            AnimKind::FollowPointer => {
+                let amount = self.amount.unwrap_or(18.0);
+                let target = self.target.as_ref().map_or((x, y), |p| p.at(t + from));
+                let shown = ease(t / length(0.5));
+                let lean = |away: f32| (away * 2.0).clamp(-1.0, 1.0) * amount * shown;
+                space.y += lean(target.0 - x);
+                space.x -= lean(target.1 - y);
+            }
+
+            AnimKind::PushIn => {
+                let (back, front) = (self.from_z.unwrap_or(-600.0), self.to_z.unwrap_or(0.0));
+                space.z += back + (front - back) * ease(t / length(0.8));
+            }
+
+            _ => {}
         }
     }
 }
@@ -186,6 +370,12 @@ impl Element {
             rotation: self.rotation,
             opacity: self.opacity,
             progress,
+            space: self.transform3d.as_ref().map(|look| Space {
+                x: look.rotate_x,
+                y: look.rotate_y,
+                turn: look.rotate_z,
+                z: look.z,
+            }),
         };
 
         for animation in &self.animate {
@@ -224,9 +414,27 @@ pub struct Pose {
     pub rotation: f32,
     pub opacity: f32,
     pub progress: f32,
+
+    /// Absent : l'élément reste à plat.
+    pub space: Option<Space>,
 }
 
 impl Pose {
+    /// À sa place, entier, sans mouvement.
+    pub fn still() -> Self {
+        Self {
+            x: 0.5,
+            y: 0.5,
+            dx: 0.0,
+            dy: 0.0,
+            scale: 1.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            progress: 1.0,
+            space: None,
+        }
+    }
+
     fn get(&mut self, property: Prop) -> &mut f32 {
         match property {
             Prop::X => &mut self.x,
@@ -275,6 +483,17 @@ impl Pose {
 pub(super) fn smooth(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
+}
+
+/// Demi-tour : prend son élan en douceur, dépasse un peu, revient.
+fn turn_over(x: f32) -> f32 {
+    // L'élan et le rebond se raccordent à la même vitesse.
+    const RUN_UP: f32 = 0.31;
+    let x = x.clamp(0.0, 1.0);
+    if x < RUN_UP {
+        return back(0.15) * (x / RUN_UP).powi(2);
+    }
+    back(0.15 + (x - RUN_UP) / (1.0 - RUN_UP) * 0.85)
 }
 
 /// Départ vif, arrivée douce.

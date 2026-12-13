@@ -172,7 +172,7 @@ impl Ink<'_> {
 }
 
 pub(super) struct Pen<'a> {
-    pixmap: &'a mut Pixmap,
+    pub pixmap: &'a mut Pixmap,
     pub place: Transform,
     pub alpha: f32,
     pub kit: &'a Kit<'a>,
@@ -389,7 +389,7 @@ pub(super) fn blend(a: Rgba, b: Rgba, x: f32) -> Rgba {
 }
 
 /// Trois moyennes glissantes : presque un flou gaussien d'écart type `sigma`.
-fn soften(pixmap: &mut Pixmap, sigma: f32) {
+pub(super) fn soften(pixmap: &mut Pixmap, sigma: f32) {
     let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
     let mut alpha: Vec<f32> = pixmap.data().chunks(4).map(|p| f32::from(p[3])).collect();
     let reach = ((4.0 * sigma * sigma + 1.0).sqrt() / 2.0 - 0.5).round() as usize;

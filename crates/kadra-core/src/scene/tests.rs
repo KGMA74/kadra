@@ -325,3 +325,63 @@ fn the_example_scenes_can_be_drawn() {
         assert!(canvas.len() > 1000, "{name}");
     }
 }
+
+#[test]
+fn elements_turn_in_space() {
+    let card = element(json!({
+        "type": "card", "transform3d": { "rotate_x": 5, "back": { "type": "card_back", "cvv": true } },
+        "anim": [
+            { "type": "swing_in", "from": -50, "duration": 0.6 },
+            { "type": "flip", "at": 1, "duration": 0.9 }
+        ]
+    }));
+    let space = |t: f32| card.pose(t).unwrap().space.unwrap();
+    assert_eq!((space(0.0).x, space(0.0).y), (5.0, -50.0));
+    assert!(space(0.9).y.abs() < 1e-3);
+    // Dépasse un peu le demi-tour, puis s'y pose.
+    assert!((1..18).any(|i| space(1.0 + i as f32 / 20.0).y > 185.0));
+    assert!((space(2.0).y - 180.0).abs() < 1e-3 && space(2.0).is_turned());
+
+    // Sans mouvement ni réglage dans l'espace, l'élément reste à plat.
+    assert!(element(json!({ "type": "card" }))
+        .pose(1.0)
+        .unwrap()
+        .space
+        .is_none());
+
+    // Le regard suit le point.
+    let phone = element(json!({
+        "type": "phone", "screens": [],
+        "anim": { "follow_pointer": { "target": [{ "time": 0, "x": 0.5, "y": 0.5 },
+                                                 { "time": 2, "x": 1, "y": 0 }] } }
+    }));
+    let looking = phone.pose(3.0).unwrap().space.unwrap();
+    assert_eq!((looking.x, looking.y), (18.0, 18.0));
+}
+
+#[test]
+fn a_flipped_card_shows_its_back() {
+    let scene = scene(json!({
+        "duration": 2, "fade_out": 0,
+        "children": [{
+            "type": "card", "color": "#ff0000",
+            "transform3d": { "shadow": { "opacity": 0 }, "shine": false,
+                             "back": { "type": "card_back", "color": "#0000ff", "cvv": "123" } },
+            "anim": { "flip": { "duration": 1, "easing": "linear" } }
+        }]
+    }));
+    let frames = frames(&scene, 270, 480, 4);
+
+    // Bas de la carte : la couleur de la face visible, sans transparence.
+    let seen = |frame: &[u8]| pixel(frame, 270, 135, 288);
+    assert!(seen(&frames[0])[0] > 150 && seen(&frames[0])[3] == 255);
+    assert!(seen(&frames[5])[2] > 150 && seen(&frames[5])[0] < 60);
+
+    // Le cryptogramme est à droite, donc pas en miroir : case blanche de ce côté seulement.
+    let white = |x: u32| pixel(&frames[5], 270, x, 240)[0] > 250;
+    assert!((200..225).any(white) && !(45..70).any(white));
+
+    // De chant, elle disparaît presque.
+    let covered = |frame: &[u8]| frame.chunks(4).filter(|p| p[3] > 60).count();
+    assert!(covered(&frames[2]) * 10 < covered(&frames[0]));
+}

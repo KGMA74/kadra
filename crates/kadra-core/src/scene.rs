@@ -13,6 +13,7 @@ mod draw;
 mod motion;
 mod pen;
 mod read;
+mod space;
 mod theme;
 mod timing;
 mod widgets;
@@ -21,6 +22,7 @@ pub use draw::{contact_sheet, render_frames};
 pub use motion::{Anim, AnimKind, Animation, Key, Motion, Pose, Prop, Side};
 pub use read::catalogue;
 pub(crate) use read::read_theme;
+pub use space::{CastShadow, Space, Transform3d};
 pub use theme::{Background, Theme};
 pub use timing::{At, Cue, Heard, Switch, Voice};
 
@@ -87,6 +89,10 @@ pub struct Element {
     pub anim: Vec<Anim>,
     #[serde(default)]
     pub animate: Vec<Animation>,
+
+    /// Élément incliné et mis en perspective.
+    #[serde(default)]
+    pub transform3d: Option<Transform3d>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -206,6 +212,20 @@ pub enum Shape {
         label: Option<String>,
     },
 
+    /// Dos d'une carte bancaire, à la taille de la face qu'il suit.
+    CardBack {
+        #[serde(default)]
+        size: CardSize,
+        #[serde(default)]
+        brand: Option<String>,
+        /// `true` : masqué ; sinon, ce qu'il faut écrire.
+        #[serde(default)]
+        cvv: Option<Cvv>,
+        /// Petite ligne au bas de la carte.
+        #[serde(default)]
+        label: Option<String>,
+    },
+
     /// Tampon encadré.
     Stamp {
         text: String,
@@ -310,6 +330,13 @@ pub struct Pill {
 pub enum Label {
     Number(i64),
     Text(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Cvv {
+    Shown(bool),
+    Number(Label),
 }
 
 impl std::fmt::Display for Label {
@@ -493,6 +520,7 @@ impl Element {
             .into_iter()
             .chain(self.shape.numbers())
             .chain(self.anim.iter().flat_map(Anim::numbers))
+            .chain(self.transform3d.iter().flat_map(Transform3d::numbers))
             .chain(keys.clone().flat_map(|k| [k.time, k.value]))
             .all(f32::is_finite);
 
@@ -515,20 +543,21 @@ impl Element {
         }
 
         match &self.shape {
-            Shape::Text { font, .. } => font.as_deref().map_or(Ok(()), fonts::check_scene),
+            Shape::Text { font, .. } => font.as_deref().map_or(Ok(()), fonts::check_scene)?,
 
             Shape::Counter { font, decimals, .. } => {
                 if *decimals > 6 {
                     return Err(Error::invalid("6 décimales au plus"));
                 }
 
-                font.as_deref().map_or(Ok(()), fonts::check_scene)
+                font.as_deref().map_or(Ok(()), fonts::check_scene)?;
             }
 
-            _ => self
-                .children()
-                .try_for_each(|child| child.validate(theme, count, depth + 1)),
+            _ => {}
         }
+
+        self.children()
+            .try_for_each(|child| child.validate(theme, count, depth + 1))
     }
 
     fn children(&self) -> impl Iterator<Item = &Element> {
@@ -538,9 +567,11 @@ impl Element {
             _ => (&[], &[]),
         };
 
+        let back = self.transform3d.iter().filter_map(|t| t.back.as_deref());
         direct
             .iter()
             .chain(screens.iter().flat_map(|screen| &screen.content))
+            .chain(back)
     }
 }
 
@@ -577,6 +608,10 @@ impl Shape {
                 .collect(),
             Self::Chip { size, .. } | Self::Stamp { size, .. } => vec![*size],
             Self::Card {
+                size: CardSize::Width(width),
+                ..
+            }
+            | Self::CardBack {
                 size: CardSize::Width(width),
                 ..
             } => vec![*width],
@@ -625,6 +660,9 @@ impl Shape {
                 .flatten()
                 .map(String::as_str)
                 .collect(),
+            Self::CardBack { brand, label, .. } => {
+                brand.iter().chain(label).map(String::as_str).collect()
+            }
             Self::Field { label, value, .. } => vec![label, value],
             Self::Option { name, .. } => vec![name],
             Self::ListRow {

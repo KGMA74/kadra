@@ -1,13 +1,18 @@
 //! Dessin d'une scène, image par image : mise en page des conteneurs, puis chaque élément à
 //! sa place.
 
-use std::num::NonZeroUsize;
+use std::{
+    collections::HashMap,
+    num::NonZeroUsize,
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+};
 
 use tiny_skia::{PathBuilder, Pixmap, PixmapPaint, Transform};
 
 use super::{
     motion::{ease, Pose},
     pen::{arc, rounded, Ink, Kit, Pen},
+    space::{CastShadow, Space, Standing, Texture, Transform3d},
     timing::{At, Switch},
     widgets::{self, Moment, CONTENT, SCREEN},
     Align, Element, Grow, Layout, Scene, Screen, Shape,
@@ -28,6 +33,14 @@ const SLIDE: f32 = 0.35;
 /// Les images se dessinent à plusieurs ; l'encodeur a aussi besoin de place.
 const MAX_THREADS: usize = 8;
 
+/// Un groupe mis en perspective garde de la place pour ce qui bouge autour de lui.
+const GROUP_MARGIN: f32 = 120.0;
+
+/// Temps de pose de part et d'autre d'une image, et angle à partir duquel ce qui tourne
+/// pendant ce temps paraît flou.
+const SHUTTER: f32 = 1.0 / 180.0;
+const FAST: f32 = 2.5;
+
 /// Dessine chaque image (RGBA, alpha non prémultiplié) et la passe à `sink`, dans l'ordre ;
 /// `sink` retourne `false` pour arrêter. La scène doit être calée (`settle`).
 pub fn render_frames(
@@ -45,31 +58,114 @@ pub fn render_frames(
         .map_or(1, NonZeroUsize::get)
         .clamp(1, MAX_THREADS);
 
-    for first in (0..frames).step_by(threads) {
-        let canvas = &canvas;
-        let batch = std::thread::scope(|scope| {
-            let drawing: Vec<_> = (first..(first + threads).min(frames))
-                .map(|frame| scope.spawn(move || canvas.frame(frame as f32 / fps as f32)))
-                .collect();
+    let queue = Queue::new(frames, threads * 2);
+    let drawn = std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                // Même si le dessin s'interrompt, personne ne doit attendre pour rien.
+                let _closing = Closing(&queue);
+                while let Some(index) = queue.next() {
+                    let frame = canvas.frame(index as f32 / fps as f32);
+                    queue.put(index, frame);
+                }
+            });
+        }
 
-            drawing
-                .into_iter()
-                .map(|thread| {
-                    thread
-                        .join()
-                        .unwrap_or_else(|_| Err(Error::invalid("le dessin d'une image a échoué")))
-                })
-                .collect::<Result<Vec<_>>>()
-        })?;
+        let _closing = Closing(&queue);
+        (0..frames).try_for_each(|index| match queue.take(index) {
+            Some(Ok(frame)) if sink(&frame) => Ok(()),
+            Some(Ok(_)) => Err(None),
+            Some(Err(error)) => Err(Some(error)),
+            None => Err(Some(Error::invalid("le dessin d'une image a échoué"))),
+        })
+    });
 
-        if !batch.iter().all(|frame| sink(frame)) {
-            break;
+    match drawn {
+        Ok(()) | Err(None) => Ok(()),
+        Err(Some(error)) => Err(error),
+    }
+}
+
+/// Images dessinées dans le désordre, rendues dans l'ordre. Les cœurs d'un processeur ne vont
+/// pas tous à la même vitesse : chacun prend l'image suivante dès qu'il est libre.
+struct Queue {
+    state: Mutex<Progress>,
+    moved: Condvar,
+    frames: usize,
+
+    /// Avance permise sur l'encodeur : chaque image pèse plusieurs mégaoctets.
+    ahead: usize,
+}
+
+#[derive(Default)]
+struct Progress {
+    next: usize,
+    taken: usize,
+    ready: HashMap<usize, Result<Vec<u8>>>,
+    closed: bool,
+}
+
+impl Queue {
+    fn new(frames: usize, ahead: usize) -> Self {
+        Self {
+            state: Mutex::default(),
+            moved: Condvar::new(),
+            frames,
+            ahead,
         }
     }
 
-    Ok(())
+    /// Prochaine image à dessiner, quand l'encodeur a assez avancé.
+    fn next(&self) -> Option<usize> {
+        let state = lock(&self.state);
+        let wait =
+            |p: &mut Progress| !p.closed && p.next < self.frames && p.next >= p.taken + self.ahead;
+        let mut state = self
+            .moved
+            .wait_while(state, wait)
+            .unwrap_or_else(PoisonError::into_inner);
+        if state.closed || state.next >= self.frames {
+            return None;
+        }
+
+        state.next += 1;
+        Some(state.next - 1)
+    }
+
+    fn put(&self, index: usize, frame: Result<Vec<u8>>) {
+        lock(&self.state).ready.insert(index, frame);
+        self.moved.notify_all();
+    }
+
+    /// Attend une image ; rien si le dessin s'est arrêté avant.
+    fn take(&self, index: usize) -> Option<Result<Vec<u8>>> {
+        let state = lock(&self.state);
+        let wait = |p: &mut Progress| !p.closed && !p.ready.contains_key(&index);
+        let mut state = self
+            .moved
+            .wait_while(state, wait)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.taken = index + 1;
+        let frame = state.ready.remove(&index);
+        self.moved.notify_all();
+        frame
+    }
 }
 
+/// Arrête la file si un fil s'interrompt avant la fin.
+struct Closing<'a>(&'a Queue);
+
+impl Drop for Closing<'_> {
+    fn drop(&mut self) {
+        let mut state = lock(&self.0.state);
+        // Un fil qui finit normalement laisse les autres terminer.
+        if state.next < self.0.frames || std::thread::panicking() {
+            state.closed = true;
+        }
+        drop(state);
+        self.0.moved.notify_all();
+    }
+}
 /// Images de contrôle côte à côte, en PNG. Un fond sombre remplace la transparence.
 pub fn contact_sheet(scene: &Scene, width: u32, height: u32, times: &[f32]) -> Result<Vec<u8>> {
     scene.validate()?;
@@ -108,6 +204,27 @@ struct Canvas<'a> {
     /// Pixels de l'image pour une unité de dessin.
     unit: f32,
     background: Option<Pixmap>,
+
+    /// Éléments mis en perspective déjà dessinés à plat, et leurs ombres, par adresse dans
+    /// la scène.
+    textures: Mutex<HashMap<usize, Arc<Texture>>>,
+    shadows: Mutex<HashMap<usize, Arc<Texture>>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Forme d'un seul tenant : elle s'efface sans calque.
+fn is_simple(element: &Element) -> bool {
+    matches!(
+        element.shape,
+        Shape::Text { .. }
+            | Shape::Counter { .. }
+            | Shape::Rect { .. }
+            | Shape::Circle { .. }
+            | Shape::Line { .. }
+    )
 }
 
 /// Cadre où se place un élément.
@@ -127,6 +244,8 @@ struct Slot {
     /// Rangé par une pile ou une grille, et non posé librement.
     packed: bool,
     picked: bool,
+    /// Mis en perspective : l'ombre est dessinée à part.
+    lifted: bool,
 }
 
 impl<'a> Canvas<'a> {
@@ -150,6 +269,8 @@ impl<'a> Canvas<'a> {
             height,
             unit: width.min(height) as f32 / 1080.0,
             background,
+            textures: Mutex::default(),
+            shadows: Mutex::default(),
         })
     }
 
@@ -198,6 +319,7 @@ impl<'a> Canvas<'a> {
             y: 0.0,
             packed: false,
             picked: false,
+            lifted: false,
         };
 
         let mut pen = Pen::new(&mut pixmap, place, &self.kit);
@@ -236,16 +358,11 @@ impl<'a> Canvas<'a> {
             .pre_scale(scale, scale);
         let mut pen = pen.at(place, pose.opacity);
 
-        // Une forme simple s'efface sans calque.
-        let simple = matches!(
-            element.shape,
-            Shape::Text { .. }
-                | Shape::Counter { .. }
-                | Shape::Rect { .. }
-                | Shape::Circle { .. }
-                | Shape::Line { .. }
-        );
-        if simple {
+        if let Some(space) = pose.space {
+            return self.stand(&mut pen, element, (pose, space), slot, area, t);
+        }
+
+        if is_simple(element) {
             self.simple(&mut pen, element, pose, slot, area);
             Ok(())
         } else if pose.opacity < 0.999 {
@@ -253,6 +370,182 @@ impl<'a> Canvas<'a> {
         } else {
             self.composed(&mut pen, element, slot, area, t)
         }
+    }
+
+    /// Dessine l'élément à part, puis le pose incliné avec son ombre. `pen` est à sa place.
+    fn stand(
+        &self,
+        pen: &mut Pen,
+        element: &Element,
+        (pose, space): (Pose, Space),
+        slot: Slot,
+        area: Area,
+        t: f32,
+    ) -> Result<()> {
+        let usual = Transform3d::default();
+        let look = element.transform3d.as_ref().unwrap_or(&usual);
+        let size = self.natural(element, area);
+
+        // Un texte posé librement s'aligne sur son bord, et non sur son centre.
+        let aside = match &element.shape {
+            Shape::Text {
+                align: Some(align), ..
+            } if !slot.packed => match align {
+                Align::Left => size.0 / 2.0,
+                Align::Center => 0.0,
+                Align::Right => -size.0 / 2.0,
+            },
+            _ => 0.0,
+        };
+        let mut pen = pen.moved(aside, 0.0);
+
+        // Pendant un mouvement vif, la moyenne de quelques instants : il paraît flou.
+        let at = |t: f32| element.pose(t).and_then(|pose| pose.space);
+        let before = at(t - SHUTTER).unwrap_or(space);
+        let after = at(t + SHUTTER).unwrap_or(space);
+        let swing = before.distance(&after);
+        let count = if swing > FAST {
+            (swing / FAST * 2.0).ceil().clamp(3.0, 9.0) as usize
+        } else {
+            1
+        };
+        let moments = (0..count).map(|i| match count {
+            1 => space,
+            _ => before.towards(&after, (i as f32 + 0.5) / count as f32),
+        });
+        let zoom = (pen.place.sx.hypot(pen.place.ky)).max(0.01);
+        let is_card = matches!(element.shape, Shape::Card { .. });
+        let mut faces = Vec::new();
+        for space in moments {
+            let turned = space.is_turned();
+            let texture = if turned {
+                let Some(back) = look.back.as_deref() else {
+                    continue;
+                };
+                self.texture(back, 1.0, zoom, Some(size), area, t)?
+            } else {
+                self.texture(element, pose.progress, zoom, None, area, t)?
+            };
+
+            faces.push(Standing {
+                texture,
+                space,
+                look,
+                mirrored: turned,
+                shine: look.shine.unwrap_or(is_card),
+            });
+        }
+
+        let raised = matches!(
+            element.shape,
+            Shape::Card { .. } | Shape::CardBack { .. } | Shape::Phone { .. }
+        ) || (matches!(element.shape, Shape::Button { .. }) && !area.on_screen);
+        let shadow = look
+            .shadow
+            .or_else(|| raised.then(CastShadow::default))
+            .filter(|shadow| shadow.opacity > 0.0);
+
+        if let (Some(shadow), Some(face)) = (shadow, faces.get(faces.len() / 2)) {
+            if let Some(texture) = self.shadow(element, &face.texture, shadow.blur) {
+                let cast = Standing {
+                    texture,
+                    shine: false,
+                    ..*face
+                };
+                pen.cast(&cast, shadow);
+            }
+        }
+        pen.stand(&faces);
+        Ok(())
+    }
+
+    /// Élément dessiné à plat. `within` : le dos d'une carte prend la taille de l'avant.
+    fn texture(
+        &self,
+        element: &Element,
+        progress: f32,
+        zoom: f32,
+        within: Option<(f32, f32)>,
+        area: Area,
+        t: f32,
+    ) -> Result<Arc<Texture>> {
+        // Ce qui ne change jamais n'est dessiné qu'une fois, à la taille qu'il aura.
+        let fixed = match &element.shape {
+            Shape::Card { .. }
+            | Shape::CardBack { .. }
+            | Shape::Chip { .. }
+            | Shape::Badge { .. }
+            | Shape::Stamp { .. }
+            | Shape::Panel { .. }
+            | Shape::Success { .. } => true,
+            Shape::Text { .. } => progress >= 1.0,
+            _ => false,
+        };
+        let zoom = if fixed {
+            self.unit * element.scale.max(0.05)
+        } else {
+            zoom
+        };
+        let key = std::ptr::from_ref(element) as usize;
+        if let Some(texture) = lock(&self.textures).get(&key).filter(|_| fixed) {
+            return Ok(texture.clone());
+        }
+
+        let size = self.natural(element, area);
+        let margin = match element.shape {
+            Shape::Group { .. } => GROUP_MARGIN,
+            _ => 12.0,
+        };
+        let fit = match (&element.shape, within) {
+            (Shape::CardBack { .. }, Some((w, h))) => (w / size.0).min(h / size.1),
+            _ => 1.0,
+        };
+
+        let mut pose = element.pose(t).unwrap_or(Pose::still());
+        pose.progress = progress;
+        let slot = Slot {
+            x: 0.0,
+            y: 0.0,
+            packed: true,
+            picked: false,
+            lifted: true,
+        };
+        let sides = (size.0 * fit, size.1 * fit);
+        let texture = Texture::draw(&self.kit, sides, margin, zoom, |pen| {
+            let mut pen = pen.at(Transform::from_scale(fit, fit), 1.0);
+            if is_simple(element) {
+                self.simple(&mut pen, element, pose, slot, area);
+                Ok(())
+            } else {
+                self.composed(&mut pen, element, slot, area, t)
+            }
+        })?;
+
+        let texture = Arc::new(texture);
+        if fixed {
+            lock(&self.textures).insert(key, texture.clone());
+        }
+        Ok(texture)
+    }
+
+    /// Silhouette floue d'un élément, gardée tant que son contour ne change pas.
+    fn shadow(&self, element: &Element, texture: &Texture, blur: f32) -> Option<Arc<Texture>> {
+        let moving = matches!(
+            element.shape,
+            Shape::Group { .. } | Shape::Text { .. } | Shape::Counter { .. } | Shape::Rect { .. }
+        );
+        let key = std::ptr::from_ref(element) as usize;
+        if !moving {
+            if let Some(shadow) = lock(&self.shadows).get(&key) {
+                return Some(shadow.clone());
+            }
+        }
+
+        let shadow = Arc::new(texture.shadow(blur.clamp(0.0, 200.0))?);
+        if !moving {
+            lock(&self.shadows).insert(key, shadow.clone());
+        }
+        Some(shadow)
     }
 
     fn composed(
@@ -271,6 +564,7 @@ impl<'a> Canvas<'a> {
             t,
             on_screen: area.on_screen,
             picked: slot.picked,
+            lifted: slot.lifted,
         };
         widgets::draw(pen, element, moment);
 
@@ -308,6 +602,7 @@ impl<'a> Canvas<'a> {
                 y: y + lift,
                 packed: !free,
                 picked: picked == Some(index),
+                lifted: false,
             };
             self.element(pen, child, slot, area, t)?;
         }
@@ -616,6 +911,7 @@ impl<'a> Canvas<'a> {
                 y: *y + height / 2.0,
                 packed: true,
                 picked: picked == Some(index),
+                lifted: false,
             };
             *y += height + SCREEN_GAP;
 

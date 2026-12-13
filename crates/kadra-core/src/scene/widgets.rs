@@ -7,7 +7,7 @@ use tiny_skia::{PathBuilder, Point};
 use super::{
     motion::ease,
     pen::{blend, ellipse_in_plate, faded, plate, rounded, Ink, Kit, Pen, Rgba, Shadow, WHITE},
-    Align, CardSize, Element, NamedSize, Pill, Shape, Switch, Then,
+    Align, CardSize, Cvv, Element, NamedSize, Pill, Shape, Switch, Then,
 };
 
 /// Écran d'un téléphone et corps autour.
@@ -45,6 +45,8 @@ pub(super) struct Moment {
     pub on_screen: bool,
     /// Option choisie en dernier parmi ses voisines.
     pub picked: bool,
+    /// Mis en perspective : son ombre est dessinée à part.
+    pub lifted: bool,
 }
 
 /// Largeur et hauteur d'un élément composé ; rien pour les autres formes.
@@ -65,7 +67,7 @@ pub(super) fn size(kit: &Kit, shape: &Shape, on_screen: bool) -> Option<(f32, f3
             let then = then.as_ref().map_or(0.0, |then| ink.width(&then.text));
             (ink.width(text).max(then) + 2.2 * size, 2.3 * size)
         }
-        Shape::Card { size, .. } => {
+        Shape::Card { size, .. } | Shape::CardBack { size, .. } => {
             let width = match size {
                 CardSize::Named(NamedSize::Large) => 780.0,
                 CardSize::Named(NamedSize::Small) => 400.0,
@@ -157,7 +159,7 @@ pub(super) fn draw(pen: &mut Pen, element: &Element, now: Moment) {
             let fill = after.map_or(color(fill), |(_, to)| blend(color(fill), to, done));
 
             let radius = kit.theme.button_radius(h);
-            if !now.on_screen {
+            if !now.on_screen && !now.lifted {
                 pen.shadow((w, h), radius, BUTTON_SHADOW);
             }
             pen.fill(plate(w, h, radius), fill);
@@ -175,7 +177,15 @@ pub(super) fn draw(pen: &mut Pen, element: &Element, now: Moment) {
             }
         }
 
-        Shape::Card { .. } => card(pen, &element.shape, own, w, h),
+        Shape::Card { .. } => {
+            card_body(pen, own, (w, h), now.lifted);
+            card(pen, &element.shape, w, h);
+        }
+
+        Shape::CardBack { .. } => {
+            card_body(pen, own, (w, h), now.lifted);
+            card_back(pen, &element.shape, w, h);
+        }
 
         Shape::Stamp { text, size } => {
             let ink = kit.bold(*size, color("bad"));
@@ -185,7 +195,9 @@ pub(super) fn draw(pen: &mut Pen, element: &Element, now: Moment) {
         }
 
         Shape::Phone { .. } => {
-            pen.shadow(BODY, 78.0, PHONE_SHADOW);
+            if !now.lifted {
+                pen.shadow(BODY, 78.0, PHONE_SHADOW);
+            }
             pen.fill(
                 plate(BODY.0, BODY.1, 78.0),
                 own.unwrap_or([14, 16, 22, 255]),
@@ -373,8 +385,90 @@ fn list_row(pen: &mut Pen, element: &Element, t: f32, w: f32, h: f32) {
     }
 }
 
-/// Carte bancaire de largeur `w`. `own` : couleur qui remplace le dégradé du thème.
-fn card(pen: &mut Pen, shape: &Shape, own: Option<Rgba>, w: f32, h: f32) {
+/// Fond d'une carte bancaire, devant comme derrière. `own` : couleur qui remplace le dégradé
+/// du thème.
+fn card_body(pen: &mut Pen, own: Option<Rgba>, (w, h): (f32, f32), lifted: bool) {
+    let kit = pen.kit;
+    let look = &kit.theme.card;
+    let paint = |paint| kit.theme.paint(paint).unwrap_or(WHITE);
+    let (from, to) = match own {
+        Some(color) => (blend(color, [0, 0, 0, 255], 0.45), color),
+        None => (paint(&look.from), paint(&look.to)),
+    };
+
+    let radius = kit.theme.radius.card_ratio * w;
+    if !lifted {
+        // L'ombre garde ses proportions sur une petite carte.
+        let k = (w / 780.0).min(1.0);
+        let shadow = Shadow {
+            blur: CARD_SHADOW.blur * k,
+            drop: CARD_SHADOW.drop * k,
+            ..CARD_SHADOW
+        };
+        pen.shadow((w, h), radius, shadow);
+    }
+
+    // Point où 0,75·x + 0,25·y vaut 1, dans le sens du dégradé.
+    let (gx, gy) = (0.75 / w, 0.25 / h);
+    let norm = gx * gx + gy * gy;
+    let origin = Point::from_xy(-w / 2.0, -h / 2.0);
+    let end = Point::from_xy(origin.x + gx / norm, origin.y + gy / norm);
+    pen.gradient(plate(w, h, radius), (origin, from), (end, to));
+}
+
+/// Dos d'une carte : piste magnétique, signature et cryptogramme.
+fn card_back(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
+    let Shape::CardBack {
+        brand, cvv, label, ..
+    } = shape
+    else {
+        return;
+    };
+
+    let kit = pen.kit;
+    let mut pen = pen.moved(-w / 2.0, -h / 2.0);
+    pen.fill(rounded(0.0, 0.11 * h, w, 0.18 * h, 0.0), [12, 14, 22, 255]);
+
+    let (top, tall) = (0.4 * h, 0.15 * h);
+    let radius = 0.008 * w;
+    pen.fill(
+        rounded(0.07 * w, top, 0.86 * w, tall, radius),
+        [236, 238, 246, 255],
+    );
+    for i in 0..4 {
+        let y = top + tall * (0.2 + 0.2 * i as f32);
+        let line = rounded(0.085 * w, y, 0.6 * w, 0.003 * w, 0.0);
+        pen.fill(line, [200, 206, 224, 255]);
+    }
+
+    let code = match cvv {
+        Some(Cvv::Number(number)) => Some(number.to_string()),
+        Some(Cvv::Shown(true)) => Some("•••".to_owned()),
+        Some(Cvv::Shown(false)) | None => None,
+    };
+    if let Some(code) = code {
+        pen.fill(rounded(0.75 * w, top, 0.18 * w, tall, radius), WHITE);
+        let ink = kit.bold(0.05 * w, kit.color("ink")).fit(&code, 0.15 * w);
+        pen.centred(&code, ink, 0.84 * w, top + tall / 2.0, Align::Center);
+
+        let ink = kit.medium(0.026 * w, PALE);
+        pen.centred("CVV", ink, 0.93 * w, top - 0.045 * h, Align::Right);
+    }
+
+    let name = match brand {
+        Some(brand) => brand.clone(),
+        None => kit.theme.brand().to_uppercase(),
+    };
+    let ink = kit.bold(0.05 * w, WHITE).fit(&name, 0.4 * w);
+    pen.centred(&name, ink, 0.93 * w, 0.84 * h, Align::Right);
+    if let Some(label) = label {
+        let ink = kit.medium(0.03 * w, PALE).fit(label, 0.44 * w);
+        pen.centred(label, ink, 0.07 * w, 0.84 * h, Align::Left);
+    }
+}
+
+/// Face avant d'une carte bancaire de largeur `w`.
+fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
     let Shape::Card {
         brand,
         number_last4,
@@ -388,33 +482,8 @@ fn card(pen: &mut Pen, shape: &Shape, own: Option<Rgba>, w: f32, h: f32) {
     };
 
     let kit = pen.kit;
-    let look = &kit.theme.card;
-    let paint = |paint| kit.theme.paint(paint).unwrap_or(WHITE);
-    let (from, to) = match own {
-        Some(color) => (blend(color, [0, 0, 0, 255], 0.45), color),
-        None => (paint(&look.from), paint(&look.to)),
-    };
-
+    let chip = kit.theme.paint(&kit.theme.card.chip).unwrap_or(WHITE);
     let radius = kit.theme.radius.card_ratio * w;
-    // L'ombre garde ses proportions sur une petite carte.
-    let k = (w / 780.0).min(1.0);
-    pen.shadow(
-        (w, h),
-        radius,
-        Shadow {
-            blur: CARD_SHADOW.blur * k,
-            drop: CARD_SHADOW.drop * k,
-            ..CARD_SHADOW
-        },
-    );
-
-    // Point où 0,75·x + 0,25·y vaut 1, dans le sens du dégradé.
-    let (gx, gy) = (0.75 / w, 0.25 / h);
-    let norm = gx * gx + gy * gy;
-    let origin = Point::from_xy(-w / 2.0, -h / 2.0);
-    let end = Point::from_xy(origin.x + gx / norm, origin.y + gy / norm);
-    pen.gradient(plate(w, h, radius), (origin, from), (end, to));
-
     let disc = ellipse_in_plate(
         (0.375 * w, -0.525 * h),
         (0.375 * w, 0.575 * h),
@@ -459,7 +528,6 @@ fn card(pen: &mut Pen, shape: &Shape, own: Option<Rgba>, w: f32, h: f32) {
     let ink = kit.medium(0.038 * w, WHITE).fit(expiry, 0.3 * w);
     write(expiry, ink, 0.93, 0.81, Align::Right);
 
-    let chip = paint(&look.chip);
     let radius = 10.0 * w / 780.0;
     pen.fill(
         rounded(0.07 * w, 0.37 * h, 0.12 * w, 0.16 * h, radius),
