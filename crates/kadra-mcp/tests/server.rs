@@ -197,6 +197,8 @@ async fn lists_everything_from_the_spec() {
         "set_publish",
         "generate_sound",
         "create_scene",
+        "preview_scene",
+        "list_primitives",
         "make_shorts",
         "fix_transcript",
         "replace_media",
@@ -806,4 +808,46 @@ async fn moves_the_file_to_the_trash() {
     h.ok("remove_media", delete).await;
     assert!(h.engine.state().project.media.is_empty());
     assert!(!h.dir.path().join("voix.wav").exists());
+}
+
+/// Claude découvre ce qu'il peut dessiner, regarde, puis pose la scène sur la timeline.
+#[tokio::test(flavor = "multi_thread")]
+async fn scenes_are_previewed_then_placed() {
+    let Some(h) = start().await else { return };
+    h.engine.set_styles_file(h.dir.path().join("styles.json"));
+
+    let scene = json!({ "duration": 0.5, "children": [
+        { "type": "button", "text": "Payer", "color": "vif", "anim": "pop" }
+    ]});
+    let theme = json!({ "name": "Marque", "colors": { "vif": "#3366FF" } });
+
+    let shown = h
+        .call(
+            "preview_scene",
+            json!({ "scene": scene, "theme": theme, "times": [0.4] }),
+        )
+        .await;
+    assert_ne!(shown.is_error, Some(true));
+    assert_eq!(shown.content.len(), 2);
+    assert!(h.engine.state().project.media.is_empty());
+
+    let catalogue = h.ok("list_primitives", json!({})).await;
+    assert_eq!(catalogue["saved_themes"], json!(["Marque"]));
+    assert!(catalogue["primitives"]["phone"].is_object());
+
+    let made = h
+        .ok(
+            "create_scene",
+            json!({ "name": "payer", "scene": scene, "theme": "marque", "start": 1 }),
+        )
+        .await;
+    assert!(made["clip_id"].is_string(), "{made}");
+    assert_eq!(made["media"]["transparent"], true);
+
+    let wrong = json!({ "name": "a", "scene": { "children": [{ "type": "bouton" }] } });
+    let error = h.fails("create_scene", wrong).await;
+    assert!(error.contains("button"), "{error}");
+    let unknown = json!({ "name": "a", "scene": scene, "themes": "x" });
+    let error = h.fails("create_scene", unknown).await;
+    assert!(error.contains("themes"), "{error}");
 }

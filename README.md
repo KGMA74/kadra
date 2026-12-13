@@ -50,7 +50,7 @@ gives Claude the same commands as you, on the same timeline, right before your e
 | **Sound** | Volume, fades, music automatically lowered under the voice |
 | **Recording** | Record your voice in Kadra, with a teleprompter whose text Claude can write |
 | **Sound effects and music** | Made on your computer: original and royalty-free, including afrobeat, amapiano and coupé-décalé |
-| **Animated scenes** | Titles, counters, charts and shapes, drawn by Kadra from Claude's description |
+| **Animated scenes** | Titles, bank cards, phone screens, lists, counters and charts, drawn by Kadra over the edit, timed on the words of the voice, with reusable themes |
 | **Shorts** | Several shorts from one long video, each in its own project |
 | **Chat** | A tab to talk to Claude inside Kadra, through Claude Code |
 | **Templates** | Start from a tutorial, a top 3 or a before/after, or save your own project as a template |
@@ -149,7 +149,7 @@ Four request templates are included:
 | Editing | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `replace_media` `replace_range` `cut_ranges` `edit_batch` `undo` `redo` |
 | Markers | `list_markers` `add_marker` `update_marker` `remove_marker` |
 | Tracks | `add_track` `remove_track` `move_track` `set_track` |
-| Picture | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` |
+| Picture | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` `preview_scene` `list_primitives` |
 | Text | `add_text` `update_text` `add_captions` `save_caption_style` `list_caption_styles` `apply_caption_style` |
 | Sound and voice | `set_audio` `clean_voice` `transcribe` `get_transcript` `fix_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
 | Export and tasks | `export` `set_publish` `get_job` `list_jobs` `cancel_job` |

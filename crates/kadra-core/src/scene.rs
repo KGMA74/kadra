@@ -1,62 +1,78 @@
-//! Scènes animées décrites par Claude : textes, compteurs et formes qui bougent,
-//! dessinés image par image puis encodés en vidéo.
+//! Scènes animées décrites par Claude, dessinées image par image puis encodées en vidéo.
 //!
-//! Les positions sont des fractions de l'image (0 à 1, depuis le coin haut gauche) ;
-//! les tailles, des fractions de sa largeur. Les temps, des secondes depuis le début.
+//! Une scène est un arbre d'éléments. Les positions sont des fractions de l'image (0 à 1,
+//! depuis le coin haut gauche) et désignent le centre. Une taille de 2 ou moins est une
+//! fraction de la largeur de l'image ; au-delà, ce sont les pixels d'une image dont le petit
+//! côté ferait 1080. Les temps sont des secondes depuis le début.
 
 use serde::{Deserialize, Serialize};
 
-use crate::{fonts, model::Easing, Error, Result};
+use crate::{fonts, Error, Result};
 
 mod draw;
+mod motion;
+mod pen;
+mod read;
+mod theme;
+mod timing;
+mod widgets;
 
-pub use draw::render_frames;
+pub use draw::{contact_sheet, render_frames};
+pub use motion::{Anim, AnimKind, Animation, Key, Motion, Pose, Prop, Side};
+pub use read::catalogue;
+pub(crate) use read::read_theme;
+pub use theme::{Background, Theme};
+pub use timing::{At, Cue, Heard, Switch, Voice};
 
 pub const MAX_DURATION: f32 = 60.0;
 const MAX_ELEMENTS: usize = 200;
+const MAX_DEPTH: usize = 12;
 const MAX_TEXT: usize = 500;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// Les éléments s'effacent à la fin d'une scène transparente.
+const FADE_OUT: f32 = 0.22;
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Scene {
-    pub duration: f32,
+    /// Absente jusqu'à `settle` si la scène ne la donne pas.
+    pub duration: Option<f32>,
+    pub theme: Theme,
+    pub background: Background,
+    pub fade_out: f32,
 
-    /// Couleur du fond, `#rrggbb`.
-    #[serde(default = "black")]
-    pub background: String,
-
-    /// Si elle est donnée, le fond est un dégradé du haut (`background`) vers le bas.
-    #[serde(default)]
-    pub background_to: Option<String>,
-
-    #[serde(default)]
-    pub elements: Vec<Element>,
+    /// Groupe de tous les éléments.
+    pub root: Element,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Element {
     #[serde(flatten)]
     pub shape: Shape,
 
-    #[serde(default = "half")]
-    pub x: f32,
-    #[serde(default = "half")]
-    pub y: f32,
-    #[serde(default = "white")]
-    pub color: String,
+    /// Au centre par défaut. Dans une pile ou une grille, écart à sa place.
+    #[serde(default)]
+    pub x: Option<f32>,
+    #[serde(default)]
+    pub y: Option<f32>,
+
+    /// Nom du thème ou `#rrggbb`. Absente : celle du type d'élément.
+    #[serde(default)]
+    pub color: Option<String>,
     #[serde(default = "one")]
     pub opacity: f32,
     #[serde(default = "one")]
     pub scale: f32,
 
-    /// En degrés, dans le sens des aiguilles d'une montre.
+    /// En degrés, dans le sens inverse des aiguilles d'une montre.
     #[serde(default)]
     pub rotation: f32,
 
     #[serde(default)]
-    pub start: f32,
+    pub at: Option<At>,
     #[serde(default)]
-    pub end: Option<f32>,
+    pub until: Option<At>,
+    #[serde(default)]
+    pub delay: f32,
 
     #[serde(default)]
     pub enter: Option<Motion>,
@@ -68,20 +84,38 @@ pub struct Element {
     pub transition: f32,
 
     #[serde(default)]
+    pub anim: Vec<Anim>,
+    #[serde(default)]
     pub animate: Vec<Animation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Shape {
+    /// Conteneur.
+    Group {
+        #[serde(default)]
+        layout: Layout,
+        #[serde(default)]
+        gap: Option<f32>,
+        /// Entre deux rangées d'une grille.
+        #[serde(default)]
+        row_gap: Option<f32>,
+        #[serde(default)]
+        cols: Option<usize>,
+        children: Vec<Element>,
+    },
+
     Text {
         text: String,
-        #[serde(default = "text_size")]
-        size: f32,
+        #[serde(default)]
+        size: Option<f32>,
         #[serde(default)]
         font: Option<String>,
         #[serde(default)]
-        align: Align,
+        bold: Option<bool>,
+        #[serde(default)]
+        align: Option<Align>,
     },
 
     /// Nombre qui défile de `from` à `to`.
@@ -121,13 +155,201 @@ pub enum Shape {
         stroke: Option<f32>,
     },
 
-    /// Trait de (x, y) à (x2, y2).
+    /// Avec (x2, y2), trait depuis (x, y), épais de `width`. Sans, trait décoratif couché,
+    /// centré, long de `width` et épais de `thickness`.
     Line {
-        x2: f32,
-        y2: f32,
-        #[serde(default = "line_width")]
-        width: f32,
+        #[serde(default)]
+        x2: Option<f32>,
+        #[serde(default)]
+        y2: Option<f32>,
+        #[serde(default)]
+        width: Option<f32>,
+        #[serde(default)]
+        thickness: Option<f32>,
     },
+
+    /// Pastille, avec une coche (`ok`) ou une croix.
+    Chip {
+        text: String,
+        #[serde(default)]
+        ok: Option<bool>,
+        #[serde(default = "chip_size")]
+        size: f32,
+    },
+
+    /// Étape numérotée.
+    Badge { number: Label, label: String },
+
+    Button {
+        text: String,
+        #[serde(default)]
+        text_color: Option<String>,
+        #[serde(default)]
+        size: Option<f32>,
+        #[serde(default)]
+        then: Option<Then>,
+    },
+
+    /// Carte bancaire.
+    Card {
+        #[serde(default)]
+        size: CardSize,
+        #[serde(default)]
+        brand: Option<String>,
+        #[serde(default)]
+        number_last4: Option<Label>,
+        #[serde(default)]
+        expiry: Option<String>,
+        #[serde(default)]
+        currency: Option<String>,
+        #[serde(default)]
+        label: Option<String>,
+    },
+
+    /// Tampon encadré.
+    Stamp {
+        text: String,
+        #[serde(default = "stamp_size")]
+        size: f32,
+    },
+
+    Phone {
+        screens: Vec<Screen>,
+        /// Nom en haut à droite des écrans. Absent : celui du thème.
+        #[serde(default)]
+        brand: Option<String>,
+    },
+
+    /// Champ de formulaire.
+    Field {
+        label: String,
+        #[serde(default)]
+        value: String,
+        #[serde(default)]
+        filled: Option<Switch>,
+    },
+
+    /// Ligne de choix avec un point radio.
+    Option {
+        name: String,
+        #[serde(default)]
+        letter: Option<Label>,
+        #[serde(default = "never")]
+        selected: Switch,
+    },
+
+    ListRow {
+        title: String,
+        #[serde(default)]
+        subtitle: Option<String>,
+        #[serde(default)]
+        amount: Option<String>,
+        #[serde(default)]
+        amount_color: Option<String>,
+        #[serde(default)]
+        initial: Option<Label>,
+        #[serde(default)]
+        then: Option<Then>,
+    },
+
+    /// Encart de valeur.
+    Panel {
+        title: String,
+        value: String,
+        #[serde(default)]
+        pill: Option<Pill>,
+        /// Sombre par défaut s'il porte une pastille.
+        #[serde(default)]
+        dark: Option<bool>,
+    },
+
+    /// Encart vert avec une coche.
+    Success {
+        text: String,
+        #[serde(default)]
+        subtext: Option<String>,
+    },
+}
+
+/// Écran d'un téléphone, jusqu'à l'arrivée du suivant.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Screen {
+    #[serde(default)]
+    pub from: Option<At>,
+    #[serde(default)]
+    pub until: Option<At>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub content: Vec<Element>,
+}
+
+/// Ce que devient un bouton ou le montant d'une ligne, `after` secondes après son arrivée.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Then {
+    pub text: String,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default = "after")]
+    pub after: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pill {
+    pub text: String,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+/// Texte court, qu'on peut aussi donner en nombre.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Label {
+    Number(i64),
+    Text(String),
+}
+
+impl std::fmt::Display for Label {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number(number) => number.fmt(f),
+            Self::Text(text) => text.fmt(f),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum CardSize {
+    Named(NamedSize),
+    Width(f32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NamedSize {
+    Large,
+    Small,
+}
+
+impl Default for CardSize {
+    fn default() -> Self {
+        Self::Named(NamedSize::Large)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layout {
+    /// Chaque élément à sa place.
+    #[default]
+    Free,
+    /// L'un sous l'autre.
+    Stack,
+    Grid,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,71 +369,12 @@ pub enum Grow {
     Right,
 }
 
-/// Façon d'apparaître ou de disparaître.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Motion {
-    Fade,
-    Pop,
-    SlideUp,
-    SlideDown,
-    SlideLeft,
-    SlideRight,
-    /// Le trait, le contour ou la barre se dessine.
-    Draw,
-    /// Le texte s'écrit lettre par lettre.
-    Type,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Animation {
-    pub property: Prop,
-    pub keyframes: Vec<Key>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Prop {
-    X,
-    Y,
-    Scale,
-    Rotation,
-    Opacity,
-    Progress,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Key {
-    pub time: f32,
-    pub value: f32,
-    #[serde(default)]
-    pub easing: Easing,
-}
-
-fn black() -> String {
-    "#000000".into()
-}
-
-fn white() -> String {
-    "#ffffff".into()
-}
-
-fn half() -> f32 {
-    0.5
-}
-
 fn one() -> f32 {
     1.0
 }
 
 fn transition() -> f32 {
     0.5
-}
-
-fn text_size() -> f32 {
-    0.08
 }
 
 fn counter_size() -> f32 {
@@ -222,8 +385,20 @@ fn count() -> f32 {
     1.5
 }
 
-fn line_width() -> f32 {
-    0.01
+fn chip_size() -> f32 {
+    46.0
+}
+
+fn stamp_size() -> f32 {
+    92.0
+}
+
+fn after() -> f32 {
+    1.2
+}
+
+fn never() -> Switch {
+    Switch::Flag(false)
 }
 
 /// Couleur `#rgb`, `#rrggbb` ou `#rrggbbaa`, en composantes de 0 à 255.
@@ -259,278 +434,224 @@ pub fn parse_color(text: &str) -> Result<[u8; 4]> {
 }
 
 impl Scene {
+    pub fn is_transparent(&self) -> bool {
+        self.background == Background::Transparent
+    }
+
+    /// Durée, connue une fois la scène calée.
+    pub fn length(&self) -> f32 {
+        self.duration.unwrap_or(MAX_DURATION)
+    }
+
     pub fn validate(&self) -> Result<()> {
-        if !(0.5..=MAX_DURATION).contains(&self.duration) {
+        if self
+            .duration
+            .is_some_and(|d| !(0.5..=MAX_DURATION).contains(&d))
+        {
             return Err(Error::invalid("une scène dure de 0,5 à 60 secondes"));
         }
 
-        if self.elements.len() > MAX_ELEMENTS {
-            return Err(Error::invalid("200 éléments au plus par scène"));
+        if !self.fade_out.is_finite() {
+            return Err(not_a_number());
         }
 
-        parse_color(&self.background)?;
-        if let Some(color) = &self.background_to {
-            parse_color(color)?;
-        }
+        self.theme.validate()?;
+        self.background.validate(&self.theme)?;
 
-        self.elements.iter().try_for_each(Element::validate)
+        let mut count = 0;
+        self.root.validate(&self.theme, &mut count, 0)
     }
 }
 
+fn not_a_number() -> Error {
+    Error::invalid("une valeur de la scène n'est pas un nombre")
+}
+
 impl Element {
-    fn validate(&self) -> Result<()> {
-        parse_color(&self.color)?;
+    fn validate(&self, theme: &Theme, count: &mut usize, depth: usize) -> Result<()> {
+        *count += 1;
+        // Le groupe qui contient tout ne compte pas.
+        if *count > MAX_ELEMENTS + 1 {
+            return Err(Error::invalid("200 éléments au plus par scène"));
+        }
+
+        if depth > MAX_DEPTH {
+            return Err(Error::invalid("trop d'éléments les uns dans les autres"));
+        }
 
         let numbers = [
-            self.x,
-            self.y,
+            self.x.unwrap_or(0.0),
+            self.y.unwrap_or(0.0),
             self.opacity,
             self.scale,
             self.rotation,
-            self.start,
+            self.delay,
             self.transition,
         ];
         let keys = self.animate.iter().flat_map(|a| &a.keyframes);
-        let all_finite = numbers.iter().all(|n| n.is_finite())
-            && self.end.is_none_or(f32::is_finite)
-            && keys
-                .clone()
-                .all(|k| k.time.is_finite() && k.value.is_finite());
+        let all_finite = numbers
+            .into_iter()
+            .chain(self.shape.numbers())
+            .chain(self.anim.iter().flat_map(Anim::numbers))
+            .chain(keys.clone().flat_map(|k| [k.time, k.value]))
+            .all(f32::is_finite);
 
         if !all_finite {
-            return Err(Error::invalid("une valeur de la scène n'est pas un nombre"));
+            return Err(not_a_number());
         }
 
         if keys.count() > 400 {
             return Err(Error::invalid("trop d'images clés dans un élément"));
         }
 
-        match &self.shape {
-            Shape::Text { text, font, .. } => {
-                if text.chars().count() > MAX_TEXT {
-                    return Err(Error::invalid(
-                        "un texte de scène fait 500 caractères au plus",
-                    ));
-                }
+        for color in self.color.iter().chain(self.shape.colors()) {
+            theme.color(color)?;
+        }
 
-                font.as_deref().map_or(Ok(()), fonts::check)
-            }
+        if self.shape.texts().any(|t| t.chars().count() > MAX_TEXT) {
+            return Err(Error::invalid(
+                "un texte de scène fait 500 caractères au plus",
+            ));
+        }
+
+        match &self.shape {
+            Shape::Text { font, .. } => font.as_deref().map_or(Ok(()), fonts::check_scene),
+
             Shape::Counter { font, decimals, .. } => {
                 if *decimals > 6 {
                     return Err(Error::invalid("6 décimales au plus"));
                 }
 
-                font.as_deref().map_or(Ok(()), fonts::check)
+                font.as_deref().map_or(Ok(()), fonts::check_scene)
             }
-            _ => Ok(()),
+
+            _ => self
+                .children()
+                .try_for_each(|child| child.validate(theme, count, depth + 1)),
         }
     }
 
-    /// Place de l'élément à l'instant `t`, ou rien s'il n'est pas à l'image.
-    pub fn pose(&self, t: f32) -> Option<Pose> {
-        let end = self.end.unwrap_or(f32::INFINITY);
-        if t < self.start || t >= end {
-            return None;
-        }
-
-        let progress = match self.shape {
-            Shape::Counter { count, .. } => smooth((t - self.start) / count.max(0.01)),
-            _ => 1.0,
+    fn children(&self) -> impl Iterator<Item = &Element> {
+        let (direct, screens): (&[Element], &[Screen]) = match &self.shape {
+            Shape::Group { children, .. } => (children, &[]),
+            Shape::Phone { screens, .. } => (&[], screens),
+            _ => (&[], &[]),
         };
 
-        let mut pose = Pose {
-            x: self.x,
-            y: self.y,
-            scale: self.scale,
-            rotation: self.rotation,
-            opacity: self.opacity,
-            progress,
+        direct
+            .iter()
+            .chain(screens.iter().flat_map(|screen| &screen.content))
+    }
+}
+
+impl Shape {
+    fn numbers(&self) -> Vec<f32> {
+        match self {
+            Self::Group { gap, row_gap, .. } => {
+                vec![gap.unwrap_or(0.0), row_gap.unwrap_or(0.0)]
+            }
+            Self::Text { size, .. } | Self::Button { size, .. } => vec![size.unwrap_or(0.0)],
+            Self::Counter {
+                from,
+                to,
+                size,
+                count,
+                ..
+            } => vec![*from as f32, *to as f32, *size, *count],
+            Self::Rect {
+                width,
+                height,
+                radius,
+                stroke,
+                ..
+            } => vec![*width, *height, *radius, stroke.unwrap_or(0.0)],
+            Self::Circle { radius, stroke } => vec![*radius, stroke.unwrap_or(0.0)],
+            Self::Line {
+                x2,
+                y2,
+                width,
+                thickness,
+            } => [x2, y2, width, thickness]
+                .iter()
+                .map(|n| n.unwrap_or(0.0))
+                .collect(),
+            Self::Chip { size, .. } | Self::Stamp { size, .. } => vec![*size],
+            Self::Card {
+                size: CardSize::Width(width),
+                ..
+            } => vec![*width],
+            _ => Vec::new(),
+        }
+    }
+
+    fn colors(&self) -> Vec<&String> {
+        match self {
+            Self::Button {
+                text_color, then, ..
+            } => text_color
+                .iter()
+                .chain(then.iter().filter_map(|t| t.color.as_ref()))
+                .collect(),
+            Self::ListRow {
+                amount_color, then, ..
+            } => amount_color
+                .iter()
+                .chain(then.iter().filter_map(|t| t.color.as_ref()))
+                .collect(),
+            Self::Panel { pill, .. } => pill.iter().filter_map(|p| p.color.as_ref()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn texts(&self) -> impl Iterator<Item = &str> {
+        let texts: Vec<&str> = match self {
+            Self::Text { text, .. }
+            | Self::Chip { text, .. }
+            | Self::Stamp { text, .. }
+            | Self::Badge { label: text, .. } => vec![text],
+            Self::Button { text, then, .. } => {
+                let then = then.iter().map(|t| t.text.as_str());
+                std::iter::once(text.as_str()).chain(then).collect()
+            }
+            Self::Counter { prefix, suffix, .. } => vec![prefix, suffix],
+            Self::Card {
+                brand,
+                expiry,
+                currency,
+                label,
+                ..
+            } => [brand, expiry, currency, label]
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect(),
+            Self::Field { label, value, .. } => vec![label, value],
+            Self::Option { name, .. } => vec![name],
+            Self::ListRow {
+                title,
+                subtitle,
+                amount,
+                ..
+            } => std::iter::once(title)
+                .chain(subtitle)
+                .chain(amount)
+                .map(String::as_str)
+                .collect(),
+            Self::Panel { title, value, .. } => vec![title, value],
+            Self::Success { text, subtext } => std::iter::once(text)
+                .chain(subtext)
+                .map(String::as_str)
+                .collect(),
+            Self::Group { .. }
+            | Self::Rect { .. }
+            | Self::Circle { .. }
+            | Self::Line { .. }
+            | Self::Phone { .. } => Vec::new(),
         };
 
-        for animation in &self.animate {
-            if let Some(value) = interpolate(&animation.keyframes, t) {
-                *pose.get(animation.property) = value;
-            }
-        }
-
-        let length = self.transition.max(0.01);
-        if let Some(motion) = self.enter {
-            pose.apply(motion, (t - self.start) / length);
-        }
-
-        if let Some(motion) = self.exit {
-            pose.apply(motion, (end - t) / length);
-        }
-
-        Some(pose)
+        texts.into_iter()
     }
-}
-
-/// Valeurs d'un élément à un instant donné.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Pose {
-    pub x: f32,
-    pub y: f32,
-    pub scale: f32,
-    pub rotation: f32,
-    pub opacity: f32,
-    pub progress: f32,
-}
-
-impl Pose {
-    fn get(&mut self, property: Prop) -> &mut f32 {
-        match property {
-            Prop::X => &mut self.x,
-            Prop::Y => &mut self.y,
-            Prop::Scale => &mut self.scale,
-            Prop::Rotation => &mut self.rotation,
-            Prop::Opacity => &mut self.opacity,
-            Prop::Progress => &mut self.progress,
-        }
-    }
-
-    /// `amount` : 0 caché, 1 en place.
-    fn apply(&mut self, motion: Motion, amount: f32) {
-        let amount = amount.clamp(0.0, 1.0);
-        if amount >= 1.0 {
-            return;
-        }
-
-        let eased = smooth(amount);
-        let away = (1.0 - eased) * 0.08;
-
-        match motion {
-            Motion::Fade => self.opacity *= eased,
-            Motion::Pop => {
-                self.scale *= back(amount);
-                self.opacity *= (amount * 3.0).min(1.0);
-            }
-            Motion::SlideUp => self.y += away,
-            Motion::SlideDown => self.y -= away,
-            Motion::SlideLeft => self.x += away,
-            Motion::SlideRight => self.x -= away,
-            Motion::Draw => self.progress *= eased,
-            Motion::Type => self.progress *= amount,
-        }
-
-        if matches!(
-            motion,
-            Motion::SlideUp | Motion::SlideDown | Motion::SlideLeft | Motion::SlideRight
-        ) {
-            self.opacity *= eased;
-        }
-    }
-}
-
-/// Départ et arrivée en douceur.
-fn smooth(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
-}
-
-/// Dépasse un peu, puis revient : un « pop ».
-fn back(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0) - 1.0;
-    1.0 + 2.7 * x.powi(3) + 1.7 * x.powi(2)
-}
-
-fn interpolate(keys: &[Key], t: f32) -> Option<f32> {
-    let first = keys.first()?;
-    if t <= first.time {
-        return Some(first.value);
-    }
-
-    for pair in keys.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        if t < b.time {
-            let x = (t - a.time) / (b.time - a.time).max(1e-6);
-            let x = match a.easing {
-                Easing::Linear => x,
-                Easing::Ease => smooth(x),
-                Easing::Hold => 0.0,
-            };
-
-            return Some(a.value + (b.value - a.value) * x);
-        }
-    }
-
-    keys.last().map(|k| k.value)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn element(json: serde_json::Value) -> Element {
-        serde_json::from_value(json).unwrap()
-    }
-
-    #[test]
-    fn colors() {
-        assert_eq!(parse_color("#ff8000").unwrap(), [255, 128, 0, 255]);
-        assert_eq!(parse_color("#f80").unwrap(), [255, 136, 0, 255]);
-        assert_eq!(parse_color("#00000080").unwrap(), [0, 0, 0, 128]);
-        assert!(parse_color("rouge").is_err());
-        assert!(parse_color("#12345").is_err());
-    }
-
-    #[test]
-    fn elements_enter_animate_and_leave() {
-        let title = element(serde_json::json!({
-            "type": "text", "text": "Bonjour", "start": 1, "end": 3,
-            "enter": "slide_up", "exit": "fade", "transition": 0.5,
-            "animate": [{ "property": "scale", "keyframes": [
-                { "time": 1, "value": 1 }, { "time": 3, "value": 2, "easing": "linear" }
-            ]}]
-        }));
-
-        assert!(title.pose(0.9).is_none());
-        assert!(title.pose(3.0).is_none());
-
-        let entering = title.pose(1.0).unwrap();
-        assert_eq!(entering.opacity, 0.0);
-        assert!((entering.y - 0.58).abs() < 1e-6);
-
-        let settled = title.pose(2.0).unwrap();
-        assert_eq!((settled.y, settled.opacity, settled.scale), (0.5, 1.0, 1.5));
-
-        let leaving = title.pose(2.75).unwrap();
-        assert!((leaving.opacity - 0.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn counters_count_and_pops_overshoot() {
-        let counter = element(serde_json::json!({
-            "type": "counter", "from": 0, "to": 100, "count": 2, "enter": "pop"
-        }));
-
-        assert_eq!(counter.pose(0.0).unwrap().progress, 0.0);
-        assert_eq!(counter.pose(1.0).unwrap().progress, 0.5);
-        assert_eq!(counter.pose(5.0).unwrap().progress, 1.0);
-        assert!(counter.pose(0.35).unwrap().scale > 1.0);
-    }
-
-    #[test]
-    fn scenes_are_checked() {
-        let scene = |json: serde_json::Value| serde_json::from_value::<Scene>(json).unwrap();
-
-        let fine = scene(serde_json::json!({
-            "duration": 3, "background": "#101828", "background_to": "#000",
-            "elements": [{ "type": "circle", "radius": 0.2, "stroke": 0.02, "enter": "draw" }]
-        }));
-        assert!(fine.validate().is_ok());
-
-        let long = scene(serde_json::json!({ "duration": 90 }));
-        assert!(long.validate().is_err());
-
-        let font = scene(serde_json::json!({
-            "duration": 2, "elements": [{ "type": "text", "text": "a", "font": "Comic" }]
-        }));
-        assert!(font.validate().is_err());
-
-        let color = scene(serde_json::json!({
-            "duration": 2, "elements": [{ "type": "rect", "width": 1, "height": 1, "color": "bleu" }]
-        }));
-        assert!(color.validate().is_err());
-    }
-}
+mod tests;

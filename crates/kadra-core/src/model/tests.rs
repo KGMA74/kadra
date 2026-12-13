@@ -10,6 +10,7 @@ pub fn media(name: &str, duration: f64, video: bool) -> MediaItem {
         fps: if video { 30.0 } else { 0.0 },
         has_audio: true,
         still: false,
+        transparent: false,
         cleaned_from: None,
         proxy_path: None,
         thumbnail_path: None,
@@ -24,6 +25,7 @@ pub fn clip(media_id: Uuid, start: f64, in_point: f64, out_point: f64) -> Clip {
 pub fn still(p: &mut Project) -> Uuid {
     let item = MediaItem {
         still: true,
+        transparent: false,
         cleaned_from: None,
         has_audio: false,
         ..media("photo.jpg", 4.0, true)

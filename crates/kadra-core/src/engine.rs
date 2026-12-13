@@ -8,6 +8,7 @@ mod media;
 mod output;
 mod projects;
 mod requests;
+mod scenes;
 mod shorts;
 mod visuals;
 mod voice;
@@ -51,6 +52,7 @@ use crate::{
 pub use looks::SavedStyle;
 pub use media::EXTENSIONS;
 pub use projects::{NewProject, ProjectInfo};
+pub use scenes::{SceneMade, SceneOrder, ThemeChoice};
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;
 pub use words::{Corrections, Replacement, Speech, WordEdit};

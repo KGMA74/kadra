@@ -648,6 +648,10 @@ impl EditIntent {
                     out_point.unwrap_or(media.duration),
                 );
 
+                if media.transparent {
+                    clip.framing.fit = Fit::Overlay;
+                }
+
                 if track.role == TrackRole::Music {
                     // Une musique à plein volume couvre la voix.
                     clip.volume_db = -12.0;

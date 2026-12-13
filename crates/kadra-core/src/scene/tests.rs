@@ -1,0 +1,327 @@
+use serde_json::{json, Value};
+
+use super::*;
+
+fn scene(value: Value) -> Scene {
+    let mut scene = Scene::read(value).unwrap();
+    scene.settle(Voice::default()).unwrap();
+    scene
+}
+
+fn refused(value: Value) -> String {
+    Scene::read(value).unwrap_err().to_string()
+}
+
+/// Seul élément d'une scène.
+fn element(value: Value) -> Element {
+    match scene(json!({ "children": [value] })).root.shape {
+        Shape::Group { mut children, .. } => children.remove(0),
+        _ => panic!("la racine est un groupe"),
+    }
+}
+
+fn frames(scene: &Scene, width: u32, height: u32, fps: u32) -> Vec<Vec<u8>> {
+    let mut frames = Vec::new();
+    render_frames(scene, width, height, fps, |frame| {
+        frames.push(frame.to_vec());
+        true
+    })
+    .unwrap();
+    frames
+}
+
+fn pixel(frame: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let i = ((y * width + x) * 4) as usize;
+    [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
+}
+
+#[test]
+fn colors() {
+    assert_eq!(parse_color("#ff8000").unwrap(), [255, 128, 0, 255]);
+    assert_eq!(parse_color("#f80").unwrap(), [255, 136, 0, 255]);
+    assert_eq!(parse_color("#00000080").unwrap(), [0, 0, 0, 128]);
+    assert!(parse_color("rouge").is_err());
+    assert!(parse_color("#12345").is_err());
+}
+
+#[test]
+fn elements_enter_animate_and_leave() {
+    let title = element(json!({
+        "type": "text", "text": "Bonjour", "start": 1, "end": 3,
+        "enter": "slide_up", "exit": "fade", "transition": 0.5,
+        "animate": [{ "property": "scale", "keyframes": [
+            { "time": 1, "value": 1 }, { "time": 3, "value": 2, "easing": "linear" }
+        ]}]
+    }));
+
+    assert!(title.pose(0.9).is_none());
+    assert!(title.pose(3.0).is_none());
+
+    let entering = title.pose(1.0).unwrap();
+    assert_eq!(entering.opacity, 0.0);
+    assert!((entering.y - 0.58).abs() < 1e-6);
+
+    let settled = title.pose(2.0).unwrap();
+    assert_eq!((settled.y, settled.opacity, settled.scale), (0.5, 1.0, 1.5));
+
+    let leaving = title.pose(2.75).unwrap();
+    assert!((leaving.opacity - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn counters_count_and_pops_overshoot() {
+    let counter = element(json!({
+        "type": "counter", "from": 0, "to": 100, "count": 2, "enter": "pop"
+    }));
+
+    assert_eq!(counter.pose(0.0).unwrap().progress, 0.0);
+    assert_eq!(counter.pose(1.0).unwrap().progress, 0.5);
+    assert_eq!(counter.pose(5.0).unwrap().progress, 1.0);
+    assert!(counter.pose(0.35).unwrap().scale > 1.0);
+}
+
+#[test]
+fn named_animations_move_elements() {
+    let chip = element(json!({
+        "type": "chip", "text": "a", "at": 1,
+        "anim": { "slide_in": { "from": "left", "distance": 250 } }
+    }));
+    let start = chip.pose(1.0).unwrap();
+    assert_eq!((start.dx, start.opacity), (-250.0, 0.0));
+    let end = chip.pose(1.4).unwrap();
+    assert_eq!((end.dx, end.opacity), (0.0, 1.0));
+
+    // Une liste, un réglage commun, et la secousse en raccourci.
+    let card = element(json!({
+        "type": "card", "rotation": -5, "speed": 1.5,
+        "anim": ["pop", "rotate_in"], "shake": { "t0": 2 }
+    }));
+    assert_eq!(card.pose(0.0).unwrap().rotation, -25.0);
+    assert_eq!(card.pose(1.0).unwrap().rotation, -5.0);
+    assert!((card.pose(0.0).unwrap().scale - 0.55).abs() < 1e-6);
+    assert_eq!(card.pose(1.0).unwrap().dx, 0.0);
+    assert!(card.pose(2.03).unwrap().dx > 5.0);
+
+    let stamp = element(json!({ "type": "stamp", "text": "NON", "anim": "stamp" }));
+    assert!((stamp.pose(0.0).unwrap().scale - 1.7).abs() < 1e-6);
+    assert!((stamp.pose(1.0).unwrap().scale - 1.0).abs() < 1e-6);
+
+    // Sans animation choisie, un élément qui arrive en route apparaît en fondu.
+    let soft = element(json!({ "type": "chip", "text": "a", "at": 1 }));
+    assert_eq!(soft.pose(1.0).unwrap().opacity, 0.0);
+}
+
+#[test]
+fn scenes_are_checked() {
+    assert!(Scene::read(json!({
+        "duration": 3, "background": "#101828", "background_to": "#000",
+        "elements": [{ "type": "circle", "radius": 0.2, "stroke": 0.02, "enter": "draw" }]
+    }))
+    .is_ok());
+
+    refused(json!({ "duration": 90 }));
+    refused(json!({ "elements": [{ "type": "text", "text": "a", "font": "Comic" }] }));
+    refused(json!({ "elements": [
+        { "type": "rect", "width": 1, "height": 1, "color": "bleu" }
+    ]}));
+
+    let error = refused(json!({ "children": [{ "type": "chip", "text": "a", "colour": "bad" }] }));
+    assert!(
+        error.contains("colour") && error.contains("color"),
+        "{error}"
+    );
+    let error = refused(json!({ "children": [{ "type": "puce", "text": "a" }] }));
+    assert!(error.contains("badge"), "{error}");
+    let error = refused(json!({ "children": [{ "type": "text", "text": "a", "anim": "zoom" }] }));
+    assert!(error.contains("slide_in"), "{error}");
+    refused(json!({ "children": [{ "text": "a" }] }));
+
+    let mut nested = json!({ "type": "circle", "radius": 0.1 });
+    for _ in 0..40 {
+        nested = json!({ "children": [nested] });
+    }
+    refused(nested);
+}
+
+#[test]
+fn draws_backgrounds_shapes_and_text() {
+    let scene = scene(json!({
+        "duration": 1,
+        "background": "#000000",
+        "background_to": "#0000ff",
+        "elements": [
+            { "type": "rect", "x": 0.25, "y": 0.25, "width": 0.2, "height": 0.2, "color": "#ff0000" },
+            { "type": "circle", "x": 0.75, "y": 0.25, "radius": 0.1, "color": "#00ff00", "start": 0.5 },
+            { "type": "counter", "from": 0, "to": 88, "y": 0.7, "count": 0.01, "font": "Archivo Black" },
+        ]
+    }));
+    let frames = frames(&scene, 200, 200, 4);
+
+    assert_eq!(frames.len(), 4);
+    assert_eq!(frames[0].len(), 200 * 200 * 4);
+
+    // Le rectangle, puis le cercle qui n'arrive qu'à 0,5 s.
+    assert_eq!(pixel(&frames[0], 200, 50, 50), [255, 0, 0, 255]);
+    assert_eq!(pixel(&frames[0], 200, 150, 50)[1], 0);
+    assert_eq!(pixel(&frames[2], 200, 150, 50), [0, 255, 0, 255]);
+
+    // Le dégradé descend vers le bleu.
+    assert!(pixel(&frames[0], 200, 5, 195)[2] > 240);
+    assert!(pixel(&frames[0], 200, 5, 5)[2] < 15);
+
+    // Le compteur écrit quelque chose de blanc autour de son centre.
+    let white = (40..160)
+        .flat_map(|x| (120..160).map(move |y| (x, y)))
+        .filter(|(x, y)| pixel(&frames[3], 200, *x, *y)[0] > 200)
+        .count();
+    assert!(white > 100, "{white}");
+}
+
+#[test]
+fn a_transparent_scene_fades_out_whole() {
+    let scene = scene(json!({
+        "duration": 1, "fade_out": 0.5,
+        "children": [
+            { "type": "rect", "width": 0.5, "height": 0.5, "color": "#ff0000" },
+            { "type": "rect", "width": 0.2, "height": 0.2, "color": "#0000ff" }
+        ]
+    }));
+    assert!(scene.is_transparent());
+
+    let frames = frames(&scene, 100, 100, 4);
+    assert_eq!(pixel(&frames[0], 100, 2, 2), [0, 0, 0, 0]);
+    assert_eq!(pixel(&frames[2], 100, 50, 50), [0, 0, 255, 255]);
+
+    // À mi-chemin du fondu : le bleu ne laisse pas voir le rouge qu'il cache, et la couleur
+    // reste entière puisque l'alpha n'y est pas mêlé.
+    let [r, _, b, a] = pixel(&frames[3], 100, 50, 50);
+    assert!(
+        r == 0 && b >= 254 && (126..=129).contains(&a),
+        "{r} {b} {a}"
+    );
+}
+
+#[test]
+fn stacks_and_grids_arrange_their_children() {
+    let square =
+        |color: &str| json!({ "type": "rect", "width": 100, "height": 100, "color": color });
+    let drawn = |group: Value| {
+        let mut scene = json!({ "duration": 0.5, "fade_out": 0, "children": [group] });
+        scene["background"] = json!("#000000");
+        frames(&self::scene(scene), 1080, 1920, 2).remove(0)
+    };
+
+    // `y` est le centre du premier.
+    let stack = drawn(json!({
+        "layout": "stack", "gap": 50, "y": 0.25,
+        "children": [square("#ff0000"), square("#00ff00")]
+    }));
+    assert_eq!(pixel(&stack, 1080, 540, 480)[0], 255);
+    assert_eq!(pixel(&stack, 1080, 540, 555)[..3], [0, 0, 0]);
+    assert_eq!(pixel(&stack, 1080, 540, 630)[1], 255);
+
+    // Sans `y`, le bloc est centré.
+    let grid = drawn(json!({
+        "layout": "grid", "cols": 2, "gap": 40,
+        "children": [square("#ff0000"), square("#00ff00"), square("#0000ff")]
+    }));
+    assert_eq!(pixel(&grid, 1080, 470, 890)[0], 255);
+    assert_eq!(pixel(&grid, 1080, 610, 890)[1], 255);
+    assert_eq!(pixel(&grid, 1080, 470, 1030)[2], 255);
+    assert_eq!(pixel(&grid, 1080, 610, 1030)[..3], [0, 0, 0]);
+}
+
+#[test]
+fn the_last_option_chosen_wins() {
+    let option = |selected: Value| json!({ "type": "option", "name": "a", "selected": selected });
+    let shot = |t: f32| {
+        let scene = scene(json!({
+            "duration": 5, "theme": { "colors": { "accent": "#00ff00" } },
+            "children": [{ "type": "phone", "screens": [
+                { "content": [option(json!(true)), option(json!(2))] }
+            ]}]
+        }));
+        contact_sheet(&scene, 540, 960, &[t]).unwrap()
+    };
+
+    // Vert de la bordure, en haut de chaque option.
+    let green = |png: &[u8], y: u32| {
+        let image = tiny_skia::Pixmap::decode_png(png).unwrap();
+        (y - 8..y + 8).any(|y| {
+            let p = image.pixel(270, y).unwrap();
+            p.green() > 200 && p.red() < 60
+        })
+    };
+    let top = (1920.0 - SCREEN_TALL) / 4.0 + 50.0;
+    let (first, second) = (top as u32 + 1, (top + 60.0) as u32 + 1);
+
+    assert!(green(&shot(1.0), first) && !green(&shot(1.0), second));
+    assert!(!green(&shot(3.0), first) && green(&shot(3.0), second));
+}
+
+const SCREEN_TALL: f32 = 1112.0;
+
+#[test]
+fn every_listed_element_can_be_drawn() {
+    let catalogue = catalogue();
+    let primitives = catalogue["primitives"].as_object().unwrap();
+
+    for (name, _) in primitives {
+        let mut element = json!({ "type": name });
+        let settings: &[(&str, Value)] = match name.as_str() {
+            "group" => &[("children", json!([{ "type": "chip", "text": "a" }]))],
+            "text" | "chip" | "button" | "stamp" | "success" => &[("text", json!("Bonjour"))],
+            "counter" => &[("from", json!(0)), ("to", json!(10))],
+            "rect" => &[("width", json!(0.2)), ("height", json!(0.2))],
+            "circle" => &[("radius", json!(0.2))],
+            "badge" => &[("number", json!(1)), ("label", json!("Un"))],
+            "phone" => &[("screens", json!([{ "content": [{ "type": "card" }] }]))],
+            "field" => &[("label", json!("Nom")), ("value", json!("Awa"))],
+            "option" => &[("name", json!("Awa"))],
+            "list_row" => &[("title", json!("Awa"))],
+            "panel" => &[("title", json!("Solde")), ("value", json!("10 €"))],
+            _ => &[],
+        };
+        for (key, value) in settings {
+            element[*key] = value.clone();
+        }
+
+        let scene = scene(json!({ "duration": 1, "children": [element] }));
+        let drawn = frames(&scene, 108, 192, 2).remove(1);
+        let painted = drawn.chunks(4).filter(|p| p[3] > 15).count();
+        assert!(painted > 10, "{name} : {painted}");
+    }
+}
+
+/// Sept scènes d'une vraie vidéo, écrites comme Claude les écrirait.
+#[test]
+fn the_example_scenes_can_be_drawn() {
+    let examples: Value = serde_json::from_str(include_str!("examples.json")).unwrap();
+    let theme = read_theme(examples["theme"].clone()).unwrap();
+    let said = "Un Deux Trois cartes frais jours Orange Moov bien Netflix Spotify AliExpress \
+                Amazon Canva ChatGPT pubs";
+    let words: Vec<crate::transcribe::Word> = said
+        .split_whitespace()
+        .enumerate()
+        .map(|(i, word)| crate::transcribe::Word {
+            start: i as f64 * 0.5,
+            end: i as f64 * 0.5 + 0.4,
+            text: word.into(),
+        })
+        .collect();
+    let voice = Voice {
+        words: &words,
+        start: Some(0.0),
+    };
+
+    for example in examples["scenes"].as_array().unwrap() {
+        let name = &example["id"];
+        let mut scene = Scene::with_theme(example.clone(), Some(theme.clone())).unwrap();
+        scene.settle(voice).unwrap();
+        scene.validate().unwrap();
+
+        let times = [0.2, scene.length() - 0.5];
+        let canvas = contact_sheet(&scene, 108, 192, &times).unwrap();
+        assert!(canvas.len() > 1000, "{name}");
+    }
+}

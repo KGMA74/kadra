@@ -64,6 +64,34 @@ pub fn line_height(name: &str) -> f64 {
     bundled(name).map_or(1.117, |font| font.line)
 }
 
+/// Seconde graisse de Poppins, pour les scènes : les textes du montage n'en ont qu'une.
+static MEDIUM: &[u8] = include_bytes!("../../../ui/public/fonts/Poppins-Medium.ttf");
+
+/// Police d'une scène. « Poppins-Bold » et « Poppins » désignent la même.
+pub fn scene_font(name: &str) -> Option<&'static [u8]> {
+    let name = name.trim().replace('-', " ");
+    if name == "Poppins Medium" {
+        return Some(MEDIUM);
+    }
+
+    let name = name.trim_end_matches(" Bold").trim_end_matches(" Regular");
+    // Arial n'est pas livrée : celle qui lui ressemble le plus.
+    let name = if name == DEFAULT { "Inter" } else { name };
+    bundled(name).map(|font| font.data)
+}
+
+pub fn check_scene(name: &str) -> Result<()> {
+    if scene_font(name).is_some() {
+        return Ok(());
+    }
+
+    let names: Vec<&str> = BUNDLED.iter().map(|font| font.name).collect();
+    Err(Error::invalid(format!(
+        "police inconnue : {name} (possibles : {}, Poppins Medium)",
+        names.join(", ")
+    )))
+}
+
 pub fn check(name: &str) -> Result<()> {
     if name == DEFAULT || bundled(name).is_some() {
         return Ok(());

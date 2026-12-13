@@ -1,0 +1,84 @@
+{
+  "theme": {
+    "name": "exemple",
+    "fonts": { "bold": "Poppins-Bold", "medium": "Poppins-Medium" },
+    "colors": {
+      "accent": "#F5B700", "text": "#FFFFFF", "on_accent": "#0C1634",
+      "ink": "#141A2D", "muted": "#78809A", "surface": "#F4F6FB",
+      "bad": "#E84040", "good": "#1CBE6E",
+      "brand_a": "#FF7900", "brand_b": "#005CAA"
+    },
+    "background": { "type": "radial", "center": "#1A224C", "top": "#121D40", "bottom": "#0B112C", "corner": "#0C0F2B" },
+    "card": { "from": [18,30,70], "to": [40,70,160], "chip": [222,184,96] },
+    "radius": { "card_ratio": 0.05, "button": "pill", "panel": 24 }
+  },
+  "scenes": [
+   { "id": "hook", "children": [
+     { "type": "card", "size": "large", "anim": ["pop", "rotate_in"], "rotation": -5, "y": 0.42, "shake": { "t0": 1.35 } },
+     { "type": "stamp", "text": "PAIEMENT\nREFUSÉ", "color": "bad", "anim": "stamp", "at": 0.9, "rotation": 10, "y": 0.42 }
+   ]},
+   { "id": "problem", "layout": "stack", "gap": 40, "y": 0.2, "children": [
+     { "type": "text", "text": "Payer en ligne\ndepuis le Burkina", "size": 64, "anim": "fade_in" },
+     { "type": "chip", "text": "Cartes refusées", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 250 } }, "at": { "word": "cartes", "offset": -0.15 } },
+     { "type": "chip", "text": "Frais cachés", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 250 } }, "at": { "word": "frais", "offset": -0.15 } },
+     { "type": "chip", "text": "Attente à la banque", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 250 } }, "at": { "word": "jours", "offset": -0.15 } }
+   ]},
+   { "id": "card", "children": [
+     { "type": "card", "size": "large", "anim": ["pop", "float", "rotate_in"], "y": 0.375 },
+     { "type": "text", "text": "Ta carte en dollars\ndepuis ton téléphone", "size": 60, "y": 0.59, "anim": "fade_in", "at": 0.9 }
+   ]},
+   { "id": "steps", "children": [
+     { "type": "badge", "number": 1, "label": "Inscris-toi", "y": 0.1, "at": { "word": "Un" } },
+     { "type": "badge", "number": 2, "label": "Recharge ta carte", "y": 0.1, "at": { "word": "Deux" } },
+     { "type": "badge", "number": 3, "label": "Copie et paie", "y": 0.1, "at": { "word": "Trois" } },
+     { "type": "phone", "y": 0.43, "scale": 0.84, "screens": [
+       { "from": { "word": "Un" }, "content": [
+          { "type": "field", "label": "Nom complet", "value": "Armel K." },
+          { "type": "field", "label": "Téléphone", "value": "+226 •• •• •• ••" },
+          { "type": "field", "label": "E-mail", "value": "armel@mail.com" },
+          { "type": "button", "text": "Créer mon compte", "then": { "text": "Compte créé", "color": "good", "after": 2.0 } } ] },
+       { "from": { "word": "Deux" }, "content": [
+          { "type": "panel", "title": "Montant", "value": "10 000 FCFA" },
+          { "type": "option", "name": "Orange Money", "color": "brand_a", "letter": "O", "selected": { "word": "Orange" } },
+          { "type": "option", "name": "Moov Money", "color": "brand_b", "letter": "M", "selected": { "word": "Moov" } },
+          { "type": "option", "name": "Autres opérateurs", "letter": "+", "selected": { "word": "bien" } },
+          { "type": "button", "text": "Recharger" },
+          { "type": "success", "text": "Carte rechargée", "subtext": "Solde disponible" } ] },
+       { "from": { "word": "Trois" }, "content": [
+          { "type": "card", "size": "small" },
+          { "type": "list_row", "title": "Numéro", "subtitle": "4532 •••• •••• 4821", "amount": "Copier", "then": "Copié" },
+          { "type": "list_row", "title": "Expiration", "subtitle": "12/29" },
+          { "type": "list_row", "title": "CVV", "subtitle": "•••" } ] }
+     ]}
+   ]},
+   { "id": "uses", "children": [
+     { "type": "card", "size": "large", "scale": 0.7, "y": 0.22 },
+     { "layout": "grid", "cols": 2, "gap": 150, "y": 0.43, "children": [
+       { "type": "chip", "text": "Netflix", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Netflix", "offset": -0.1 } },
+       { "type": "chip", "text": "Spotify", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Spotify", "offset": -0.1 } },
+       { "type": "chip", "text": "AliExpress", "ok": true, "size": 38, "anim": "pop", "at": { "word": "AliExpress", "offset": -0.1 } },
+       { "type": "chip", "text": "Amazon", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Amazon", "offset": -0.1 } },
+       { "type": "chip", "text": "Canva", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Canva", "offset": -0.1 } },
+       { "type": "chip", "text": "ChatGPT", "ok": true, "size": 38, "anim": "pop", "at": { "word": "ChatGPT", "offset": -0.1 } }
+     ]},
+     { "type": "chip", "text": "Pubs Facebook", "ok": true, "size": 38, "anim": "pop", "y": 0.66, "at": { "word": "pubs", "offset": -0.1 } }
+   ]},
+   { "id": "control", "children": [
+     { "type": "phone", "y": 0.42, "scale": 0.9, "screens": [ { "content": [
+       { "type": "panel", "title": "Solde", "value": "42,50 $", "pill": { "text": "En direct", "color": "good" } },
+       { "type": "list_row", "title": "Netflix", "subtitle": "Abonnement", "amount": "-15,99 $", "amount_color": "bad", "initial": "N", "at": 0.8 },
+       { "type": "list_row", "title": "Recharge", "subtitle": "Orange Money", "amount": "+20,00 $", "amount_color": "good", "initial": "R", "at": 1.35 },
+       { "type": "list_row", "title": "Spotify", "subtitle": "Abonnement", "amount": "-10,99 $", "amount_color": "bad", "initial": "S", "at": 1.9 },
+       { "type": "list_row", "title": "Canva", "subtitle": "Abonnement", "amount": "-14,99 $", "amount_color": "bad", "initial": "C", "at": 2.45 },
+       { "type": "list_row", "title": "AliExpress", "subtitle": "Achat", "amount": "-23,40 $", "amount_color": "bad", "initial": "A", "at": 3.0 }
+     ]}]}
+   ]},
+   { "id": "cta", "children": [
+     { "type": "text", "text": "EXEMPLE", "size": 140, "y": 0.31, "anim": "pop" },
+     { "type": "line", "width": 380, "color": "accent", "y": 0.375, "anim": "draw_line", "at": 0.3 },
+     { "type": "text", "text": "Ta carte pour payer\npartout en ligne", "size": 50, "bold": false, "color": "#DCE2F5", "y": 0.43, "anim": "fade_in", "at": 0.5 },
+     { "type": "button", "text": "Télécharge l'app", "size": 56, "anim": ["pop", "pulse"], "y": 0.54, "at": 0.8 },
+     { "type": "text", "text": "Lien en bio", "size": 42, "bold": false, "color": "#C8D0EB", "y": 0.61, "anim": "fade_in", "at": 1.2 }
+   ]}
+  ]
+}

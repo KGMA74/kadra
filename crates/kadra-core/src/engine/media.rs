@@ -1,10 +1,7 @@
 //! Médias du projet : import, proxies et vignettes.
 
 use super::*;
-use crate::{
-    scene::{self, Scene},
-    synth::{self, Sound},
-};
+use crate::synth::{self, Sound};
 
 /// Fichiers importables.
 pub const EXTENSIONS: [&str; 18] = [
@@ -77,55 +74,6 @@ impl Engine {
             .map_err(|_| Error::invalid("la fabrication du son a échoué"))??;
 
         self.save_media(&sound.name(), "wav", &wav).await
-    }
-
-    /// Dessine une scène animée à la taille et à la cadence du projet, en vidéo.
-    pub async fn create_scene(self: &Arc<Self>, name: &str, scene: Scene) -> Result<MediaItem> {
-        scene.validate()?;
-
-        let (session, dir, format) = {
-            let editor = lock(&self.editor);
-            let p = &editor.project;
-            (
-                editor.session,
-                editor.dir.clone(),
-                (p.width, p.height, p.fps),
-            )
-        };
-
-        let media_dir = dir.join(MEDIA_DIR);
-        tokio::fs::create_dir_all(&media_dir).await?;
-        let stem = format!("scene-{}", paths::sanitize_file_stem(name));
-        let target = paths::unique_path(&media_dir, &stem, "mp4");
-
-        // Le dessin occupe un cœur, ffmpeg encode en même temps.
-        let (sender, frames) = tokio::sync::mpsc::channel(4);
-        let (width, height, fps) = format;
-        let drawing = tokio::task::spawn_blocking(move || {
-            scene::render_frames(&scene, width, height, fps, |frame| {
-                sender.blocking_send(frame.to_vec()).is_ok()
-            })
-        });
-
-        let encoded = self.ffmpeg.encode_frames(&target, format, frames).await;
-        let drawn = drawing
-            .await
-            .map_err(|_| Error::invalid("le dessin de la scène a échoué"))?;
-
-        let result = match drawn.and(encoded) {
-            Ok(()) => {
-                let relative = Path::new(MEDIA_DIR).join(file_name(&target));
-                self.register_media(session, &dir, &relative, Origin::Ui)
-                    .await
-            }
-            Err(error) => Err(error),
-        };
-
-        if result.is_err() {
-            let _ = tokio::fs::remove_file(&target).await;
-        }
-
-        result
     }
 
     /// Écrit un fichier dans le dossier des médias et l'ajoute au projet.
@@ -222,7 +170,7 @@ impl Engine {
         Ok(Path::new(MEDIA_DIR).join(file_name(&target)))
     }
 
-    async fn register_media(
+    pub(super) async fn register_media(
         self: &Arc<Self>,
         session: u64,
         dir: &Path,
@@ -239,6 +187,7 @@ impl Engine {
             fps: info.fps,
             has_audio: info.has_audio,
             still: info.still,
+            transparent: info.transparent,
             cleaned_from: None,
             proxy_path: None,
             thumbnail_path: None,
@@ -317,7 +266,7 @@ impl Engine {
         let cache = Path::new(CACHE_DIR);
 
         // Une image peut être transparente par endroits, ce que le JPEG ignore.
-        let picture = if media.still && keeps_alpha(&media.path) {
+        let picture = if media.transparent || (media.still && keeps_alpha(&media.path)) {
             "png"
         } else {
             "jpg"
@@ -327,13 +276,21 @@ impl Engine {
             let relative = cache.join("thumbs").join(format!("{}.{picture}", media.id));
             let target = dir.join(&relative);
             tokio::fs::create_dir_all(dir.join(cache).join("thumbs")).await?;
-            let duration = if media.still { 0.0 } else { media.duration };
-            self.ffmpeg.thumbnail(&source, &target, duration).await?;
+            // Une scène commence souvent vide : sa vignette est prise plus loin.
+            let early = if media.transparent { 0.5 } else { 0.1 };
+            let time = if media.still {
+                0.0
+            } else {
+                (media.duration * early).min(1.0)
+            };
+            self.ffmpeg.thumbnail(&source, &target, time).await?;
             self.set_derived(session, media.id, |m| m.thumbnail_path = Some(relative));
         }
 
         let ext = match (media.still, media.has_video()) {
             (true, _) => picture,
+            // Le H.264 ignore la transparence.
+            (_, true) if media.transparent => "webm",
             (_, true) => "mp4",
             _ => "m4a",
         };
@@ -347,14 +304,7 @@ impl Engine {
             self.ffmpeg.still_proxy(&source, &partial).await
         } else {
             self.ffmpeg
-                .proxy(
-                    &source,
-                    &partial,
-                    media.has_video(),
-                    media.duration,
-                    cancel,
-                    on_progress,
-                )
+                .proxy(&source, &partial, media, cancel, on_progress)
                 .await
         };
 

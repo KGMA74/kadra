@@ -157,6 +157,9 @@ export interface MediaItem {
 
   /** Image fixe : `duration` n'est qu'une proposition. */
   still: boolean;
+
+  /** Vidéo en partie transparente. */
+  transparent?: boolean;
   proxy_path: string | null;
   thumbnail_path: string | null;
 }

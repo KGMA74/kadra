@@ -17,7 +17,7 @@ use tokio::{
 
 use tokio_util::sync::CancellationToken;
 
-use crate::{denoise, Error, Result};
+use crate::{denoise, model::MediaItem, Error, Result};
 
 const EXE: &str = std::env::consts::EXE_SUFFIX;
 pub const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
@@ -79,6 +79,8 @@ pub struct MediaInfo {
     pub fps: f64,
     pub has_audio: bool,
     pub still: bool,
+    /// Vidéo en partie transparente.
+    pub transparent: bool,
 }
 
 impl Ffmpeg {
@@ -240,12 +242,16 @@ impl Ffmpeg {
         &self,
         source: &Path,
         target: &Path,
-        has_video: bool,
-        duration: f64,
+        media: &MediaItem,
         cancel: &CancellationToken,
         on_progress: impl FnMut(f64),
     ) -> Result<()> {
-        let options = if has_video {
+        let options = if media.transparent {
+            "-map 0:v:0 -map 0:a:0? \
+             -vf scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)',setsar=1,format=yuva420p \
+             -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -row-mt 1 -b:v 0 -crf 36 -g 15 \
+             -auto-alt-ref 0 -c:a libopus -b:a 128k -ac 2"
+        } else if media.has_video() {
             "-map 0:v:0 -map 0:a:0? \
              -vf scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)',setsar=1,format=yuv420p \
              -c:v libx264 -preset veryfast -crf 27 -g 15 \
@@ -260,7 +266,7 @@ impl Ffmpeg {
             .chain([target.as_os_str()]);
 
         let cwd = target.parent().unwrap_or(Path::new("."));
-        self.run_with_progress(args, cwd, duration, cancel, on_progress)
+        self.run_with_progress(args, cwd, media.duration, cancel, on_progress)
             .await
     }
 
@@ -270,10 +276,10 @@ impl Ffmpeg {
             .await
     }
 
-    /// `duration` nul pour une image fixe, dans laquelle on ne peut pas chercher.
-    pub async fn thumbnail(&self, source: &Path, target: &Path, duration: f64) -> Result<()> {
-        let at = format!("{:.3}", (duration * 0.1).min(1.0));
-        let seek: &[&str] = if duration > 0.0 { &["-ss", &at] } else { &[] };
+    /// `time` nul pour une image fixe, dans laquelle on ne peut pas chercher.
+    pub async fn thumbnail(&self, source: &Path, target: &Path, time: f64) -> Result<()> {
+        let at = format!("{time:.3}");
+        let seek: &[&str] = if time > 0.0 { &["-ss", &at] } else { &[] };
         self.still_frame(source, target, seek, "scale=240:-2").await
     }
 
@@ -308,11 +314,13 @@ impl Ffmpeg {
         self.run(args).await.map(|_| ())
     }
 
-    /// Encode en H.264 des images RGBA reçues une à une (scènes dessinées par Kadra).
+    /// Encode des images RGBA reçues une à une (scènes dessinées par Kadra) : en H.264, ou
+    /// en PNG si elles sont transparentes.
     pub async fn encode_frames(
         &self,
         target: &Path,
         (width, height, fps): (u32, u32, u32),
+        transparent: bool,
         mut frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     ) -> Result<()> {
         let size = format!("{width}x{height}");
@@ -320,7 +328,12 @@ impl Ffmpeg {
         let input = [
             "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &size, "-r", &rate, "-i", "-",
         ];
-        let output = "-c:v libx264 -preset medium -crf 14 -pix_fmt yuv420p -movflags +faststart";
+        let output = if transparent {
+            // Sans perte, chaque image à part, et plus rapide à écrire que le ProRes.
+            "-c:v png -pred none -compression_level 1 -pix_fmt rgba"
+        } else {
+            "-c:v libx264 -preset medium -crf 14 -pix_fmt yuv420p -movflags +faststart"
+        };
 
         let mut child = Self::command(&self.ffmpeg)
             .stdin(Stdio::piped())
@@ -535,6 +548,7 @@ struct ProbeStream {
     width: Option<u32>,
     height: Option<u32>,
     avg_frame_rate: Option<String>,
+    pix_fmt: Option<String>,
     duration: Option<String>,
     #[serde(default)]
     disposition: ProbeDisposition,
@@ -609,7 +623,18 @@ fn parse_probe(json: &[u8], still: bool) -> Result<MediaInfo> {
             .unwrap_or(0.0),
         has_audio: audio.is_some() && !still,
         still,
+        transparent: !still
+            && video
+                .and_then(|v| v.pix_fmt.as_deref())
+                .is_some_and(has_alpha),
     })
+}
+
+/// Formats de pixels de ffmpeg qui portent la transparence.
+fn has_alpha(pix_fmt: &str) -> bool {
+    ["yuva", "gbrap", "rgba", "bgra", "argb", "abgr"]
+        .iter()
+        .any(|name| pix_fmt.starts_with(name))
 }
 
 fn parse_rate(rate: &str) -> Option<f64> {
@@ -648,6 +673,19 @@ mod tests {
             "format":{"duration":"61.2"}}"#;
         let info = parse_probe(json, false).unwrap();
         assert_eq!((info.width, info.duration, info.has_audio), (0, 61.2, true));
+    }
+
+    #[test]
+    fn probe_transparent_video() {
+        let probe = |pix_fmt: &str, still: bool| {
+            let json = format!(
+                r#"{{"streams":[{{"codec_type":"video","width":600,"height":600,"duration":"2",
+                "pix_fmt":"{pix_fmt}"}}]}}"#
+            );
+            parse_probe(json.as_bytes(), still).unwrap().transparent
+        };
+        assert!(probe("yuva444p12le", false) && probe("argb", false));
+        assert!(!probe("yuv420p", false) && !probe("rgba", true));
     }
 
     #[test]

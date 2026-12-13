@@ -11,7 +11,7 @@ use std::{
 
 use kadra_core::{
     command::Origin,
-    engine::{Event, Replacement, ShortSpec},
+    engine::{Event, Replacement, SceneOrder, ShortSpec},
     ffmpeg::Ffmpeg,
     intent::EditIntent,
     jobs::{Job, JobStatus},
@@ -611,13 +611,21 @@ async fn files_made_by_the_interface() {
     let music = engine.add_sound(music).await.unwrap();
     assert!((music.duration - 6.0).abs() < 0.02, "{}", music.duration);
 
-    let scene = serde_json::from_value(json!({
-        "duration": 1,
-        "background": "#102030",
-        "elements": [{ "type": "counter", "from": 0, "to": 100, "enter": "pop" }]
-    }))
-    .unwrap();
-    let scene = engine.create_scene("compteur", scene).await.unwrap();
+    let order = SceneOrder {
+        scene: json!({
+            "duration": 1,
+            "background": "#102030",
+            "elements": [{ "type": "counter", "from": 0, "to": 100, "enter": "pop" }]
+        }),
+        theme: None,
+        start: None,
+    };
+    let made = engine
+        .create_scene("compteur", order, Origin::Mcp)
+        .await
+        .unwrap();
+    assert!(made.clip_id.is_none());
+    let scene = made.media;
     assert!(scene.path.ends_with("scene-compteur.mp4"));
     assert!((scene.duration - 1.0).abs() < 0.05, "{}", scene.duration);
     assert_eq!((scene.width, scene.height), (1080, 1920));
@@ -625,6 +633,105 @@ async fn files_made_by_the_interface() {
     assert!(engine.add_media("emoji.exe", &bytes).await.is_err());
     assert!(engine.add_media("faux.png", b"rien").await.is_err());
     assert!(!dir.path().join("media/faux.png").exists());
+}
+
+/// Une scène se cale sur la voix, se pose sur la vidéo et la laisse voir autour.
+#[tokio::test(flavor = "multi_thread")]
+async fn transparent_scenes_lie_over_the_video() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    voice(&dir.path().join("voix.wav"));
+    let blue = "-f lavfi -i color=c=0x0000ff:s=540x960:r=30:d=3 -pix_fmt yuv420p -c:v libx264";
+    generate(
+        &dir.path().join("fond.mp4"),
+        &blue.split_whitespace().collect::<Vec<_>>(),
+    );
+    let engine = open(ffmpeg, dir.path());
+    engine.set_styles_file(dir.path().join("reglages/styles.json"));
+
+    let import = |path| engine.import_media(Path::new(path), Origin::Mcp);
+    let sound = import("voix.wav").await.unwrap().id;
+    let back = import("fond.mp4").await.unwrap().id;
+    edit(&engine, json!({"type": "add_clip", "media_id": sound}));
+    edit(&engine, json!({"type": "add_clip", "media_id": back}));
+
+    let cache = dir.path().join(".kadra/transcripts");
+    std::fs::create_dir_all(&cache).unwrap();
+    let transcript = json!({"language": "fr", "words": [
+        {"start": 0.2, "end": 0.5, "text": "Voici"},
+        {"start": 1.5, "end": 1.9, "text": "Orange,"},
+    ]});
+    std::fs::write(cache.join(format!("{sound}.json")), transcript.to_string()).unwrap();
+
+    let order = |theme: serde_json::Value| SceneOrder {
+        scene: json!({ "duration": 2, "children": [
+            { "type": "rect", "width": 0.5, "height": 0.5, "color": "vif", "anim": "fade_in",
+              "speed": 30, "at": { "word": "orange", "offset": -0.1 } }
+        ]}),
+        theme: Some(serde_json::from_value(theme).unwrap()),
+        start: Some(1.0),
+    };
+    assert!(engine
+        .create_scene("carre", order(json!("essai")), Origin::Mcp)
+        .await
+        .is_err());
+
+    let theme = json!({ "name": "Essai", "colors": { "vif": "#F5B700" } });
+    let made = engine
+        .create_scene("carre", order(theme), Origin::Mcp)
+        .await
+        .unwrap();
+    assert!(made.media.transparent && made.media.path.ends_with("scene-carre.mov"));
+    assert_eq!(made.words[0].at, 0.4);
+
+    // Posée au-dessus de la vidéo, à sa place.
+    let project = engine.state().project;
+    assert_eq!(project.tracks[1].name, "Scènes");
+    let clip = &project.tracks[1].clips[0];
+    assert_eq!((Some(clip.id), clip.start), (made.clip_id, 1.0));
+
+    let pixels = |png: Vec<u8>| {
+        let image = tiny_skia::Pixmap::decode_png(&png).unwrap();
+        let at = |x: f32, y: f32| {
+            let (w, h) = (image.width() as f32, image.height() as f32);
+            let p = image.pixel((x * w) as u32, (y * h) as u32).unwrap();
+            [p.red(), p.green(), p.blue()].map(i32::from)
+        };
+        (at(0.5, 0.5), at(0.1, 0.1))
+    };
+    let near = |a: [i32; 3], b: [i32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 8);
+
+    let (centre, corner) = pixels(engine.frame_png(1.2).await.unwrap());
+    assert!(
+        near(centre, [0, 0, 255]) && near(corner, [0, 0, 255]),
+        "{centre:?}"
+    );
+    let (centre, corner) = pixels(engine.frame_png(2.0).await.unwrap());
+    assert!(near(corner, [0, 0, 255]), "{corner:?}");
+    assert!(near(centre, [0xF5, 0xB7, 0]), "{centre:?}");
+
+    // L'aperçu garde la transparence.
+    wait_for_proxies(&engine).await;
+    let scene = engine.state().project.media[2].clone();
+    assert_eq!(scene.proxy_path.unwrap().extension().unwrap(), "webm");
+    assert_eq!(scene.thumbnail_path.unwrap().extension().unwrap(), "png");
+
+    // Le thème est retenu, et la place prise ouvre une autre piste.
+    let (sheet, times) = engine
+        .preview_scene(&order(json!("essai")), vec![0.1, 1.0])
+        .await
+        .unwrap();
+    let sheet = tiny_skia::Pixmap::decode_png(&sheet).unwrap();
+    assert_eq!((sheet.width(), sheet.height()), (405 * 2 + 6, 720));
+    assert_eq!(times.len(), 2);
+
+    engine
+        .create_scene("carre", order(json!("essai")), Origin::Mcp)
+        .await
+        .unwrap();
+    let project = engine.state().project;
+    let scenes = project.tracks.iter().filter(|t| t.name == "Scènes");
+    assert_eq!(scenes.count(), 2);
 }
 
 /// ffmpeg accepte chaque effet, chaque transition et chaque mouvement.

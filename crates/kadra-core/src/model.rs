@@ -328,6 +328,10 @@ pub struct MediaItem {
     #[serde(default)]
     pub still: bool,
 
+    /// Vidéo en partie transparente : elle se pose sur les autres.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub transparent: bool,
+
     /// Média dont celui-ci est la copie au son nettoyé : les paroles sont les mêmes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned_from: Option<Uuid>,

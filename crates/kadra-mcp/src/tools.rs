@@ -801,23 +801,69 @@ impl KadraServer {
     }
 
     #[tool(
+        description = "What create_scene can draw: elements (text, card, phone, chip, button, \
+                       counter, chart bars…), their settings, animations, themes, saved themes. \
+                       Read it once before composing a scene.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_primitives(&self) -> CallToolResult {
+        let work = async {
+            let mut catalogue = kadra_core::scene::catalogue();
+            let themes = self.engine.scene_themes()?;
+            let names: Vec<String> = themes.into_iter().map(|theme| theme.name).collect();
+            catalogue["saved_themes"] = json!(names);
+            Ok(catalogue)
+        };
+
+        self.run("list_primitives", "", false, work).await
+    }
+
+    #[tool(
         description = "Draw an animated scene as a video clip at the project's size and frame \
-                       rate, and add it to the media: titles, rolling numbers, bar charts, \
-                       progress rings, timelines, lists, simple diagrams. Elements enter, move \
-                       and leave on their own. Returns the media item: place it with add_clip \
-                       (a full-screen scene goes on the video track), then check it with \
-                       get_frame. Keep text large: the video is seen on a phone."
+                       rate: titles, bank cards, phone screens, lists, buttons, rolling numbers, \
+                       charts. Read list_primitives first and check the look with \
+                       preview_scene. Example: {\"layout\": \"stack\", \"y\": 0.2, \"children\": \
+                       [{\"type\": \"text\", \"text\": \"Why?\", \"anim\": \"pop\"}, {\"type\": \
+                       \"chip\", \"text\": \"No fees\", \"ok\": true, \"at\": {\"word\": \"fees\", \
+                       \"offset\": -0.1}}]}. Transparent by default: it lies over the edit. With \
+                       start, it is placed there on a « Scènes » track and can follow the words \
+                       of the voice; without, place the returned media with add_clip. Keep text \
+                       large, and above the captions: the video is seen on a phone."
     )]
     async fn create_scene(&self, Parameters(args): Parameters<CreateSceneArgs>) -> CallToolResult {
-        let summary = format!("{} ({} s)", args.name, args.scene.duration);
-        let work = async {
-            let scene = serde_json::from_value(serde_json::to_value(&args.scene)?)?;
-            self.engine.create_scene(&args.name, scene).await
+        let summary = match args.scene.start {
+            Some(start) => format!("{} (à {start:.2} s)", args.name),
+            None => args.name.clone(),
         };
+        let work = self
+            .engine
+            .create_scene(&args.name, args.scene.into(), Origin::Mcp);
 
         self.run("create_scene", summary, true, work).await
     }
 
+    #[tool(
+        description = "Pictures of a scene side by side, without adding anything to the project: \
+                       same scene, theme and start as create_scene. Cheap: use it to adjust the \
+                       layout before create_scene.",
+        annotations(read_only_hint = true)
+    )]
+    async fn preview_scene(
+        &self,
+        Parameters(args): Parameters<PreviewSceneArgs>,
+    ) -> CallToolResult {
+        let order = args.scene.into();
+        let sheet = self.engine.preview_scene(&order, args.times).await;
+        let content = sheet.map(|(png, times)| {
+            let times: Vec<String> = times.iter().map(|t| format!("{t:.2} s")).collect();
+            vec![
+                ContentBlock::text(times.join(", ")),
+                ContentBlock::image(BASE64_STANDARD.encode(png), "image/png"),
+            ]
+        });
+
+        self.report("preview_scene", String::new(), false, content)
+    }
     #[tool(
         description = "Cut moments out of a long video and make each one a new vertical short: \
                        a project of its own, in the shorts folder of this project, holding only \

@@ -152,6 +152,7 @@ mod tests {
             fps: 30.0,
             has_audio: false,
             still: false,
+            transparent: false,
             cleaned_from: None,
             proxy_path: None,
             thumbnail_path: None,

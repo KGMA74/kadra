@@ -20,6 +20,8 @@ correct it with fix_transcript before add_captions.
 state has to be valid) and cut_ranges to remove passages from the whole timeline.
 - Check the visual result with get_frames, and the balance of voice and music with \
 analyze_mix.
+- create_scene draws titles, cards, phone screens and charts over the edit, timed on the words \
+of the voice: read list_primitives first.
 - If the picture already holds text or an interface, call add_captions with avoid_overlap.
 - import_media and export may wait for the user's approval in the app. Never ask again after \
 a refusal.";
