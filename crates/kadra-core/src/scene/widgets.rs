@@ -8,7 +8,7 @@ use super::{
     motion::ease,
     pen::{blend, ellipse_in_plate, faded, plate, rounded, Ink, Kit, Pen, Rgba, Shadow, WHITE},
     solid::GOLD,
-    Align, CardSize, Cvv, Element, NamedSize, Pill, Shape, Switch, Then,
+    Align, CardSize, Cvv, Element, NamedSize, Photo, Pill, Shape, Switch, Then,
 };
 
 /// Écran d'un téléphone et corps autour.
@@ -189,7 +189,10 @@ pub(super) fn draw(pen: &mut Pen, element: &Element, now: Moment) {
             card_back(pen, &element.shape, w, h);
         }
 
-        Shape::CoinFace { text, size } => coin(pen, text, *size, own.unwrap_or(GOLD)),
+        Shape::CoinFace { text, size, logo } => {
+            let logo = logo.as_deref().and_then(|name| kit.files.picture(name));
+            coin(pen, (text, logo), *size, own.unwrap_or(GOLD));
+        }
 
         Shape::Stamp { text, size } => {
             let ink = kit.bold(*size, color("bad"));
@@ -419,7 +422,7 @@ fn card_body(pen: &mut Pen, own: Option<Rgba>, (w, h): (f32, f32), lifted: bool)
 }
 
 /// Face d'une pièce : un rebord, un creux, et le signe frappé au milieu.
-fn coin(pen: &mut Pen, text: &str, size: f32, color: Rgba) {
+fn coin(pen: &mut Pen, (text, logo): (&str, Option<&Photo>), size: f32, color: Rgba) {
     const BLACK: Rgba = [0, 0, 0, 255];
     let half = size / 2.0;
     let disc = |radius: f32| PathBuilder::from_circle(0.0, 0.0, radius);
@@ -434,6 +437,11 @@ fn coin(pen: &mut Pen, text: &str, size: f32, color: Rgba) {
         (top, blend(color, WHITE, 0.12)),
         (bottom, blend(color, BLACK, 0.1)),
     );
+
+    if let Some(logo) = logo {
+        pen.photo(logo, (size * 0.56, size * 0.56), 0.0, false);
+        return;
+    }
 
     let mut ink = pen.kit.bold(size * 0.5, color).fit(text, size * 0.6);
     let step = size * 0.008;
@@ -450,7 +458,11 @@ fn coin(pen: &mut Pen, text: &str, size: f32, color: Rgba) {
 /// Dos d'une carte : piste magnétique, signature et cryptogramme.
 fn card_back(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
     let Shape::CardBack {
-        brand, cvv, label, ..
+        brand,
+        cvv,
+        label,
+        logo,
+        ..
     } = shape
     else {
         return;
@@ -490,12 +502,25 @@ fn card_back(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
         Some(brand) => brand.clone(),
         None => kit.theme.brand().to_uppercase(),
     };
-    let ink = kit.bold(0.05 * w, WHITE).fit(&name, 0.4 * w);
-    pen.centred(&name, ink, 0.93 * w, 0.84 * h, Align::Right);
+    if let Some(photo) = logo.as_deref().and_then(|name| kit.files.picture(name)) {
+        let (wide, tall) = logo_size(photo, (0.4 * w, 0.16 * h));
+        pen.moved(0.93 * w - wide / 2.0, 0.84 * h)
+            .photo(photo, (wide, tall), 0.0, false);
+    } else {
+        let ink = kit.bold(0.05 * w, WHITE).fit(&name, 0.4 * w);
+        pen.centred(&name, ink, 0.93 * w, 0.84 * h, Align::Right);
+    }
     if let Some(label) = label {
         let ink = kit.medium(0.03 * w, PALE).fit(label, 0.44 * w);
         pen.centred(label, ink, 0.07 * w, 0.84 * h, Align::Left);
     }
+}
+
+/// Plus grande taille d'un logo dans cette place, sans le déformer.
+fn logo_size(photo: &Photo, room: (f32, f32)) -> (f32, f32) {
+    let (w, h) = photo.size();
+    let scale = (room.0 / w).min(room.1 / h);
+    (w * scale, h * scale)
 }
 
 /// Face avant d'une carte bancaire de largeur `w`.
@@ -506,6 +531,7 @@ fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
         expiry,
         currency,
         label,
+        logo,
         ..
     } = shape
     else {
@@ -524,6 +550,12 @@ fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
     pen.fill(disc, faded(WHITE, 0.055));
 
     let mut pen = pen.moved(-w / 2.0, -h / 2.0);
+    let logo = logo.as_deref().and_then(|name| kit.files.picture(name));
+    if let Some(photo) = logo {
+        let (wide, tall) = logo_size(photo, (0.5 * w, 0.2 * h));
+        pen.moved(0.07 * w + wide / 2.0, 0.17 * h)
+            .photo(photo, (wide, tall), 0.0, false);
+    }
 
     // Les hauteurs de la maquette sont celles du haut des lettres.
     let mut write = |text: &str, ink: Ink, x: f32, top: f32, align: Align| {
@@ -534,8 +566,10 @@ fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
         Some(brand) => brand.clone(),
         None => kit.theme.brand().to_uppercase(),
     };
-    let ink = kit.bold(0.068 * w, WHITE).fit(&name, 0.6 * w);
-    write(&name, ink, 0.07, 0.1, Align::Left);
+    if logo.is_none() {
+        let ink = kit.bold(0.068 * w, WHITE).fit(&name, 0.6 * w);
+        write(&name, ink, 0.07, 0.1, Align::Left);
+    }
 
     if let Some(currency) = currency {
         let ink = kit

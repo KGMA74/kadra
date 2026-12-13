@@ -158,6 +158,17 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 - [x] `scene3d` : plusieurs objets devant la même caméra, qui se cachent et posent leur ombre sur le même sol
 - [ ] Essayer les objets en volume sur macOS et Linux
 
+### 3D, niveau 3 : n'importe quel objet, décrit par Claude
+- [x] `mesh` : points et triangles calculés, vus des deux côtés, arêtes douces lissées
+- [x] `box`, `sphere`, `cylinder`, `cone`, `torus`, `lathe` (profil qui tourne)
+- [x] `sweep` : profil le long d'un chemin ; `draw_along` le construit, `follow_path` le parcourt
+- [x] `extrude` : logo en volume depuis un SVG, chaque tracé avec sa couleur
+- [x] `object` : plusieurs formes assemblées qui bougent ensemble
+- [x] Matières `plastic`, `glass`, `metal`, `matte` et `light` (un point qui luit)
+- [x] `image` : vraies images du projet, à plat, sur un panneau, ou à la place du nom d'une carte (`logo`)
+- [ ] Arêtes adoucies sur les tracés extrudés
+- [ ] Importer un fichier `.glb`, si une forme décrite ne suffit pas un jour
+
 ## 21. Dans l'interface aussi
 Ce que seul Claude pouvait faire par le MCP.
 - [x] Corriger des mots dans les paroles, partout si besoin ; les sous-titres concernés suivent

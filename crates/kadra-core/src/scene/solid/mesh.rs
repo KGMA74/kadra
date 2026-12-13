@@ -1,28 +1,15 @@
-//! Formes en volume : plaques épaisses aux bords adoucis, et texte extrudé.
+//! Triangles d'une forme en volume, et plaques épaisses aux bords adoucis.
 //!
 //! x va vers la droite, y vers le bas, z vers la caméra. Chaque forme est centrée sur
 //! l'origine.
 
 use std::{f32::consts::FRAC_PI_2, ops::Range};
 
-use lyon_tessellation::{
-    geom::point,
-    path::{iterator::PathIterator, Path, PathEvent},
-    BuffersBuilder, FillOptions, FillTessellator, FillVertex, VertexBuffers,
-};
-use tiny_skia::PathSegment;
-
-use crate::{Error, Result};
+use super::{super::pen::Rgba, vector::unit};
 
 /// Segments d'un quart de cercle, et anneaux d'un bord adouci.
 const CORNER: usize = 14;
 const BEVEL: usize = 4;
-
-/// Les courbes d'une lettre s'écartent au plus d'autant de leur tracé.
-const TOLERANCE: f32 = 0.25;
-
-/// En dessous de cet angle, deux côtés d'une lettre forment une courbe et non une arête.
-const SMOOTH: f32 = 0.82;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vertex {
@@ -30,17 +17,27 @@ pub struct Vertex {
     pub normal: [f32; 3],
 }
 
-/// Triangles d'une forme. L'avant et l'arrière portent une image, la tranche une couleur.
+/// Triangles d'une forme.
 #[derive(Debug, Default)]
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    pub layers: Vec<Layer>,
+
+    /// Demi-taille dans chaque sens.
+    pub reach: [f32; 3],
+}
+
+/// Morceau d'une seule couleur, par les plages de ses triangles. L'avant et l'arrière peuvent
+/// porter une image ; une forme sans faces plates n'a que sa tranche.
+#[derive(Debug, Clone, Default)]
+pub struct Layer {
     pub front: Range<u32>,
     pub back: Range<u32>,
     pub side: Range<u32>,
 
-    /// Demi-taille dans chaque sens.
-    pub reach: [f32; 3],
+    /// Absente : celle de l'objet.
+    pub color: Option<Rgba>,
 }
 
 /// Plaque aux coins arrondis.
@@ -91,10 +88,32 @@ impl Mesh {
             .collect();
         profile.extend(behind);
 
-        mesh.front = mesh.lid(&outline, bevel, depth);
-        mesh.back = mesh.lid(&outline, bevel, -depth);
-        mesh.side = mesh.band(&outline, &profile, plate.reeded);
+        let layer = Layer {
+            front: mesh.lid(&outline, bevel, depth),
+            back: mesh.lid(&outline, bevel, -depth),
+            side: mesh.band(&outline, &profile, plate.reeded),
+            color: None,
+        };
+        mesh.layers.push(layer);
         mesh
+    }
+
+    /// Ajoute une autre forme, à sa place.
+    pub fn join(&mut self, other: Self) {
+        let (points, first) = (self.vertices.len() as u32, self.indices.len() as u32);
+        self.vertices.extend(other.vertices);
+        self.indices
+            .extend(other.indices.iter().map(|i| i + points));
+
+        let moved = |range: Range<u32>| range.start + first..range.end + first;
+        self.layers
+            .extend(other.layers.into_iter().map(|layer| Layer {
+                front: moved(layer.front),
+                back: moved(layer.back),
+                side: moved(layer.side),
+                color: layer.color,
+            }));
+        self.reach = [0, 1, 2].map(|i| self.reach[i].max(other.reach[i]));
     }
 
     /// Face plate, en éventail : le contour est convexe.
@@ -160,114 +179,6 @@ impl Mesh {
 
         first..self.indices.len() as u32
     }
-
-    /// Lettres épaisses, à partir de leur tracé.
-    pub fn letters(path: &tiny_skia::Path, thickness: f32) -> Result<Self> {
-        let depth = thickness.max(0.5) / 2.0;
-        let bounds = path.bounds();
-        let reach = |a: f32, b: f32| a.abs().max(b.abs());
-        let mut mesh = Self {
-            reach: [
-                reach(bounds.left(), bounds.right()),
-                reach(bounds.top(), bounds.bottom()),
-                depth,
-            ],
-            ..Self::default()
-        };
-
-        let path = lyon_path(path);
-        let mut flat: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
-        FillTessellator::new()
-            .tessellate_path(
-                &path,
-                &FillOptions::non_zero().with_tolerance(TOLERANCE),
-                &mut BuffersBuilder::new(&mut flat, |v: FillVertex| v.position().to_array()),
-            )
-            .map_err(|error| Error::invalid(format!("texte impossible à extruder : {error}")))?;
-
-        mesh.front = mesh.sheet(&flat, depth);
-        mesh.back = mesh.sheet(&flat, -depth);
-        mesh.side = mesh.walls(&path, depth);
-        Ok(mesh)
-    }
-
-    fn sheet(&mut self, flat: &VertexBuffers<[f32; 2], u32>, z: f32) -> Range<u32> {
-        let first = self.indices.len() as u32;
-        let base = self.vertices.len() as u32;
-
-        self.vertices.extend(flat.vertices.iter().map(|p| Vertex {
-            position: [p[0], p[1], z],
-            normal: [0.0, 0.0, z.signum()],
-        }));
-
-        for triangle in flat.indices.chunks_exact(3) {
-            let [a, b, c] = [0, 1, 2].map(|i| triangle[i] as usize);
-            let (p, q, r) = (flat.vertices[a], flat.vertices[b], flat.vertices[c]);
-            let area = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-
-            // Même sens pour tous : c'est lui qui dit quel côté se voit.
-            let [a, b, c] = [a, b, c].map(|i| base + i as u32);
-            let ordered = (area > 0.0) == (z > 0.0);
-            self.indices
-                .extend(if ordered { [a, b, c] } else { [a, c, b] });
-        }
-
-        first..self.indices.len() as u32
-    }
-
-    fn walls(&mut self, path: &Path, depth: f32) -> Range<u32> {
-        let first = self.indices.len() as u32;
-        let contours = contours(path);
-
-        // Les contours extérieurs tournent tous dans un sens, les trous dans l'autre.
-        let total: f32 = contours.iter().map(|c| signed_area(c)).sum();
-        let side = if total >= 0.0 { 1.0 } else { -1.0 };
-
-        for points in &contours {
-            let count = points.len();
-            let normals: Vec<[f32; 2]> = (0..count)
-                .map(|i| {
-                    let (a, b) = (points[i], points[(i + 1) % count]);
-                    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-                    let long = dx.hypot(dy).max(1e-6);
-                    [side * dy / long, -side * dx / long]
-                })
-                .collect();
-
-            for i in 0..count {
-                let own = normals[i];
-                let joined = |other: [f32; 2]| {
-                    if own[0] * other[0] + own[1] * other[1] > SMOOTH {
-                        unit([own[0] + other[0], own[1] + other[1], 0.0])
-                    } else {
-                        [own[0], own[1], 0.0]
-                    }
-                };
-                let start = joined(normals[(i + count - 1) % count]);
-                let end = joined(normals[(i + 1) % count]);
-
-                let base = self.vertices.len() as u32;
-                let (a, b) = (points[i], points[(i + 1) % count]);
-                for (p, normal) in [(a, start), (b, end)] {
-                    for z in [depth, -depth] {
-                        self.vertices.push(Vertex {
-                            position: [p[0], p[1], z],
-                            normal,
-                        });
-                    }
-                }
-
-                let quad = if side > 0.0 {
-                    [0, 1, 2, 2, 1, 3]
-                } else {
-                    [0, 2, 1, 2, 3, 1]
-                };
-                self.indices.extend(quad.map(|i| base + i));
-            }
-        }
-
-        first..self.indices.len() as u32
-    }
 }
 
 /// Contour d'un rectangle arrondi, dans le sens des aiguilles d'une montre à l'écran.
@@ -289,97 +200,33 @@ fn outline(w: f32, h: f32, radius: f32, steps: usize) -> Vec<Edge> {
         .collect()
 }
 
-fn unit(v: [f32; 3]) -> [f32; 3] {
-    let long = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
-    v.map(|c| c / long)
-}
-
-fn lyon_path(path: &tiny_skia::Path) -> Path {
-    let mut builder = Path::builder();
-    let mut open = false;
-
-    for segment in path.segments() {
-        match segment {
-            PathSegment::MoveTo(p) => {
-                if open {
-                    builder.end(true);
-                }
-                builder.begin(point(p.x, p.y));
-                open = true;
-            }
-            PathSegment::LineTo(p) => {
-                builder.line_to(point(p.x, p.y));
-            }
-            PathSegment::QuadTo(a, p) => {
-                builder.quadratic_bezier_to(point(a.x, a.y), point(p.x, p.y));
-            }
-            PathSegment::CubicTo(a, b, p) => {
-                builder.cubic_bezier_to(point(a.x, a.y), point(b.x, b.y), point(p.x, p.y));
-            }
-            PathSegment::Close => {
-                if open {
-                    builder.end(true);
-                }
-                open = false;
-            }
-        }
-    }
-    if open {
-        builder.end(true);
-    }
-
-    builder.build()
-}
-
-/// Contours d'un tracé, courbes découpées en segments.
-fn contours(path: &Path) -> Vec<Vec<[f32; 2]>> {
-    let mut all: Vec<Vec<[f32; 2]>> = Vec::new();
-
-    for event in path.iter().flattened(TOLERANCE) {
-        match event {
-            PathEvent::Begin { at } => all.push(vec![at.to_array()]),
-            PathEvent::Line { to, .. } => {
-                if let Some(points) = all.last_mut() {
-                    points.push(to.to_array());
-                }
-            }
-            _ => {}
-        }
-    }
-
-    for points in &mut all {
-        let near = |a: &mut [f32; 2], b: &mut [f32; 2]| {
-            (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3
-        };
-        points.dedup_by(near);
-        if points.len() > 1 {
-            let (mut first, mut last) = (points[0], points[points.len() - 1]);
-            if near(&mut first, &mut last) {
-                points.pop();
-            }
-        }
-    }
-
-    all.retain(|points| points.len() > 2);
-    all
-}
-
-fn signed_area(points: &[[f32; 2]]) -> f32 {
-    let next = points.iter().cycle().skip(1);
-    points
-        .iter()
-        .zip(next)
-        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
-        .sum::<f32>()
-        / 2.0
-}
-
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
+    /// Chaque arête est partagée par deux triangles, comparés par position.
+    pub fn is_closed(mesh: &Mesh) {
+        let mut edges = std::collections::HashMap::new();
+        let key = |i: u32| {
+            mesh.vertices[i as usize]
+                .position
+                .map(|v| (v * 50.0).round() as i32)
+        };
+        for t in mesh.indices.chunks_exact(3) {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let (a, b) = (key(a), key(b));
+                if a != b {
+                    *edges.entry((a, b)).or_insert(0) += 1;
+                }
+            }
+        }
+        for ((a, b), count) in &edges {
+            assert_eq!(edges.get(&(*b, *a)), Some(count), "{a:?} {b:?}");
+        }
+    }
+
     /// Chaque triangle regarde du même côté que ses normales, donc vers l'extérieur.
-    fn faces_outwards(mesh: &Mesh) {
+    pub fn faces_outwards(mesh: &Mesh) {
         for triangle in mesh.indices.chunks_exact(3) {
             let [a, b, c] = [0, 1, 2].map(|i| mesh.vertices[triangle[i] as usize]);
             let side = |p: Vertex| [0, 1, 2].map(|i| p.position[i] - a.position[i]);
@@ -420,24 +267,7 @@ mod tests {
             let mesh = Mesh::plate(plate);
             faces_outwards(&mesh);
 
-            // Chaque arête est partagée par deux triangles, comparés par position.
-            let mut edges = std::collections::HashMap::new();
-            let key = |i: u32| {
-                mesh.vertices[i as usize]
-                    .position
-                    .map(|v| (v * 100.0).round() as i32)
-            };
-            for t in mesh.indices.chunks_exact(3) {
-                for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-                    let (a, b) = (key(a), key(b));
-                    if a != b {
-                        *edges.entry((a, b)).or_insert(0) += 1;
-                    }
-                }
-            }
-            for ((a, b), count) in &edges {
-                assert_eq!(edges.get(&(*b, *a)), Some(count), "{a:?} {b:?}");
-            }
+            is_closed(&mesh);
 
             let most = |axis: usize| {
                 let all = mesh.vertices.iter().map(|v| v.position[axis]);
@@ -446,35 +276,5 @@ mod tests {
             assert!((most(0) - plate.width / 2.0).abs() < 0.01);
             assert!((most(2) - plate.thickness / 2.0).abs() < 0.01);
         }
-    }
-
-    #[test]
-    fn letters_keep_their_holes() {
-        // Un carré percé : le trou tourne dans l'autre sens.
-        let mut path = tiny_skia::PathBuilder::new();
-        for points in [
-            [(-50.0, -50.0), (50.0, -50.0), (50.0, 50.0), (-50.0, 50.0)],
-            [(-20.0, -20.0), (-20.0, 20.0), (20.0, 20.0), (20.0, -20.0)],
-        ] {
-            path.move_to(points[0].0, points[0].1);
-            points[1..].iter().for_each(|(x, y)| path.line_to(*x, *y));
-            path.close();
-        }
-        let mesh = Mesh::letters(&path.finish().unwrap(), 20.0).unwrap();
-        faces_outwards(&mesh);
-
-        let area: f32 = mesh.indices[mesh.front.start as usize..mesh.front.end as usize]
-            .chunks_exact(3)
-            .map(|t| {
-                let points = [0, 1, 2].map(|i| {
-                    let p = mesh.vertices[t[i] as usize].position;
-                    [p[0], p[1]]
-                });
-                signed_area(&points).abs()
-            })
-            .sum();
-        assert!((area - 8400.0).abs() < 1.0, "{area}");
-        assert_eq!(mesh.side.len(), 8 * 6);
-        assert_eq!(mesh.reach, [50.0, 50.0, 10.0]);
     }
 }

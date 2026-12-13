@@ -2,17 +2,31 @@
 
 use tiny_skia::Transform;
 
-use super::{super::space::Space, camera::View, gpu::Mat4, Solid};
+use super::{super::space::Space, build::Solid, camera::View, gpu::Mat4};
 
 /// Vers où tombent les ombres sur le sol.
 const FALL: [f32; 3] = [0.1, 1.0, -0.16];
 
 /// Place d'un objet dans la scène.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Placed {
     pub at: [f32; 3],
     pub space: Space,
     pub scale: f32,
+
+    /// Ce dont il fait partie : il bouge avec.
+    pub within: Option<Box<Placed>>,
+}
+
+impl Default for Placed {
+    fn default() -> Self {
+        Self {
+            at: [0.0; 3],
+            space: Space::default(),
+            scale: 1.0,
+            within: None,
+        }
+    }
 }
 
 impl Placed {
@@ -24,7 +38,20 @@ impl Placed {
             [x, y, z, 0.0]
         };
         let [x, y, z] = self.at;
-        [column(0), column(1), column(2), [x, y, z, 1.0]]
+        let own = [column(0), column(1), column(2), [x, y, z, 1.0]];
+        match &self.within {
+            Some(within) => product(&within.model(), &own),
+            None => own,
+        }
+    }
+
+    /// Angle parcouru jusqu'à une autre place.
+    pub fn turned(&self, other: &Self) -> f32 {
+        let own = self.space.distance(&other.space);
+        match (&self.within, &other.within) {
+            (Some(a), Some(b)) => own + a.turned(b),
+            _ => own,
+        }
     }
 
     pub fn between(a: &Self, b: &Self, part: f32) -> Self {
@@ -33,6 +60,10 @@ impl Placed {
             at: [0, 1, 2].map(|i| mix(a.at[i], b.at[i])),
             space: a.space.towards(&b.space, part),
             scale: mix(a.scale, b.scale),
+            within: match (&a.within, &b.within) {
+                (Some(a), Some(b)) => Some(Box::new(Self::between(a, b, part))),
+                _ => None,
+            },
         }
     }
 }

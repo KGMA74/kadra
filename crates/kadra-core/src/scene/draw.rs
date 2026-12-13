@@ -16,7 +16,7 @@ use super::{
     space::{CastShadow, Space, Standing, Texture, Transform3d},
     timing::{At, Switch},
     widgets::{self, Moment, CONTENT, SCREEN},
-    Align, Element, Grow, Layout, Scene, Screen, Shape,
+    Align, Element, Fit, Grow, Layout, Photo, Scene, Screen, Shape,
 };
 use crate::{Error, Result};
 
@@ -228,6 +228,7 @@ fn is_simple(element: &Element) -> bool {
             | Shape::Counter { .. }
             | Shape::Rect { .. }
             | Shape::Circle { .. }
+            | Shape::Image { .. }
             | Shape::Line { .. }
     )
 }
@@ -255,6 +256,21 @@ struct Slot {
 
 impl<'a> Canvas<'a> {
     fn new(scene: &'a Scene, width: u32, height: u32) -> Result<Self> {
+        let wanted = scene.wanted();
+        let missing = wanted
+            .pictures
+            .iter()
+            .find(|name| !scene.files.pictures.contains_key(*name))
+            .or(wanted
+                .drawings
+                .iter()
+                .find(|name| !scene.files.drawings.contains_key(*name)));
+        if let Some(name) = missing {
+            return Err(Error::invalid(format!(
+                "fichier introuvable dans le projet : {name}"
+            )));
+        }
+
         let mut fonts = Vec::new();
         collect_fonts(&scene.root, &mut fonts);
 
@@ -269,7 +285,7 @@ impl<'a> Canvas<'a> {
 
         Ok(Self {
             scene,
-            kit: Kit::new(&scene.theme, fonts.into_iter())?,
+            kit: Kit::new(&scene.theme, &scene.files, fonts.into_iter())?,
             width,
             height,
             unit: width.min(height) as f32 / 1080.0,
@@ -287,6 +303,14 @@ impl<'a> Canvas<'a> {
         }
         let gpu = Gpu::shared()?;
         Ok(self.gpu.get_or_init(|| gpu))
+    }
+
+    /// Dessin SVG lu dans le projet.
+    pub(super) fn drawing(&self, name: &str) -> Result<&str> {
+        let drawing = self.scene.files.drawings.get(name);
+        drawing
+            .map(AsRef::as_ref)
+            .ok_or_else(|| Error::invalid(format!("fichier introuvable dans le projet : {name}")))
     }
 
     /// Forme en volume d'un élément, calculée une fois par scène.
@@ -394,7 +418,7 @@ impl<'a> Canvas<'a> {
             return self.stage(&mut pen, element, area, t);
         }
         if let (true, Some(space)) = (element.is_solid(), pose.space) {
-            return self.solid(&mut pen, element, space, area, t);
+            return self.solid(&mut pen, element, (pose, space), area, t);
         }
         if let Some(space) = pose.space {
             return self.stand(&mut pen, element, (pose, space), slot, area, t);
@@ -512,6 +536,7 @@ impl<'a> Canvas<'a> {
             Shape::Card { .. }
             | Shape::CardBack { .. }
             | Shape::CoinFace { .. }
+            | Shape::Image { .. }
             | Shape::Chip { .. }
             | Shape::Badge { .. }
             | Shape::Stamp { .. }
@@ -774,6 +799,36 @@ impl<'a> Canvas<'a> {
             Shape::Solid { front, .. } => self.natural(front, area),
             Shape::Board { width, height, .. } => (length(*width, area), length(*height, area)),
             Shape::Scene3d { .. } => area.frame,
+            Shape::Form { form, .. } => form.extent(|value| length(value, area)),
+            Shape::Object { children } => children
+                .iter()
+                .map(|child| self.size(child, area))
+                .fold((0.0, 0.0), |(w, h), (cw, ch)| (w.max(cw), h.max(ch))),
+            Shape::Image {
+                file,
+                width,
+                height,
+                ..
+            } => {
+                let (w, h) = self
+                    .scene
+                    .files
+                    .picture(file)
+                    .map_or((1.0, 1.0), Photo::size);
+                // Un seul côté donné : l'image garde ses proportions.
+                match (width, height) {
+                    (Some(width), Some(height)) => (length(*width, area), length(*height, area)),
+                    (None, Some(height)) => {
+                        let tall = length(*height, area);
+                        (tall * w / h, tall)
+                    }
+                    (width, None) => {
+                        let usual = if area.on_screen { CONTENT } else { 0.4 };
+                        let wide = length(width.unwrap_or(usual), area);
+                        (wide, wide * h / w)
+                    }
+                }
+            }
             Shape::Counter {
                 from,
                 to,
@@ -883,6 +938,15 @@ impl<'a> Canvas<'a> {
                 match stroke {
                     Some(stroke) => pen.stroke(path, color, length(*stroke, area)),
                     None => pen.fill(path, color),
+                }
+            }
+
+            Shape::Image {
+                file, radius, fit, ..
+            } => {
+                if let Some(photo) = self.scene.files.picture(file) {
+                    let size = self.natural(element, area);
+                    pen.photo(photo, size, length(*radius, area), *fit == Fit::Cover);
                 }
             }
 

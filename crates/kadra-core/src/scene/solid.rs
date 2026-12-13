@@ -4,31 +4,51 @@
 //! Leurs faces sont dessinées à plat comme le reste, puis posées sur des formes que la carte
 //! graphique éclaire. Le résultat revient se placer dans le dessin, à son rang.
 
-use std::sync::Arc;
-
 use serde::Deserialize;
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
 use super::{
-    draw::{length, Area, Canvas},
+    draw::{Area, Canvas},
     motion::Pose,
-    pen::{blend, soften, Pen, Rgba},
-    space::{Space, Texture, Transform3d},
+    pen::{soften, Pen, Rgba},
+    space::{Space, Transform3d},
     Element, Shape,
 };
 use crate::{Error, Result};
 
+mod build;
 pub mod camera;
+pub mod curve;
+mod form;
 pub mod gpu;
+mod halo;
 pub mod mesh;
+mod outline;
 mod project;
+mod surface;
+mod svg;
+mod vector;
 
+pub use build::Material;
 pub use camera::{Camera, Move, MoveKind};
+pub use form::{Form, MAX_PATH};
+pub use svg::MAX_LENGTH as MAX_DRAWING;
 
+use build::Solid;
 use camera::View;
 use gpu::{Item, Mat4, Part};
-use mesh::{Mesh, Plate};
 use project::{flattened, framed, joined, product, projection, window, Moment, Placed, Window};
+use vector::{length, sub};
+
+/// Ce qu'on dessine des objets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    Lit,
+    /// Leur silhouette, sans ceux qui éclairent.
+    Shadow,
+    /// La lumière seule de ceux qui éclairent.
+    Glow,
+}
 
 /// Couleur d'une pièce.
 pub(super) const GOLD: Rgba = [232, 186, 78, 255];
@@ -76,61 +96,6 @@ impl Default for Ground {
     }
 }
 
-/// Façon dont une matière prend la lumière.
-#[derive(Clone, Copy)]
-struct Finish {
-    ambient: f32,
-    diffuse: f32,
-    gloss: f32,
-    sharpness: f32,
-    metal: f32,
-}
-
-/// De face, la somme vaut 1 : les couleurs du dessin sont gardées.
-const PLASTIC: Finish = Finish {
-    ambient: 0.62,
-    diffuse: 0.5,
-    gloss: 0.4,
-    sharpness: 48.0,
-    metal: 0.0,
-};
-/// Un écran s'éclaire lui-même.
-const GLASS: Finish = Finish {
-    ambient: 0.84,
-    diffuse: 0.21,
-    gloss: 0.3,
-    sharpness: 110.0,
-    metal: 0.0,
-};
-const METAL: Finish = Finish {
-    ambient: 0.7,
-    diffuse: 0.4,
-    gloss: 0.5,
-    sharpness: 36.0,
-    metal: 1.0,
-};
-const MATTE: Finish = Finish {
-    ambient: 0.7,
-    diffuse: 0.4,
-    gloss: 0.14,
-    sharpness: 24.0,
-    metal: 0.0,
-};
-
-/// Objet prêt à dessiner.
-struct Solid {
-    shape: Arc<gpu::Shape>,
-    front: Option<Arc<Texture>>,
-    back: Option<Arc<Texture>>,
-
-    /// Couleur de la tranche, et celle des faces sans image.
-    edge: Rgba,
-    face: Rgba,
-    finish: Finish,
-    edge_finish: Finish,
-    opacity: f32,
-}
-
 fn channels(color: Rgba) -> [f32; 4] {
     color.map(|c| f32::from(c) / 255.0)
 }
@@ -139,8 +104,86 @@ impl Element {
     pub(super) fn is_solid(&self) -> bool {
         matches!(
             self.shape,
-            Shape::Solid { .. } | Shape::ExtrudeText { .. } | Shape::Scene3d { .. }
+            Shape::Solid { .. }
+                | Shape::ExtrudeText { .. }
+                | Shape::Form { .. }
+                | Shape::Object { .. }
+                | Shape::Scene3d { .. }
         )
+    }
+
+    /// Place dans ce qui le contient, à un instant.
+    fn placed(&self, pose: &Pose, frame: (f32, f32)) -> Placed {
+        let mut space = pose.space.unwrap_or_default();
+        space.turn -= pose.rotation;
+
+        let [x, y, z] = self.transform3d.as_ref().map_or([0.0; 3], |t| t.position);
+        Placed {
+            at: [
+                (pose.x - 0.5) * frame.0 + pose.dx + x,
+                (pose.y - 0.5) * frame.1 + pose.dy + y,
+                space.z + z,
+            ],
+            space,
+            scale: pose.scale.max(0.001),
+            within: None,
+        }
+    }
+}
+
+/// Objet d'un seul tenant, et les éléments dans lesquels il est rangé.
+#[derive(Clone)]
+struct Piece<'a> {
+    /// Du plus grand au plus petit ; le dernier est l'objet lui-même.
+    chain: Vec<&'a Element>,
+    opacity: f32,
+    scale: f32,
+    progress: f32,
+}
+
+impl<'a> Piece<'a> {
+    const fn empty() -> Self {
+        Self {
+            chain: Vec::new(),
+            opacity: 1.0,
+            scale: 1.0,
+            progress: 1.0,
+        }
+    }
+
+    /// Ajoute à `all` ce qui se voit de cet élément.
+    fn gather(&self, element: &'a Element, t: f32, all: &mut Vec<Self>) {
+        let Some(pose) = element.pose(t) else { return };
+        if pose.opacity <= 0.001 || pose.scale <= 0.0 {
+            return;
+        }
+
+        let mut piece = self.clone();
+        piece.chain.push(element);
+        piece.opacity *= pose.opacity;
+        piece.scale *= pose.scale;
+        piece.progress *= pose.progress;
+
+        match &element.shape {
+            Shape::Object { children } => {
+                for child in children {
+                    piece.gather(child, t, all);
+                }
+            }
+            _ => all.push(piece),
+        }
+    }
+
+    /// Place à l'instant `t`, dans `base`. `now` : instant où tout est visible.
+    fn placed(&self, t: f32, now: f32, frame: (f32, f32), base: Option<&Placed>) -> Placed {
+        let mut within = base.cloned();
+        for element in &self.chain {
+            let pose = element.pose(t).or_else(|| element.pose(now));
+            let mut own = element.placed(&pose.unwrap_or(Pose::still()), frame);
+            own.within = within.map(Box::new);
+            within = Some(own);
+        }
+        within.unwrap_or_default()
     }
 }
 
@@ -151,33 +194,58 @@ impl Canvas<'_> {
         &self,
         pen: &mut Pen,
         element: &Element,
-        space: Space,
+        (pose, space): (Pose, Space),
         area: Area,
         t: f32,
     ) -> Result<()> {
         let usual = Transform3d::default();
         let look = element.transform3d.as_ref().unwrap_or(&usual);
-        let zoom = pen.place.sx.hypot(pen.place.ky).max(0.01);
-        let solids = [self.build(element, 1.0, zoom, area, t)?];
 
-        let still = |space: Space| Placed {
-            at: [0.0, 0.0, space.z.min(look.perspective.max(1.0) * 0.9)],
-            space,
-            scale: 1.0,
+        // Sa place, sa taille et son opacité sont déjà celles du pinceau.
+        let root = Piece {
+            progress: pose.progress,
+            ..Piece::empty()
         };
-        let at = |t: f32| element.pose(t).and_then(|pose| pose.space);
-        let before = at(t - SHUTTER).unwrap_or(space);
-        let after = at(t + SHUTTER).unwrap_or(space);
+        let mut pieces = Vec::new();
+        let leaf = match &element.shape {
+            Shape::Object { children } => {
+                for child in children {
+                    root.gather(child, t, &mut pieces);
+                }
+                None
+            }
+            _ => {
+                pieces.push(root);
+                Some(element)
+            }
+        };
+        let (solids, pieces) = self.built(pen, pieces, leaf, area, t)?;
+        if solids.is_empty() {
+            return Ok(());
+        }
+
+        let still = |space: Space| {
+            let [x, y, z] = look.position;
+            let z = (space.z + z).min(look.perspective.max(1.0) * 0.9);
+            Placed {
+                at: [x, y, z],
+                space,
+                scale: 1.0,
+                within: None,
+            }
+        };
+        let at = |moment: f32| -> Vec<Placed> {
+            let space = element.pose(moment).and_then(|pose| pose.space);
+            let base = still(space.or(pose.space).unwrap_or_default());
+            pieces
+                .iter()
+                .map(|piece| piece.placed(moment, t, area.frame, Some(&base)))
+                .collect()
+        };
+
         let view = View::facing(look.perspective);
-        let moments: Vec<Moment> = shutter(before.distance(&after))
-            .map(|part| Moment {
-                view,
-                placed: vec![still(match part {
-                    Some(part) => before.towards(&after, part),
-                    None => space,
-                })],
-            })
-            .collect();
+        let now = at(t);
+        let moments = blurred(&now, &at(t - SHUTTER), &at(t + SHUTTER), 0.0, |_| view);
 
         let shadow = look.shadow.unwrap_or_default();
         if shadow.opacity > 0.0 {
@@ -187,14 +255,8 @@ impl Canvas<'_> {
                 .pre_translate(away.0, away.1)
                 .pre_scale(spread, spread);
             let pixels = |place| projection(&view, place);
-            self.darken(
-                pen,
-                &solids,
-                &[still(space)],
-                pixels,
-                place,
-                (shadow.blur, opacity),
-            )?;
+            let look = (shadow.blur, opacity);
+            self.darken(pen, &solids, &now, pixels, place, look)?;
         }
         self.show(pen, &solids, &moments)
     }
@@ -210,233 +272,74 @@ impl Canvas<'_> {
             return Ok(());
         };
 
-        let zoom = pen.place.sx.hypot(pen.place.ky).max(0.01);
         let start = element.start();
-        let place = |pose: &Pose| Placed {
-            at: [
-                (pose.x - 0.5) * area.frame.0 + pose.dx,
-                (pose.y - 0.5) * area.frame.1 + pose.dy,
-                pose.space.map_or(0.0, |space| space.z),
-            ],
-            space: {
-                let mut space = pose.space.unwrap_or_default();
-                space.turn -= pose.rotation;
-                space
-            },
-            scale: pose.scale.max(0.001),
-        };
+        let view = |t: f32| camera.view(t, start, area.frame);
+        let mut pieces = Vec::new();
+        for child in children {
+            Piece::empty().gather(child, t, &mut pieces);
+        }
 
-        let shown: Vec<(&Element, Pose)> = children
-            .iter()
-            .filter_map(|child| Some((child, child.pose(t)?)))
-            .filter(|(_, pose)| pose.opacity > 0.001 && pose.scale > 0.0)
-            .collect();
-        if shown.is_empty() {
+        // Du plus loin au plus proche : un objet à demi effacé laisse voir ceux de derrière.
+        let eye = view(t).eye();
+        let away = |piece: &Piece| -> f32 {
+            let [x, y, z, _] = piece.placed(t, t, area.frame, None).model()[3];
+            length(sub([x, y, z], eye))
+        };
+        pieces.sort_by(|a, b| away(b).total_cmp(&away(a)));
+
+        let (solids, pieces) = self.built(pen, pieces, None, area, t)?;
+        if solids.is_empty() {
             return Ok(());
         }
 
-        let at = |t: f32| -> Moment {
-            Moment {
-                view: camera.view(t, start, area.frame),
-                placed: shown
-                    .iter()
-                    .map(|(child, pose)| place(&child.pose(t).unwrap_or(*pose)))
-                    .collect(),
-            }
+        let at = |moment: f32| -> Vec<Placed> {
+            pieces
+                .iter()
+                .map(|piece| piece.placed(moment, t, area.frame, None))
+                .collect()
         };
         let now = at(t);
-
-        // Du plus loin au plus proche : un objet à demi effacé laisse voir ceux de derrière.
-        let eye = now.view.eye();
-        let away = |placed: &Placed| -> f32 {
-            (0..3).map(|i| (placed.at[i] - eye[i]).powi(2)).sum::<f32>()
-        };
-        let mut order: Vec<usize> = (0..shown.len()).collect();
-        order.sort_by(|a, b| away(&now.placed[*b]).total_cmp(&away(&now.placed[*a])));
-        let sorted = |moment: Moment| Moment {
-            view: moment.view,
-            placed: order.iter().map(|i| moment.placed[*i]).collect(),
-        };
-
-        let solids = order
-            .iter()
-            .map(|index| {
-                let (child, pose) = &shown[*index];
-                self.build(child, pose.opacity, zoom * pose.scale, area, t)
-            })
-            .collect::<Result<Vec<_>>>()?;
-
-        let (before, after) = (sorted(at(t - SHUTTER)), sorted(at(t + SHUTTER)));
-        let now = sorted(now);
-        let turned = before
-            .placed
-            .iter()
-            .zip(&after.placed)
-            .map(|(a, b)| a.space.distance(&b.space))
-            .fold(0.0, f32::max);
-        let swing = turned
-            .max((before.view.yaw - after.view.yaw).abs())
-            .max((before.view.pitch - after.view.pitch).abs());
-
-        let moments: Vec<Moment> = shutter(swing)
-            .map(|part| match part {
-                None => Moment {
-                    view: now.view,
-                    placed: now.placed.clone(),
-                },
-                Some(part) => Moment {
-                    view: camera.view(t - SHUTTER + 2.0 * SHUTTER * part, start, area.frame),
-                    placed: before
-                        .placed
-                        .iter()
-                        .zip(&after.placed)
-                        .map(|(a, b)| Placed::between(a, b, part))
-                        .collect(),
-                },
-            })
-            .collect();
+        let (before, after) = (view(t - SHUTTER), view(t + SHUTTER));
+        let swing = (before.yaw - after.yaw)
+            .abs()
+            .max((before.pitch - after.pitch).abs());
+        let moments = blurred(&now, &at(t - SHUTTER), &at(t + SHUTTER), swing, |part| {
+            view(t + SHUTTER * (2.0 * part - 1.0))
+        });
 
         if let Some(ground) = ground.filter(|ground| ground.opacity > 0.0) {
             let flat = flattened((ground.y - 0.5) * area.frame.1);
-            let pixels = |place| product(&projection(&now.view, place), &flat);
+            let pixels = |place| product(&projection(&view(t), place), &flat);
             let look = (ground.blur, ground.opacity);
-            self.darken(pen, &solids, &now.placed, pixels, pen.place, look)?;
+            self.darken(pen, &solids, &now, pixels, pen.place, look)?;
         }
         self.show(pen, &solids, &moments)
     }
 
-    fn build(
+    /// Fabrique les objets, sans ceux qui n'ont encore rien à montrer. `leaf` : l'objet
+    /// quand il est seul, hors de toute chaîne.
+    fn built<'a>(
         &self,
-        element: &Element,
-        opacity: f32,
-        zoom: f32,
+        pen: &Pen,
+        pieces: Vec<Piece<'a>>,
+        leaf: Option<&Element>,
         area: Area,
         t: f32,
-    ) -> Result<Solid> {
-        let key = std::ptr::from_ref(element) as usize;
-        let size = self.natural(element, area);
+    ) -> Result<(Vec<Solid>, Vec<Piece<'a>>)> {
+        let zoom = pen.place.sx.hypot(pen.place.ky).max(0.01);
+        let (mut solids, mut kept) = (Vec::new(), Vec::new());
 
-        match &element.shape {
-            Shape::Solid {
-                body,
-                thickness,
-                front,
-                back,
-                edge,
-            } => {
-                let plate = self.plate(*body, size, *thickness, front);
-                let shape = self.shape(key, || Ok(Mesh::plate(plate)))?;
-                let skin = |face: &Element| -> Result<Arc<Texture>> {
-                    self.texture(face, 1.0, zoom, Some(size), area, t)
-                };
-                let (finish, edge_finish) = match body {
-                    Body::Card => (PLASTIC, PLASTIC),
-                    Body::Phone => (GLASS, METAL),
-                    Body::Coin => (METAL, METAL),
-                    Body::Plane => (MATTE, MATTE),
-                };
-
-                let edge = match edge {
-                    Some(color) => self.kit.color(color),
-                    None => self.edge(*body, element),
-                };
-                Ok(Solid {
-                    shape,
-                    front: Some(skin(front)?),
-                    back: back.as_deref().map(skin).transpose()?,
-                    edge,
-                    face: edge,
-                    finish,
-                    edge_finish,
-                    opacity,
-                })
+        for piece in pieces {
+            let Some(element) = piece.chain.last().copied().or(leaf) else {
+                continue;
+            };
+            let look = (piece.opacity, zoom * piece.scale, piece.progress);
+            if let Some(solid) = self.build(element, look, area, t)? {
+                solids.push(solid);
+                kept.push(piece);
             }
-
-            Shape::ExtrudeText {
-                text, depth, edge, ..
-            } => {
-                let ink = self.ink(element, area);
-                let depth = length(depth.unwrap_or(0.22 * ink.size), area);
-                let shape = self.shape(key, || {
-                    let path = ink
-                        .outline(text)
-                        .ok_or_else(|| Error::invalid("un texte extrudé ne peut pas être vide"))?;
-                    Mesh::letters(&path, depth)
-                })?;
-
-                let side = match edge {
-                    Some(color) => self.kit.color(color),
-                    None => blend(ink.color, [0, 0, 0, 255], 0.45),
-                };
-                Ok(Solid {
-                    shape,
-                    front: None,
-                    back: None,
-                    edge: side,
-                    face: ink.color,
-                    finish: MATTE,
-                    edge_finish: MATTE,
-                    opacity,
-                })
-            }
-
-            _ => Err(Error::invalid(
-                "une scène en volume ne contient que card3d, phone3d, coin, plane et \
-                 extrude_text",
-            )),
         }
-    }
-
-    fn plate(
-        &self,
-        body: Body,
-        (width, height): (f32, f32),
-        thickness: Option<f32>,
-        front: &Element,
-    ) -> Plate {
-        let (radius, usual, bevel) = match body {
-            Body::Card => (
-                self.kit.theme.radius.card_ratio * width,
-                width * 0.018,
-                width * 0.004,
-            ),
-            Body::Phone => (78.0, 52.0, 12.0),
-            Body::Coin => (width / 2.0, width * 0.1, width * 0.014),
-            Body::Plane => {
-                let radius = match &front.shape {
-                    Shape::Board { radius, .. } => *radius,
-                    _ => 0.0,
-                };
-                (radius, 14.0, 2.5)
-            }
-        };
-
-        Plate {
-            width,
-            height,
-            radius,
-            thickness: thickness.unwrap_or(usual).clamp(1.0, 2000.0),
-            bevel,
-            reeded: body == Body::Coin,
-        }
-    }
-
-    /// Couleur de la tranche, d'après celle de l'objet.
-    fn edge(&self, body: Body, element: &Element) -> Rgba {
-        let own = element.color.as_deref().map(|color| self.kit.color(color));
-        match body {
-            Body::Card => {
-                let [from, to] = self.kit.card_colors();
-                blend(own.unwrap_or(blend(from, to, 0.5)), [255; 4], 0.18)
-            }
-            Body::Phone => own.unwrap_or([92, 96, 108, 255]),
-            Body::Coin => blend(own.unwrap_or(GOLD), [0, 0, 0, 255], 0.12),
-            Body::Plane => blend(
-                own.unwrap_or_else(|| self.kit.color("on_accent")),
-                [255; 4],
-                0.2,
-            ),
-        }
+        Ok((solids, kept))
     }
 
     /// Objets en ombre, flous, sous le reste. `look` : flou et opacité.
@@ -457,7 +360,7 @@ impl Canvas<'_> {
             return Ok(());
         };
         let area = area.widened((blur * 3.0).ceil() as u32 + 1, size);
-        let drawn = self.render(solids, placed, &pixels, [0.0; 3], area, true)?;
+        let drawn = self.render(solids, placed, &pixels, [0.0; 3], area, Look::Shadow)?;
 
         let mut shadow = pixmap(drawn, (area.width, area.height))?;
         soften(&mut shadow, blur);
@@ -493,7 +396,7 @@ impl Canvas<'_> {
         let mut sum: Vec<u16> = Vec::new();
         for (pixels, moment, _) in &ready {
             let eye = moment.view.eye();
-            drawn = self.render(solids, &moment.placed, pixels, eye, area, false)?;
+            drawn = self.render(solids, &moment.placed, pixels, eye, area, Look::Lit)?;
             if moments.len() > 1 {
                 sum.resize(drawn.len(), 0);
                 for (sum, value) in sum.iter_mut().zip(&drawn) {
@@ -522,7 +425,14 @@ impl Canvas<'_> {
             Transform::identity(),
             None,
         );
-        Ok(())
+
+        // Au milieu du mouvement.
+        match moments.get(moments.len() / 2) {
+            Some(moment) if solids.iter().any(|solid| solid.shines) => {
+                self.glow(pen, solids, moment)
+            }
+            _ => Ok(()),
+        }
     }
 
     fn render(
@@ -532,35 +442,38 @@ impl Canvas<'_> {
         pixels: &Mat4,
         eye: [f32; 3],
         area: Window,
-        shade: bool,
+        look: Look,
     ) -> Result<Vec<u8>> {
         let gpu = self.gpu()?;
         let clip = framed(pixels, area);
         let mut parts = Vec::new();
 
         for (solid, placed) in solids.iter().zip(placed) {
-            let mesh = &solid.shape.mesh;
-            let faces = [
-                (&mesh.side, None, solid.edge, solid.edge_finish, 1.0),
-                (
-                    &mesh.back,
-                    solid.back.as_ref(),
-                    solid.face,
-                    solid.finish,
-                    -1.0,
-                ),
-                (
-                    &mesh.front,
-                    solid.front.as_ref(),
-                    solid.face,
-                    solid.finish,
-                    1.0,
-                ),
-            ];
+            if look == Look::Shadow && solid.shines {
+                continue;
+            }
+
+            let model = placed.model();
+            let faces = solid.shape.mesh.layers.iter().flat_map(|layer| {
+                let [face, edge] = solid.colors(layer);
+                let (front, back) = (solid.front.as_ref(), solid.back.as_ref());
+                [
+                    (&layer.side, None, edge, solid.edge_finish, 1.0),
+                    (&layer.back, back, face, solid.finish, -1.0),
+                    (&layer.front, front, face, solid.finish, 1.0),
+                ]
+            });
             for (range, texture, color, finish, side) in faces {
-                let picture = match shade {
-                    true => None,
-                    false => texture.map(|texture| texture.picture(gpu)),
+                if range.is_empty() {
+                    continue;
+                }
+                let picture = match look {
+                    Look::Lit => texture.map(|texture| texture.picture(gpu)),
+                    _ => None,
+                };
+                let (color, gloss) = match look {
+                    Look::Glow if !solid.shines => ([0, 0, 0, 255], 0.0),
+                    _ => (color, finish.gloss),
                 };
                 let span = texture.map_or((0.0, 0.0), |texture| texture.span());
                 parts.push(Part {
@@ -568,16 +481,11 @@ impl Canvas<'_> {
                     range: range.clone(),
                     item: Item {
                         clip,
-                        model: placed.model(),
+                        model,
                         eye: [eye[0], eye[1], eye[2], 1.0],
                         light: [LIGHT[0], LIGHT[1], LIGHT[2], 0.0],
                         color: channels(color),
-                        finish: [
-                            finish.ambient,
-                            finish.diffuse,
-                            finish.gloss,
-                            finish.sharpness,
-                        ],
+                        finish: [finish.ambient, finish.diffuse, gloss, finish.sharpness],
                         extra: [
                             finish.metal,
                             solid.opacity,
@@ -591,8 +499,41 @@ impl Canvas<'_> {
             }
         }
 
-        gpu.draw((area.width, area.height), &parts, shade)
+        gpu.draw((area.width, area.height), &parts, look == Look::Shadow)
     }
+}
+
+/// Instants dont la moyenne donne un flou de mouvement ; un seul si rien ne tourne vite.
+/// `swing` : angle que parcourt la caméra.
+fn blurred(
+    now: &[Placed],
+    before: &[Placed],
+    after: &[Placed],
+    swing: f32,
+    view: impl Fn(f32) -> View,
+) -> Vec<Moment> {
+    let turned = before
+        .iter()
+        .zip(after)
+        .map(|(a, b)| a.turned(b))
+        .fold(swing, f32::max);
+
+    shutter(turned)
+        .map(|part| match part {
+            None => Moment {
+                view: view(0.5),
+                placed: now.to_vec(),
+            },
+            Some(part) => Moment {
+                view: view(part),
+                placed: before
+                    .iter()
+                    .zip(after)
+                    .map(|(a, b)| Placed::between(a, b, part))
+                    .collect(),
+            },
+        })
+        .collect()
 }
 
 /// Instants à mélanger pour un angle parcouru pendant la pose : un seul s'il est petit.

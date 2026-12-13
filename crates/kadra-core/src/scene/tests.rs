@@ -40,6 +40,14 @@ fn draws_solids() -> bool {
     able
 }
 
+/// `logo.png` : un rectangle vert deux fois plus large que haut.
+fn add_logo(scene: &mut Scene) {
+    let mut logo = tiny_skia::Pixmap::new(64, 32).unwrap();
+    logo.fill(tiny_skia::Color::from_rgba8(0, 200, 0, 255));
+    let photo = std::sync::Arc::new(Photo::new(logo));
+    scene.files.pictures.insert("logo.png".into(), photo);
+}
+
 fn pixel(frame: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
     let i = ((y * width + x) * 4) as usize;
     [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
@@ -291,6 +299,18 @@ fn every_listed_element_can_be_drawn() {
             "scene3d" => &[("children", json!([{ "type": "card3d" }]))],
             "field" => &[("label", json!("Nom")), ("value", json!("Awa"))],
             "option" => &[("name", json!("Awa"))],
+            "image" => &[("file", json!("logo.png"))],
+            "lathe" => &[("profile", json!([[0, -100], [80, 0], [0, 100]]))],
+            "sweep" => &[("path", json!([[-200, 0, 0], [200, 0, 0]]))],
+            "extrude" => &[("path", json!("M0 0 L100 0 L50 80 Z"))],
+            "mesh" => &[
+                (
+                    "positions",
+                    json!([[-100, 100, 0], [100, 100, 0], [0, -100, 0]]),
+                ),
+                ("indices", json!([[0, 1, 2]])),
+            ],
+            "object" => &[("children", json!([{ "type": "sphere" }]))],
             "list_row" => &[("title", json!("Awa"))],
             "panel" => &[("title", json!("Solde")), ("value", json!("10 €"))],
             _ => &[],
@@ -299,7 +319,8 @@ fn every_listed_element_can_be_drawn() {
             element[*key] = value.clone();
         }
 
-        let scene = scene(json!({ "duration": 1, "children": [element] }));
+        let mut scene = scene(json!({ "duration": 1, "children": [element] }));
+        add_logo(&mut scene);
         if scene.root.children().any(Element::is_solid) && !draws_solids() {
             continue;
         }
@@ -432,7 +453,7 @@ fn solids_are_written_like_flat_elements() {
     assert!(matches!(&front.shape, Shape::CoinFace { text, .. } if text == "50"));
 
     let flat = json!({ "children": [{ "type": "scene3d", "children": [{ "type": "card" }] }] });
-    assert!(refused(flat).contains("scene3d ne contient que"));
+    assert!(refused(flat).contains("ne contiennent que des objets en volume"));
     let empty = json!({ "children": [{ "type": "extrude_text", "text": " " }] });
     assert!(refused(empty).contains("ne peut pas être vide"));
 }
@@ -530,8 +551,13 @@ fn solids_cast_shadows_on_the_ground() {
 #[test]
 #[ignore = "pour regarder une scène et mesurer son temps de dessin"]
 fn draws_a_sheet() {
-    let json = std::fs::read_to_string(std::env::var("KADRA_SCENE").unwrap()).unwrap();
-    let scene = scene(serde_json::from_str(&json).unwrap());
+    let file = std::path::PathBuf::from(std::env::var("KADRA_SCENE").unwrap());
+    let json = std::fs::read_to_string(&file).unwrap();
+    let mut scene = scene(serde_json::from_str(&json).unwrap());
+    for name in scene.wanted().pictures {
+        let photo = Photo::read(&std::fs::read(file.with_file_name(&name)).unwrap()).unwrap();
+        scene.files.pictures.insert(name, photo.into());
+    }
     let times: Vec<f32> = std::env::var("KADRA_TIMES")
         .unwrap_or_else(|_| "0.5,1.5,2.5".into())
         .split(',')
@@ -555,4 +581,114 @@ fn draws_a_sheet() {
             spent / scene.length()
         );
     }
+}
+
+#[test]
+fn pictures_keep_their_proportions() {
+    let mut logo = scene(json!({ "duration": 1, "children": [
+        { "type": "image", "file": "logo.png", "width": 0.5 }
+    ] }));
+    assert!(logo.wanted().pictures.contains("logo.png"));
+    let missing = render_frames(&logo, 108, 192, 1, |_| true).unwrap_err();
+    assert!(missing.to_string().contains("logo.png"));
+
+    add_logo(&mut logo);
+    let frame = frames(&logo, 108, 192, 1).remove(0);
+    assert_eq!(pixel(&frame, 108, 54, 96), [0, 200, 0, 255]);
+    // 54 pixels de large, 27 de haut.
+    assert_eq!(pixel(&frame, 108, 29, 96)[3], 255);
+    assert_eq!(pixel(&frame, 108, 54, 85)[3], 255);
+    assert_eq!(pixel(&frame, 108, 54, 79)[3], 0);
+
+    // Coupée, elle remplit sa boîte.
+    let mut square = scene(json!({ "duration": 1, "children": [
+        { "type": "image", "file": "logo.png", "width": 0.5, "height": 0.5, "fit": "cover" }
+    ] }));
+    add_logo(&mut square);
+    let frame = frames(&square, 108, 192, 1).remove(0);
+    assert_eq!(pixel(&frame, 108, 54, 75)[3], 255);
+    assert_eq!(pixel(&frame, 108, 24, 96)[3], 0);
+}
+
+#[test]
+fn free_shapes_are_read() {
+    let mesh = element(json!({
+        "type": "mesh", "positions": [[0, 0, 0], [90, 0, 0], [0, 90, 0]], "indices": [[0, 1, 2]],
+        "finish": "metal", "color": "#ff0000"
+    }));
+    let Shape::Form { form, finish, .. } = &mesh.shape else {
+        panic!("une forme libre");
+    };
+    assert_eq!(*finish, Material::Metal);
+    assert!(matches!(form, Form::Mesh { indices, .. } if *indices == [0, 1, 2]));
+    assert_eq!(mesh.color.as_deref(), Some("#ff0000"));
+
+    let wrong = |value: Value| refused(json!({ "children": [value] }));
+    assert!(wrong(json!({ "type": "sphere", "width": 3 })).contains("width"));
+    assert!(wrong(json!({ "type": "box", "finish": "bois" })).contains("bois"));
+    assert!(
+        wrong(json!({ "type": "object", "children": [{ "type": "text", "text": "a" }] }))
+            .contains("sphere")
+    );
+
+    let block = json!({ "type": "box", "anim": "draw_along" });
+    assert!(wrong(block).contains("draw_along"));
+    let lost = json!({ "type": "sphere", "anim": "follow_path" });
+    assert!(wrong(lost).contains("path"));
+
+    // Le temps de se construire compte dans la durée.
+    let path = json!([[-200, 0, 0], [200, 0, 0]]);
+    let bridge = scene(json!({ "children": [{ "type": "sweep", "path": path,
+        "anim": { "type": "draw_along", "delay": 1, "duration": 4 } }] }));
+    assert!(bridge.length() >= 5.0, "{}", bridge.length());
+}
+
+#[test]
+fn a_path_is_built_and_followed() {
+    if !draws_solids() {
+        return;
+    }
+    let path = json!([[-400, 0, 0], [400, 0, 0]]);
+    let scene = scene(
+        json!({ "duration": 3, "children": [{ "type": "scene3d", "children": [
+        { "type": "sweep", "path": path, "radius": 20, "color": "#ff0000",
+          "anim": { "type": "draw_along", "duration": 2, "easing": "linear" } },
+        { "type": "sphere", "radius": 40, "finish": "light", "color": "#00ff00",
+          "anim": { "type": "follow_path", "path": path, "duration": 2, "easing": "linear" } }
+    ] }] }),
+    );
+
+    let shown = frames(&scene, 108, 192, 1);
+    // Au départ, seuls le point et son halo ; à mi-chemin, une moitié du tube ; à la fin, tout.
+    assert_eq!(pixel(&shown[0], 108, 14, 96), [0, 255, 0, 255]);
+    assert_eq!(pixel(&shown[0], 108, 34, 96)[0], 0);
+    assert!(pixel(&shown[0], 108, 21, 96)[1] > 20);
+    assert_eq!(pixel(&shown[1], 108, 54, 96), [0, 255, 0, 255]);
+    assert!(pixel(&shown[1], 108, 34, 96)[0] > 120);
+    assert_eq!(pixel(&shown[1], 108, 74, 96)[0], 0);
+    assert!(pixel(&shown[2], 108, 74, 96)[0] > 120);
+}
+
+#[test]
+fn parts_move_with_their_object() {
+    if !draws_solids() {
+        return;
+    }
+    // Deux boules de part et d'autre : un demi-tour les échange.
+    let ball = |x: i32, color: &str| {
+        json!({ "type": "sphere", "radius": 60, "color": color, "finish": "light",
+                "position": [x, 0, 0] })
+    };
+    let seen = |angle: i32| {
+        let scene = scene(json!({ "duration": 1, "children": [{ "type": "object",
+            "transform3d": { "rotate_y": angle },
+            "children": [ball(-250, "#ff0000"), ball(250, "#0000ff")] }] }));
+        let frame = frames(&scene, 108, 192, 1).remove(0);
+        [29, 79].map(|x| {
+            let [red, _, blue, _] = pixel(&frame, 108, x, 96);
+            (red > 200, blue > 200)
+        })
+    };
+    assert_eq!(seen(0), [(true, false), (false, true)]);
+    assert_eq!(seen(180), [(false, true), (true, false)]);
 }

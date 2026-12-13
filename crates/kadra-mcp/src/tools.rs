@@ -813,7 +813,9 @@ impl KadraServer {
 
     #[tool(
         description = "What create_scene can draw: elements (text, card, phone, chip, button, \
-                       counter, chart bars…), their settings, animations, themes, saved themes. \
+                       counter, chart bars, pictures…), 3D shapes to assemble or compute \
+                       yourself (box, sphere, sweep along a path, extruded SVG, raw mesh…), \
+                       their settings, animations, themes, saved themes. \
                        Read it once before composing a scene.",
         annotations(read_only_hint = true)
     )]
@@ -832,8 +834,10 @@ impl KadraServer {
     #[tool(
         description = "Draw an animated scene as a video clip at the project's size and frame \
                        rate: titles, bank cards, phone screens, lists, buttons, rolling numbers, \
-                       charts, and real 3D objects with light and shadows. Read list_primitives first and check the look with \
-                       preview_scene. Example: {\"layout\": \"stack\", \"y\": 0.2, \"children\": \
+                       charts, pictures of the project, and any 3D object with light and shadows: \
+                       ready-made shapes, a logo from its SVG, or a mesh you compute. Never \
+                       give up on a shape: describe it. Read list_primitives first and check \
+                       the look with preview_scene. Example: {\"layout\": \"stack\", \"y\": 0.2, \"children\": \
                        [{\"type\": \"text\", \"text\": \"Why?\", \"anim\": \"pop\"}, {\"type\": \
                        \"chip\", \"text\": \"No fees\", \"ok\": true, \"at\": {\"word\": \"fees\", \
                        \"offset\": -0.1}}]}. Transparent by default: it lies over the edit. With \

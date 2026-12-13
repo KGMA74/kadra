@@ -175,8 +175,13 @@ impl Clock<'_> {
         }
 
         for anim in &mut element.anim {
-            if let Some(at) = &mut anim.at {
-                self.settle(at)?;
+            let begin = match &mut anim.at {
+                Some(at) => self.settle(at)?,
+                None => start,
+            };
+            let length = anim.length();
+            if length.is_finite() && length > 0.0 {
+                self.last = self.last.max(begin + length);
             }
         }
 
@@ -197,7 +202,9 @@ impl Clock<'_> {
                 }
             }
 
-            Shape::Board { children, .. } => self.children(children, start)?,
+            Shape::Board { children, .. } | Shape::Object { children } => {
+                self.children(children, start)?;
+            }
 
             Shape::Scene3d {
                 camera, children, ..

@@ -17,7 +17,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.95-b7410e?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Angular 21](https://img.shields.io/badge/Angular-21-dd0031?logo=angular&logoColor=white)](https://angular.dev)
-[![MCP](https://img.shields.io/badge/MCP-50_outils-4fb286)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/MCP-69_outils-4fb286)](https://modelcontextprotocol.io)
 
 [Fonctionnalités](#fonctionnalités) ·
 [Installation](#installation) ·
@@ -50,7 +50,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 | **Son** | Volume, fondus, musique baissée automatiquement sous la voix |
 | **Enregistrement** | Voix enregistrée dans Kadra, avec un prompteur dont Claude peut écrire le texte |
 | **Bruitages et musiques** | Fabriqués sur l'ordinateur : originaux et libres de droits, dont afrobeat, amapiano et coupé-décalé |
-| **Scènes animées** | Titres, cartes bancaires, écrans de téléphone, listes, compteurs et graphiques, dessinés par Kadra par-dessus le montage, calés sur les mots de la voix, inclinés ou retournés en perspective, avec des thèmes réutilisables. Aussi de vrais objets 3D : cartes, téléphones, pièces et lettres épaisses, avec lumière, ombres et caméra qui bouge. Huit modèles à remplir depuis le bouton « Scène », toute autre scène en la demandant à Claude, et chacune se modifie une fois posée |
+| **Scènes animées** | Titres, cartes bancaires, écrans de téléphone, listes, compteurs et graphiques, dessinés par Kadra par-dessus le montage, calés sur les mots de la voix, inclinés ou retournés en perspective, avec des thèmes réutilisables. Aussi de vrais objets 3D : cartes, téléphones, pièces et lettres épaisses, ton logo à partir de son SVG, ou toute forme que Claude décrit (blocs, anneaux, routes, triangles bruts), avec lumière, ombres et caméra qui bouge. Tes propres images y trouvent aussi leur place. Huit modèles à remplir depuis le bouton « Scène », toute autre scène en la demandant à Claude, et chacune se modifie une fois posée |
 | **Shorts** | D'une vidéo longue, plusieurs shorts, chacun dans son propre projet |
 | **Discussion** | Un onglet pour parler à Claude dans Kadra, via Claude Code |
 | **Modèles** | Partir d'un tutoriel, d'un top 3 ou d'un avant/après, ou enregistrer son projet comme modèle |

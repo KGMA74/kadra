@@ -588,7 +588,7 @@ fn picture(
 }
 
 /// Image deux fois plus petite : chaque pixel est la moyenne de quatre.
-fn halved(pixels: &[u8], (width, height): (u32, u32)) -> Vec<u8> {
+pub fn halved(pixels: &[u8], (width, height): (u32, u32)) -> Vec<u8> {
     let (w, h) = (width as usize, height as usize);
     let (half_w, half_h) = ((w / 2).max(1), (h / 2).max(1));
     let mut small = Vec::with_capacity(half_w * half_h * 4);

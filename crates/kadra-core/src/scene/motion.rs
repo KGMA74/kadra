@@ -2,8 +2,19 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{space::Space, timing::At, Element, Shape};
-use crate::model::Easing;
+use super::{
+    solid::{
+        curve::{along, curve},
+        MAX_PATH,
+    },
+    space::Space,
+    timing::At,
+    Element, Shape,
+};
+use crate::{model::Easing, Error, Result};
+
+/// Durée d'une construction ou d'un trajet.
+const ALONG: f32 = 2.0;
 
 /// Façon d'apparaître ou de disparaître.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +97,15 @@ pub struct Anim {
     pub to_z: Option<f32>,
     #[serde(default)]
     pub target: Option<Target>,
+
+    /// Points d'un chemin, en pixels depuis la place de l'élément.
+    #[serde(default)]
+    pub path: Vec<[f32; 3]>,
+    /// Le chemin est une courbe (d'office), ou une ligne brisée.
+    #[serde(default)]
+    pub smooth: Option<bool>,
+    #[serde(default)]
+    pub closed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +121,11 @@ pub enum AnimKind {
     RotateIn,
     DrawLine,
     TypeFill,
+
+    /// Se construit peu à peu, d'un bout à l'autre.
+    DrawAlong,
+    /// Avance le long d'un chemin.
+    FollowPath,
 
     /// Demi-tour : l'avant puis le dos.
     Flip,
@@ -200,6 +225,26 @@ impl AnimKind {
 }
 
 impl Anim {
+    /// Ce qui compte dans la durée d'une scène : le temps de se construire ou de faire le
+    /// chemin.
+    pub fn length(&self) -> f32 {
+        match self.kind {
+            AnimKind::DrawAlong | AnimKind::FollowPath => {
+                self.delay + self.duration.unwrap_or(ALONG)
+            }
+            _ => 0.0,
+        }
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        if self.kind == AnimKind::FollowPath && !(2..=MAX_PATH).contains(&self.path.len()) {
+            return Err(Error::invalid(format!(
+                "follow_path suit un path de 2 à {MAX_PATH} points"
+            )));
+        }
+        Ok(())
+    }
+
     pub fn numbers(&self) -> Vec<f32> {
         let mut numbers = vec![self.delay];
         let options = [
@@ -211,6 +256,7 @@ impl Anim {
             self.to_z,
         ];
         numbers.extend(options.into_iter().flatten());
+        numbers.extend(self.path.iter().flatten());
 
         if let Some(From::Angle(angle)) = self.from {
             numbers.push(angle);
@@ -278,10 +324,31 @@ impl Anim {
 
             AnimKind::DrawLine => pose.progress *= ease(speed(3.0) * t),
 
+            AnimKind::DrawAlong => pose.progress *= self.done(t),
+
+            AnimKind::FollowPath => {
+                let path = curve(&self.path, self.smooth.unwrap_or(true), self.closed);
+                let [x, y, z] = along(&path, self.done(t));
+                pose.dx += x;
+                pose.dy += y;
+                if z != 0.0 || pose.space.is_some() {
+                    pose.space.get_or_insert_default().z += z;
+                }
+            }
+
             // Le champ s'en sert lui-même : voir `phone`.
             AnimKind::TypeFill => {}
 
             _ => self.turn(pose, t, from),
+        }
+    }
+
+    /// Part du chemin faite après `t` secondes.
+    fn done(&self, t: f32) -> f32 {
+        let x = t / self.duration.unwrap_or(ALONG).max(0.01);
+        match self.easing.unwrap_or(Curve::Ease) {
+            Curve::Linear => x.clamp(0.0, 1.0),
+            _ => smooth(x),
         }
     }
 

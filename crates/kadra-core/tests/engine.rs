@@ -1302,3 +1302,63 @@ async fn music_goes_down_under_the_voice() {
     };
     assert!(engine.start_render(Quality::Export(options), None).is_err());
 }
+
+/// Une scène montre les images et les dessins du projet, et rien d'autre.
+#[tokio::test(flavor = "multi_thread")]
+async fn scenes_show_the_pictures_of_the_project() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let green = "-f lavfi -i color=c=0x00ff00:s=200x100 -frames:v 1";
+    generate(
+        &dir.path().join("logo.png"),
+        &green.split_whitespace().collect::<Vec<_>>(),
+    );
+    let triangle = "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'>\
+                    <path d='M0 0 L9 0 L4 8 Z'/></svg>";
+    std::fs::write(dir.path().join("logo.svg"), triangle).unwrap();
+    std::fs::write(dir.path().join("notes.txt"), "rien").unwrap();
+
+    let engine = open(ffmpeg, dir.path());
+    let media = engine
+        .import_media(Path::new("logo.png"), Origin::Mcp)
+        .await
+        .unwrap();
+
+    let order = |element: serde_json::Value| SceneOrder {
+        scene: json!({ "duration": 1, "children": [element] }),
+        theme: None,
+        start: None,
+        form: None,
+    };
+    let picture = |name: &str| order(json!({ "type": "image", "file": name, "width": 0.8 }));
+
+    for name in ["logo.png", &media.id.to_string(), &media.file_name()] {
+        let (sheet, _) = engine
+            .preview_scene(&picture(name), vec![0.5])
+            .await
+            .unwrap();
+        let sheet = tiny_skia::Pixmap::decode_png(&sheet).unwrap();
+        let centre = sheet.pixel(sheet.width() / 2, sheet.height() / 2).unwrap();
+        assert!(centre.green() > 240 && centre.red() < 15, "{centre:?}");
+    }
+
+    for (name, reason) in [
+        ("absent.png", "introuvable"),
+        ("../secret.png", "introuvable"),
+        ("C:/Windows/secret.png", "introuvable"),
+        ("notes.txt", "n'est pas une image"),
+    ] {
+        let refused = engine.preview_scene(&picture(name), vec![0.5]).await;
+        let message = refused.unwrap_err().to_string();
+        assert!(message.contains(reason), "{name} : {message}");
+    }
+
+    // Un dessin SVG en volume, si cette machine sait le dessiner.
+    let logo = order(json!({ "type": "extrude", "svg": "logo.svg" }));
+    if let Err(error) = engine.preview_scene(&logo, vec![0.5]).await {
+        assert!(error.to_string().contains("en volume"), "{error}");
+    }
+    let wrong = order(json!({ "type": "extrude", "svg": "notes.txt" }));
+    let refused = engine.preview_scene(&wrong, vec![0.5]).await.unwrap_err();
+    assert!(refused.to_string().contains("dessin SVG"), "{refused}");
+}

@@ -20,6 +20,7 @@ tokio-util.workspace = true
 tracing.workspace = true
 trash = "5.2"
 ttf-parser = "0.25"
+usvg = { version = "0.45", default-features = false }
 uuid.workspace = true
 wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "dx12", "metal", "vulkan"] }
 

@@ -78,7 +78,7 @@ impl Engine {
         order: SceneOrder,
         origin: Origin,
     ) -> Result<SceneMade> {
-        let (scene, words) = self.prepare_scene(&order)?;
+        let (scene, words) = self.prepare_scene(&order).await?;
         let recipe = SceneRecipe {
             name: name.trim().into(),
             scene: order.scene,
@@ -153,7 +153,7 @@ impl Engine {
             form: None,
         };
 
-        let (scene, words) = self.prepare_scene(&order)?;
+        let (scene, words) = self.prepare_scene(&order).await?;
         let media = self.draw_scene(recipe, scene).await?;
         self.swap_scene(clip_id, &media, origin)?;
 
@@ -231,7 +231,7 @@ impl Engine {
         order: &SceneOrder,
         times: Vec<f32>,
     ) -> Result<(Vec<u8>, Vec<f32>)> {
-        let (scene, _) = self.prepare_scene(order)?;
+        let (scene, _) = self.prepare_scene(order).await?;
         if times.len() > SHEET_TIMES || times.iter().any(|t| !t.is_finite()) {
             return Err(Error::invalid(format!(
                 "{SHEET_TIMES} images au plus par aperçu"
@@ -258,7 +258,7 @@ impl Engine {
     /// La scène en mouvement, en petit, sans rien ajouter au projet : largeur, hauteur,
     /// images par seconde et nombre d'images (u32 petit-boutistes), puis les images RGBA.
     pub async fn scene_reel(&self, order: &SceneOrder) -> Result<Vec<u8>> {
-        let (scene, _) = self.prepare_scene(order)?;
+        let (scene, _) = self.prepare_scene(order).await?;
         let (width, height) = self.reduced(REEL_SIDE);
 
         // Une longue scène perd en fluidité plutôt que de peser trop lourd.
@@ -298,8 +298,8 @@ impl Engine {
         (side(width), side(height))
     }
 
-    /// Lit la scène, trouve son thème et cale ses instants sur la voix.
-    fn prepare_scene(&self, order: &SceneOrder) -> Result<(Scene, Vec<Heard>)> {
+    /// Lit la scène, ses images et son thème, et cale ses instants sur la voix.
+    async fn prepare_scene(&self, order: &SceneOrder) -> Result<(Scene, Vec<Heard>)> {
         if order.start.is_some_and(|s| !s.is_finite() || s < 0.0) {
             return Err(Error::invalid("le timecode doit être positif"));
         }
@@ -321,6 +321,7 @@ impl Engine {
             start: order.start,
         })?;
         scene.validate()?;
+        scene.files = self.scene_files(scene.wanted()).await?;
 
         Ok((scene, heard))
     }

@@ -5,13 +5,17 @@
 //! fraction de la largeur de l'image ; au-delà, ce sont les pixels d'une image dont le petit
 //! côté ferait 1080. Les temps sont des secondes depuis le début.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{fonts, Error, Result};
 
+mod catalogue;
 mod draw;
 mod motion;
 mod pen;
+mod photo;
 mod read;
 mod solid;
 mod space;
@@ -19,11 +23,12 @@ mod theme;
 mod timing;
 mod widgets;
 
+pub use catalogue::catalogue;
 pub use draw::{contact_sheet, render_frames};
 pub use motion::{Anim, AnimKind, Animation, Key, Motion, Pose, Prop, Side};
-pub use read::catalogue;
+pub use photo::{Files, Photo};
 pub(crate) use read::read_theme;
-pub use solid::{Body, Camera, Ground, Move, MoveKind};
+pub use solid::{Body, Camera, Form, Ground, Material, Move, MoveKind, MAX_DRAWING};
 pub use space::{CastShadow, Space, Transform3d};
 pub use theme::{Background, Theme};
 pub use timing::{At, Cue, Heard, Switch, Voice};
@@ -46,6 +51,16 @@ pub struct Scene {
 
     /// Groupe de tous les éléments.
     pub root: Element,
+
+    /// Images et dessins qu'elle nomme (`wanted`), à remplir avant de dessiner.
+    pub files: Files,
+}
+
+/// Fichiers que nomme une scène.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Wanted {
+    pub pictures: BTreeSet<String>,
+    pub drawings: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -212,6 +227,9 @@ pub enum Shape {
         currency: Option<String>,
         #[serde(default)]
         label: Option<String>,
+        /// Image à la place du nom.
+        #[serde(default)]
+        logo: Option<String>,
     },
 
     /// Dos d'une carte bancaire, à la taille de la face qu'il suit.
@@ -226,6 +244,8 @@ pub enum Shape {
         /// Petite ligne au bas de la carte.
         #[serde(default)]
         label: Option<String>,
+        #[serde(default)]
+        logo: Option<String>,
     },
 
     /// Tampon encadré.
@@ -306,8 +326,13 @@ pub enum Shape {
         edge: Option<String>,
     },
 
-    /// Face d'une pièce.
-    CoinFace { text: String, size: f32 },
+    /// Face d'une pièce : un signe, ou une image.
+    CoinFace {
+        text: String,
+        size: f32,
+        #[serde(default)]
+        logo: Option<String>,
+    },
 
     /// Face d'une plaque, avec ce qui est posé dessus.
     Board {
@@ -329,7 +354,34 @@ pub enum Shape {
         #[serde(default)]
         depth: Option<f32>,
         #[serde(default)]
+        finish: Option<Material>,
+        #[serde(default)]
         edge: Option<String>,
+    },
+
+    /// Forme libre : `box`, `sphere`, `sweep`, `mesh`… s'écrivent ainsi une fois lus.
+    Form {
+        form: Form,
+        #[serde(default)]
+        finish: Material,
+        #[serde(default)]
+        edge: Option<String>,
+    },
+
+    /// Objet fait de plusieurs autres, qui bougent ensemble.
+    Object { children: Vec<Element> },
+
+    /// Image du projet.
+    Image {
+        file: String,
+        #[serde(default)]
+        width: Option<f32>,
+        #[serde(default)]
+        height: Option<f32>,
+        #[serde(default)]
+        radius: f32,
+        #[serde(default)]
+        fit: Fit,
     },
 
     /// Objets en volume devant la même caméra.
@@ -341,6 +393,17 @@ pub enum Shape {
         ground: Option<Ground>,
         children: Vec<Element>,
     },
+}
+
+/// Façon dont une image tient dans sa boîte.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    /// Entière.
+    #[default]
+    Contain,
+    /// Elle remplit la boîte, coupée s'il le faut.
+    Cover,
 }
 
 /// Écran d'un téléphone, jusqu'à l'arrivée du suivant.
@@ -522,6 +585,13 @@ impl Scene {
         self.duration.unwrap_or(MAX_DURATION)
     }
 
+    /// Images et dessins à lire dans le projet.
+    pub fn wanted(&self) -> Wanted {
+        let mut wanted = Wanted::default();
+        self.root.want(&mut wanted);
+        wanted
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self
             .duration
@@ -547,6 +617,30 @@ fn not_a_number() -> Error {
 }
 
 impl Element {
+    fn want(&self, wanted: &mut Wanted) {
+        match &self.shape {
+            Shape::Image { file, .. }
+            | Shape::Card {
+                logo: Some(file), ..
+            }
+            | Shape::CardBack {
+                logo: Some(file), ..
+            }
+            | Shape::CoinFace {
+                logo: Some(file), ..
+            } => {
+                wanted.pictures.insert(file.clone());
+            }
+            Shape::Form { form, .. } => {
+                wanted.drawings.extend(form.drawing().map(str::to_owned));
+            }
+            _ => {}
+        }
+        for child in self.children() {
+            child.want(wanted);
+        }
+    }
+
     fn validate(&self, theme: &Theme, count: &mut usize, depth: usize) -> Result<()> {
         *count += 1;
         // Le groupe qui contient tout ne compte pas.
@@ -594,6 +688,16 @@ impl Element {
             ));
         }
 
+        for anim in &self.anim {
+            anim.validate()?;
+            if anim.kind == AnimKind::DrawAlong && !self.shape.grows() {
+                return Err(Error::invalid(
+                    "draw_along construit un sweep, un torus, un lathe, un mesh ou un object qui \
+                     en contient",
+                ));
+            }
+        }
+
         match &self.shape {
             Shape::Text { font, .. } => font.as_deref().map_or(Ok(()), fonts::check_scene)?,
 
@@ -604,14 +708,16 @@ impl Element {
                 font.as_deref().map_or(Ok(()), fonts::check_scene)?;
             }
 
-            Shape::Scene3d { children, .. } => {
-                let fits = |e: &Element| {
-                    matches!(e.shape, Shape::Solid { .. } | Shape::ExtrudeText { .. })
-                };
+            Shape::Form { form, .. } => form.validate()?,
+
+            Shape::Scene3d { children, .. } | Shape::Object { children } => {
+                let fits = |e: &Element| e.is_solid() && !matches!(e.shape, Shape::Scene3d { .. });
                 if !children.iter().all(fits) {
-                    return Err(Error::invalid(
-                        "scene3d ne contient que card3d, phone3d, coin, plane et extrude_text",
-                    ));
+                    return Err(Error::invalid(format!(
+                        "scene3d et object ne contiennent que des objets en volume : {} ; pose \
+                         le reste sur un plane",
+                        catalogue::SOLIDS.join(", ")
+                    )));
                 }
             }
 
@@ -634,6 +740,7 @@ impl Element {
         let (direct, screens): (&[Element], &[Screen]) = match &self.shape {
             Shape::Group { children, .. }
             | Shape::Board { children, .. }
+            | Shape::Object { children }
             | Shape::Scene3d { children, .. } => (children, &[]),
             Shape::Phone { screens, .. } => (&[], screens),
             _ => (&[], &[]),
@@ -653,6 +760,15 @@ impl Element {
 }
 
 impl Shape {
+    /// Peut-elle se construire peu à peu ?
+    fn grows(&self) -> bool {
+        match self {
+            Self::Form { form, .. } => form.grows(),
+            Self::Object { children } => children.iter().any(|child| child.shape.grows()),
+            _ => false,
+        }
+    }
+
     fn numbers(&self) -> Vec<f32> {
         match self {
             Self::Group { gap, row_gap, .. } => {
@@ -696,6 +812,13 @@ impl Shape {
             Self::ExtrudeText { size, depth, .. } => {
                 vec![size.unwrap_or(0.0), depth.unwrap_or(0.0)]
             }
+            Self::Form { form, .. } => form.numbers(),
+            Self::Image {
+                width,
+                height,
+                radius,
+                ..
+            } => vec![width.unwrap_or(0.0), height.unwrap_or(0.0), *radius],
             Self::Scene3d { camera, ground, .. } => {
                 let ground = ground.unwrap_or_default();
                 let mut numbers = camera.numbers();
@@ -729,7 +852,9 @@ impl Shape {
                 .chain(then.iter().filter_map(|t| t.color.as_ref()))
                 .collect(),
             Self::Panel { pill, .. } => pill.iter().filter_map(|p| p.color.as_ref()).collect(),
-            Self::Solid { edge, .. } | Self::ExtrudeText { edge, .. } => edge.iter().collect(),
+            Self::Solid { edge, .. } | Self::ExtrudeText { edge, .. } | Self::Form { edge, .. } => {
+                edge.iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -784,6 +909,9 @@ impl Shape {
             | Self::Line { .. }
             | Self::Solid { .. }
             | Self::Board { .. }
+            | Self::Form { .. }
+            | Self::Object { .. }
+            | Self::Image { .. }
             | Self::Scene3d { .. }
             | Self::Phone { .. } => Vec::new(),
         };

@@ -6,6 +6,7 @@ mod corrections;
 mod looks;
 mod media;
 mod output;
+mod pictures;
 mod projects;
 mod proofread;
 mod requests;

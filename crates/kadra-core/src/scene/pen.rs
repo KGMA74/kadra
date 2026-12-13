@@ -14,7 +14,7 @@ use tiny_skia::{
 };
 use ttf_parser::{Face, GlyphId};
 
-use super::{Align, Theme};
+use super::{Align, Files, Theme};
 use crate::{fonts, Error, Result};
 
 pub(super) type Rgba = [u8; 4];
@@ -38,6 +38,7 @@ pub(super) struct Kit<'a> {
     faces: HashMap<String, Face<'static>>,
     spare: Face<'static>,
     shadows: Mutex<HashMap<ShadowKey, Arc<Pixmap>>>,
+    pub files: &'a Files,
 }
 
 fn face(name: &str) -> Result<Face<'static>> {
@@ -48,7 +49,11 @@ fn face(name: &str) -> Result<Face<'static>> {
 
 impl<'a> Kit<'a> {
     /// `fonts` : polices demandées par les textes, en plus de celles du thème.
-    pub fn new(theme: &'a Theme, fonts: impl Iterator<Item = &'a str>) -> Result<Self> {
+    pub fn new(
+        theme: &'a Theme,
+        files: &'a Files,
+        fonts: impl Iterator<Item = &'a str>,
+    ) -> Result<Self> {
         let mut faces = HashMap::new();
         let usual = [theme.fonts.bold.as_str(), theme.fonts.medium.as_str()];
         for name in fonts.chain(usual) {
@@ -60,6 +65,7 @@ impl<'a> Kit<'a> {
             faces,
             spare: face(SPARE)?,
             shadows: Mutex::default(),
+            files,
         })
     }
 
@@ -407,10 +413,17 @@ pub(super) fn blend(a: Rgba, b: Rgba, x: f32) -> Rgba {
     })
 }
 
-/// Trois moyennes glissantes : presque un flou gaussien d'écart type `sigma`.
+/// Flou d'une ombre, dont seule l'opacité compte.
 pub(super) fn soften(pixmap: &mut Pixmap, sigma: f32) {
+    smear(pixmap, sigma, 3, 1.0);
+}
+
+/// Trois moyennes glissantes d'un canal, presque un flou gaussien d'écart type `sigma`, puis
+/// multiplié par `gain`.
+pub(super) fn smear(pixmap: &mut Pixmap, sigma: f32, channel: usize, gain: f32) {
     let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
-    let mut alpha: Vec<f32> = pixmap.data().chunks(4).map(|p| f32::from(p[3])).collect();
+    let pixels = pixmap.data().chunks(4);
+    let mut values: Vec<f32> = pixels.map(|p| f32::from(p[channel])).collect();
     let reach = ((4.0 * sigma * sigma + 1.0).sqrt() / 2.0 - 0.5).round() as usize;
 
     let pass = |values: &mut [f32], start: usize, step: usize, count: usize| {
@@ -426,12 +439,12 @@ pub(super) fn soften(pixmap: &mut Pixmap, sigma: f32) {
     };
 
     for _ in 0..3 {
-        (0..h).for_each(|y| pass(&mut alpha, y * w, 1, w));
-        (0..w).for_each(|x| pass(&mut alpha, x, w, h));
+        (0..h).for_each(|y| pass(&mut values, y * w, 1, w));
+        (0..w).for_each(|x| pass(&mut values, x, w, h));
     }
 
-    for (pixel, alpha) in pixmap.data_mut().chunks_mut(4).zip(alpha) {
-        pixel[3] = alpha.round().clamp(0.0, 255.0) as u8;
+    for (pixel, value) in pixmap.data_mut().chunks_mut(4).zip(values) {
+        pixel[channel] = (value * gain).round().clamp(0.0, 255.0) as u8;
     }
 }
 
@@ -638,7 +651,8 @@ mod tests {
     #[test]
     fn shadows_are_soft_and_kept() {
         let theme = Theme::default();
-        let kit = Kit::new(&theme, std::iter::empty()).unwrap();
+        let files = Files::default();
+        let kit = Kit::new(&theme, &files, std::iter::empty()).unwrap();
         let shadow = kit.shadow(400.0, 200.0, 20.0, 30.0).unwrap();
         let alpha = |x: u32, y: u32| shadow.pixel(x, y).unwrap().alpha();
 
@@ -656,7 +670,8 @@ mod tests {
     #[test]
     fn unknown_letters_use_the_spare_font() {
         let theme = Theme::default();
-        let kit = Kit::new(&theme, std::iter::empty()).unwrap();
+        let files = Files::default();
+        let kit = Kit::new(&theme, &files, std::iter::empty()).unwrap();
         let ink = kit.bold(50.0, WHITE);
         assert!(ink.width("Ж") > 10.0);
         assert!(ink.fit("Un texte bien trop long", 100.0).size < 50.0);

@@ -44,6 +44,9 @@ pub struct Transform3d {
     pub perspective: f32,
     pub z: f32,
 
+    /// Écart à sa place, en pixels : droite, bas, vers la caméra. Objets en volume seulement.
+    pub position: [f32; 3],
+
     /// Absente : celle de l'élément s'il en a une.
     pub shadow: Option<CastShadow>,
 
@@ -62,6 +65,7 @@ impl Default for Transform3d {
             rotate_z: 0.0,
             perspective: 1200.0,
             z: 0.0,
+            position: [0.0; 3],
             shadow: None,
             shine: None,
             back: None,
@@ -111,7 +115,11 @@ impl CastShadow {
 impl Transform3d {
     pub(super) fn numbers(&self) -> Vec<f32> {
         let shadow = self.shadow.unwrap_or_default();
+        let [x, y, z] = self.position;
         vec![
+            x,
+            y,
+            z,
             self.rotate_x,
             self.rotate_y,
             self.rotate_z,
@@ -651,7 +659,8 @@ mod tests {
     /// Rouge à gauche, bleu à droite, sur fond vide.
     fn stood(space: Space, mirrored: bool) -> Pixmap {
         let theme = Theme::default();
-        let kit = Kit::new(&theme, std::iter::empty()).unwrap();
+        let files = crate::scene::Files::default();
+        let kit = Kit::new(&theme, &files, std::iter::empty()).unwrap();
         let texture = Texture::draw(&kit, (200.0, 100.0), 4.0, 1.0, |pen| {
             pen.fill(plate(200.0, 100.0, 0.0), [255, 0, 0, 255]);
             pen.moved(50.0, 0.0)
@@ -726,7 +735,8 @@ mod tests {
     #[test]
     fn shadows_keep_the_shape() {
         let theme = Theme::default();
-        let kit = Kit::new(&theme, std::iter::empty()).unwrap();
+        let files = crate::scene::Files::default();
+        let kit = Kit::new(&theme, &files, std::iter::empty()).unwrap();
         let texture = Texture::draw(&kit, (400.0, 200.0), 4.0, 1.0, |pen| {
             pen.fill(plate(400.0, 200.0, 0.0), [255, 255, 255, 255]);
             Ok(())
