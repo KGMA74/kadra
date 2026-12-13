@@ -96,6 +96,7 @@ fn main() {
             commands::add_recording,
             commands::generate_sound,
             commands::create_scene,
+            commands::update_scene,
             commands::scene_reel,
             commands::scene_themes,
             commands::list_shorts,

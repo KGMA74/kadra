@@ -46,6 +46,12 @@ const MESSAGES: [string, string][] = [
   ['Corriger les sous-titres', 'Correct the captions'],
   ['Sous-titrer', 'Add captions'],
   ['Importer {}', 'Import {}'],
+  ['Poser la scène « {} »', 'Place scene “{}”'],
+  ['Modifier la scène « {} »', 'Edit scene “{}”'],
+  [
+    "ce clip n'est pas une scène dont Kadra a gardé la description",
+    'this clip is not a scene whose description Kadra kept',
+  ],
 
   // --- Tâches et confirmations ---------------------------------------------------
   ['Aperçu 540p', '540p preview'],

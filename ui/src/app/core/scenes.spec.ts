@@ -1,4 +1,5 @@
-import { readNumber, SCENE_MODELS, sceneDefaults, SceneLook, sceneOrder } from './scenes';
+import { SceneLook } from './models';
+import { readNumber, SCENE_MODELS, sceneDefaults, sceneOrder } from './scenes';
 
 const look: SceneLook = {
   theme: '',

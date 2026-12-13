@@ -160,6 +160,9 @@ export interface MediaItem {
 
   /** Vidéo en partie transparente. */
   transparent?: boolean;
+
+  /** Description de la scène que cette vidéo dessine. */
+  scene?: SceneRecipe;
   proxy_path: string | null;
   thumbnail_path: string | null;
 }
@@ -179,6 +182,37 @@ export interface SceneOrder {
   scene: Record<string, unknown>;
   theme: string | Record<string, unknown> | null;
   start: number | null;
+
+  /** Champs remplis dans la fenêtre, pour la rouvrir telle quelle. */
+  form?: SceneForm;
+}
+
+/** Scène gardée avec son média, de quoi la redessiner. */
+export interface SceneRecipe {
+  name: string;
+  scene: Record<string, unknown>;
+  theme?: string | Record<string, unknown>;
+  form?: SceneForm;
+}
+
+/** Ce qui change dans une scène posée ; un champ absent reste. */
+export type SceneChange = Partial<Pick<SceneOrder, 'scene' | 'theme' | 'form'>>;
+
+export interface SceneForm {
+  model: string;
+  values: Record<string, string>;
+  word: string;
+  look: SceneLook;
+}
+
+/** Couleurs choisies dans la fenêtre, ou thème enregistré. */
+export interface SceneLook {
+  theme: string;
+  brand: string;
+  accent: string;
+  card: string;
+  keep: boolean;
+  background: 'transparent' | 'theme';
 }
 
 export interface SceneMade {

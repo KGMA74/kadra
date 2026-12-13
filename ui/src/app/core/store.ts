@@ -14,6 +14,7 @@ import {
   JournalEntry,
   McpInfo,
   Rewording,
+  SceneChange,
   SceneOrder,
   Shorts,
   TemplateInfo,
@@ -116,6 +117,8 @@ export class EditorStore {
     | 'mix'
     | null
   >(null);
+  /** Clip dont la fenêtre des scènes reprend la scène. Rien : elle en fait une nouvelle. */
+  readonly editedScene = signal<string | null>(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
@@ -538,6 +541,16 @@ export class EditorStore {
   /** Dessine une scène et la pose sur la timeline. */
   createScene(name: string, order: SceneOrder) {
     return this.attempt(() => this.backend.createScene(name, order));
+  }
+
+  /** Redessine une scène posée, à la même place. */
+  updateScene(clipId: string, change: SceneChange) {
+    return this.attempt(() => this.backend.updateScene(clipId, change));
+  }
+
+  openScenes(clipId: string | null = null): void {
+    this.editedScene.set(clipId);
+    this.dialog.set('scenes');
   }
 
   /** Aperçu animé. L'erreur revient à l'appelant : elle change à chaque lettre tapée. */

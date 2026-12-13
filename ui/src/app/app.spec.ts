@@ -10,7 +10,9 @@ import {
   MixReport,
   ProjectState,
   Rewording,
+  SceneChange,
   SceneOrder,
+  SceneRecipe,
   TextStyle,
 } from './core/models';
 import { Playback } from './core/playback';
@@ -108,6 +110,12 @@ class FakeBackend {
   createScene = (_: string, order: SceneOrder) => {
     this.scenes.push(order);
     return Promise.resolve({ media: {}, clip_id: 'c1' });
+  };
+
+  readonly redrawn: [string, SceneChange][] = [];
+  updateScene = (clipId: string, change: SceneChange) => {
+    this.redrawn.push([clipId, change]);
+    return Promise.resolve({ media: {}, clip_id: clipId });
   };
 
   readonly created: string[] = [];
@@ -835,6 +843,64 @@ describe('App', () => {
     expect(backend.scenes[0]).toMatchObject({ theme: 'Essai', start: 0 });
     expect(store.selectedIds()).toEqual(['c1']);
     expect(store.dialog()).toBeNull();
+  });
+
+  /** Montage dont le clip c1 montre cette scène. */
+  function withScene(recipe: SceneRecipe): void {
+    const next = state(50, 2);
+    next.project.media = [{ id: 'm', path: 'media/scene.mov', scene: recipe } as MediaItem];
+    Object.assign(next.project.tracks[0].clips[0], { text: null, media_id: 'm' });
+    backend.emit('project-changed', next);
+  }
+
+  async function redraw(): Promise<HTMLElement> {
+    const dialog = element.querySelector('k-scene-dialog') as HTMLElement;
+    (dialog.querySelector('.primary') as HTMLButtonElement).click();
+    await settle();
+    return dialog;
+  }
+
+  it('rouvre une scène posée avec ses champs', async () => {
+    const look = { theme: 'Essai', brand: '', accent: '#ffb454', card: '#545c82', keep: false };
+    withScene({
+      name: 'list',
+      scene: {},
+      form: {
+        model: 'list',
+        values: { title: 'Mes points', items: 'Un' },
+        word: 'banque',
+        look: { ...look, background: 'theme' },
+      },
+    });
+    store.openScenes('c1');
+    await settle();
+
+    const items = element.querySelector('k-scene-dialog textarea') as HTMLTextAreaElement;
+    expect(items.value).toBe('Un');
+    items.value = 'Un\nDeux';
+    items.dispatchEvent(new Event('input'));
+    await redraw();
+
+    const [id, change] = backend.redrawn[0];
+    expect(id).toBe('c1');
+    expect(change).toMatchObject({ theme: 'Essai', form: { model: 'list', word: 'banque' } });
+    expect(JSON.stringify(change.scene)).toContain('Deux');
+    expect(store.editedScene()).toBeNull();
+  });
+
+  it('corrige les textes d’une scène de Claude', async () => {
+    withScene({ name: 'x', scene: { children: [{ type: 'text', text: 'Bonjor', size: 90 }] } });
+    store.openScenes('c1');
+    await settle();
+
+    expect(element.querySelector('k-scene-dialog .models')).toBeNull();
+    const text = element.querySelector('k-scene-dialog textarea') as HTMLTextAreaElement;
+    text.value = 'Bonjour';
+    text.dispatchEvent(new Event('input'));
+    await redraw();
+
+    const children = [{ type: 'text', text: 'Bonjour', size: 90 }];
+    expect(backend.redrawn[0][1]).toMatchObject({ scene: { children }, theme: null });
   });
 
   it("dit dans l'aperçu qu'un mot n'est pas prononcé", async () => {

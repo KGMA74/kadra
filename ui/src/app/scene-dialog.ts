@@ -1,9 +1,10 @@
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 
 import { engineText, T } from './core/i18n';
-import { formatTime } from './core/models';
+import { formatTime, SceneLook, SceneOrder } from './core/models';
 import { Playback } from './core/playback';
-import { SCENE_MODELS, sceneDefaults, SceneLook, SceneModel, sceneOrder } from './core/scenes';
+import { sceneTexts, withTexts } from './core/scene-texts';
+import { SCENE_MODELS, sceneDefaults, SceneModel, sceneOrder } from './core/scenes';
 import { EditorStore } from './core/store';
 import { Modal } from './modal';
 import { SceneReel } from './scene-reel';
@@ -11,7 +12,11 @@ import { SceneReel } from './scene-reel';
 /** Temps laissé à la frappe avant de redessiner l'aperçu. */
 const PAUSE = 300;
 
-/** Scènes animées prêtes à remplir, posées sur la vidéo à la tête de lecture. */
+/**
+ * Scènes animées prêtes à remplir, posées sur la vidéo à la tête de lecture. Ouverte sur une
+ * scène déjà posée, la fenêtre la reprend : ses champs si elle a été faite ici, ses textes si
+ * Claude l'a composée.
+ */
 @Component({
   selector: 'k-scene-dialog',
   imports: [T, Modal, SceneReel],
@@ -23,16 +28,38 @@ export class SceneDialog {
 
   protected readonly models = SCENE_MODELS;
   protected readonly time = formatTime;
-  protected readonly start = inject(Playback).playhead();
 
-  protected readonly model = signal<SceneModel>(SCENE_MODELS[0]);
+  protected readonly edited = this.store
+    .tracks()
+    .flatMap((track) => track.clips)
+    .find((clip) => clip.id === this.store.editedScene());
+  protected readonly recipe = this.store.mediaById().get(this.edited?.media_id ?? '')?.scene;
+  private readonly form = this.recipe?.form;
+
+  /** Début de la scène, même si son clip a été rogné. */
+  protected readonly start = this.edited
+    ? Math.max(0, this.edited.start - this.edited.in_point / this.edited.speed)
+    : inject(Playback).playhead();
+
+  /** Textes d'une scène composée par Claude. */
+  protected readonly texts = this.recipe && !this.form ? sceneTexts(this.recipe.scene) : null;
+  private readonly corrected = signal<Record<string, string>>({});
+
+  protected readonly model = signal<SceneModel>(
+    SCENE_MODELS.find((m) => m.id === this.form?.model) ?? SCENE_MODELS[0],
+  );
 
   /** Textes de chaque modèle : passer de l'un à l'autre ne les efface pas. */
   private readonly written = signal(
-    Object.fromEntries(SCENE_MODELS.map((m) => [m.id, sceneDefaults(m)])),
+    Object.fromEntries(
+      SCENE_MODELS.map((m) => [
+        m.id,
+        { ...sceneDefaults(m), ...(m.id === this.form?.model ? this.form.values : {}) },
+      ]),
+    ),
   );
   protected readonly values = computed(() => this.written()[this.model().id]);
-  protected readonly word = signal('');
+  protected readonly word = signal(this.form?.word ?? '');
 
   protected readonly themes = signal<string[]>([]);
   protected readonly look = signal<SceneLook>({
@@ -42,6 +69,7 @@ export class SceneDialog {
     card: '#545c82',
     keep: false,
     background: 'transparent',
+    ...this.form?.look,
   });
 
   protected readonly reel = signal<ArrayBuffer | null>(null);
@@ -73,13 +101,20 @@ export class SceneDialog {
     this.written.update((all) => ({ ...all, [id]: { ...all[id], [key]: value } }));
   }
 
+  protected correct(id: string, value: string): void {
+    this.corrected.update((all) => ({ ...all, [id]: value }));
+  }
+
   protected restyle(change: Partial<SceneLook>): void {
     this.look.update((look) => ({ ...look, ...change }));
   }
 
   protected async add(): Promise<void> {
     this.busy.set(true);
-    const made = await this.store.createScene(this.model().id, this.order(true));
+    const order = this.order(true);
+    const made = this.edited
+      ? await this.store.updateScene(this.edited.id, order)
+      : await this.store.createScene(this.model().id, order);
     this.busy.set(false);
     if (!made) return;
 
@@ -88,10 +123,19 @@ export class SceneDialog {
   }
 
   protected close(): void {
+    this.store.editedScene.set(null);
     this.store.dialog.set(null);
   }
 
-  private order(save: boolean) {
+  private order(save: boolean): SceneOrder {
+    if (this.recipe && this.texts) {
+      return {
+        scene: withTexts(this.recipe.scene, this.corrected()),
+        theme: this.recipe.theme ?? null,
+        start: this.start,
+      };
+    }
+
     const project = this.store.project();
     const tall = !project || project.height > project.width * 1.3;
 

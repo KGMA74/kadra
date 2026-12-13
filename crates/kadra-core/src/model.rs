@@ -335,9 +335,29 @@ pub struct MediaItem {
     /// Média dont celui-ci est la copie au son nettoyé : les paroles sont les mêmes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned_from: Option<Uuid>,
+
+    /// Description de la scène dont cette vidéo est le dessin, pour pouvoir la reprendre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene: Option<SceneRecipe>,
     pub proxy_path: Option<PathBuf>,
     #[serde(default)]
     pub thumbnail_path: Option<PathBuf>,
+}
+
+/// De quoi redessiner une scène.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SceneRecipe {
+    pub name: String,
+    pub scene: serde_json::Value,
+
+    /// Nom d'un thème enregistré, ou thème décrit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<serde_json::Value>,
+
+    /// Ce que l'utilisateur a rempli dans la fenêtre des scènes, s'il l'a faite là. Seule
+    /// l'interface le lit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<serde_json::Value>,
 }
 
 impl MediaItem {

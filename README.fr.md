@@ -50,7 +50,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 | **Son** | Volume, fondus, musique baissée automatiquement sous la voix |
 | **Enregistrement** | Voix enregistrée dans Kadra, avec un prompteur dont Claude peut écrire le texte |
 | **Bruitages et musiques** | Fabriqués sur l'ordinateur : originaux et libres de droits, dont afrobeat, amapiano et coupé-décalé |
-| **Scènes animées** | Titres, compteurs, graphiques et formes, dessinés par Kadra d'après la description de Claude |
+| **Scènes animées** | Titres, cartes bancaires, écrans de téléphone, listes, compteurs et graphiques, dessinés par Kadra par-dessus le montage, calés sur les mots de la voix, inclinés ou retournés en perspective, avec des thèmes réutilisables. Six modèles à remplir depuis le bouton « Scène », toute autre scène en la demandant à Claude, et chacune se modifie une fois posée |
 | **Shorts** | D'une vidéo longue, plusieurs shorts, chacun dans son propre projet |
 | **Discussion** | Un onglet pour parler à Claude dans Kadra, via Claude Code |
 | **Modèles** | Partir d'un tutoriel, d'un top 3 ou d'un avant/après, ou enregistrer son projet comme modèle |
@@ -138,7 +138,7 @@ Quatre modèles de demande sont fournis :
 | `long_to_shorts` | Tire plusieurs shorts d'une vidéo longue |
 
 <details>
-<summary><b>Les 65 outils MCP</b></summary>
+<summary><b>Les 69 outils MCP</b></summary>
 
 <br>
 
@@ -149,7 +149,7 @@ Quatre modèles de demande sont fournis :
 | Montage | `add_clip` `duplicate_clip` `remove_clip` `move_clip` `trim_clip` `split_clip` `replace_media` `replace_range` `cut_ranges` `edit_batch` `undo` `redo` |
 | Repères | `list_markers` `add_marker` `update_marker` `remove_marker` |
 | Pistes | `add_track` `remove_track` `move_track` `set_track` |
-| Image | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` |
+| Image | `set_framing` `set_speed` `set_transition` `set_transform` `set_keyframes` `set_effects` `create_scene` `get_scene` `update_scene` `preview_scene` `list_primitives` |
 | Texte | `add_text` `update_text` `add_captions` `save_caption_style` `list_caption_styles` `apply_caption_style` |
 | Son et voix | `set_audio` `clean_voice` `transcribe` `get_transcript` `fix_transcript` `detect_silences` `find_hesitations` `generate_sound` `set_script` |
 | Export et tâches | `export` `set_publish` `get_job` `list_jobs` `cancel_job` |

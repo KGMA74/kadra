@@ -19,6 +19,7 @@ import {
   UpdateInfo,
   Rewording,
   SavedStyle,
+  SceneChange,
   SceneMade,
   SceneOrder,
   Shorts,
@@ -82,6 +83,8 @@ export class Backend {
   generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
   createScene = (name: string, order: SceneOrder) =>
     invoke<SceneMade>('create_scene', { name, order });
+  updateScene = (clipId: string, change: SceneChange) =>
+    invoke<SceneMade>('update_scene', { clipId, change });
   sceneReel = (order: SceneOrder) => invoke<ArrayBuffer>('scene_reel', { order });
   sceneThemes = () => invoke<string[]>('scene_themes');
   listShorts = () => invoke<Shorts>('list_shorts');

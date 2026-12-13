@@ -109,6 +109,12 @@ const HEIGHT = 150;
       background: rgb(255 122 107 / 0.3);
     }
 
+    /* Marge des niveaux, hors des courbes. */
+    .plot,
+    .times {
+      margin-left: 42px;
+    }
+
     .plot {
       position: relative;
       border-radius: var(--radius);
@@ -156,7 +162,9 @@ const HEIGHT = 150;
 
     .tick {
       position: absolute;
-      left: 6px;
+      right: calc(100% + 6px);
+      translate: 0 -50%;
+      white-space: nowrap;
       color: var(--muted);
       font-size: 10px;
       pointer-events: none;

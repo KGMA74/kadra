@@ -11,7 +11,7 @@ use std::{
 
 use kadra_core::{
     command::Origin,
-    engine::{Event, Replacement, Rewording, SceneOrder, ShortSpec},
+    engine::{Event, Replacement, Rewording, SceneChange, SceneOrder, ShortSpec},
     ffmpeg::Ffmpeg,
     intent::EditIntent,
     jobs::{Job, JobStatus},
@@ -619,6 +619,7 @@ async fn files_made_by_the_interface() {
         }),
         theme: None,
         start: None,
+        form: None,
     };
     let made = engine
         .create_scene("compteur", order, Origin::Mcp)
@@ -670,6 +671,7 @@ async fn transparent_scenes_lie_over_the_video() {
         ]}),
         theme: Some(serde_json::from_value(theme).unwrap()),
         start: Some(1.0),
+        form: None,
     };
     assert!(engine
         .create_scene("carre", order(json!("essai")), Origin::Mcp)
@@ -709,6 +711,50 @@ async fn transparent_scenes_lie_over_the_video() {
     let (centre, corner) = pixels(engine.frame_png(2.0).await.unwrap());
     assert!(near(corner, [0, 0, 255]), "{corner:?}");
     assert!(near(centre, [0xF5, 0xB7, 0]), "{centre:?}");
+
+    // Reprise sur place : plus longue, sur un fond, et l'ancienne version s'en va.
+    let clip_id = made.clip_id.unwrap();
+    let recipe = engine.scene_recipe(clip_id).unwrap();
+    assert_eq!(recipe.name, "carre");
+    edit(
+        &engine,
+        json!({"type": "set_transform", "clip_id": clip_id, "rotation": 5}),
+    );
+    let mut scene = recipe.scene.clone();
+    (scene["duration"], scene["background"]) = (json!(2.5), json!("#203040"));
+    let change = SceneChange {
+        scene: Some(scene),
+        ..SceneChange::default()
+    };
+    let again = engine
+        .update_scene(clip_id, change, Origin::Ui)
+        .await
+        .unwrap();
+    assert_eq!((again.clip_id, again.words[0].at), (Some(clip_id), 0.4));
+    let project = engine.state().project;
+    let clip = project.clip(clip_id).unwrap().1;
+    assert_eq!((clip.start, clip.transform.rotation), (1.0, 5.0));
+    assert!((clip.duration() - 2.5).abs() < 0.05, "{}", clip.duration());
+    assert!(project.media(made.media.id).is_err());
+    assert!(engine
+        .update_scene(
+            project.tracks[2].clips[0].id,
+            SceneChange::default(),
+            Origin::Ui
+        )
+        .await
+        .is_err());
+
+    // Annuler rend l'ancienne.
+    engine.undo().unwrap();
+    let project = engine.state().project;
+    assert_eq!(
+        project.clip(clip_id).unwrap().1.media_id,
+        Some(made.media.id)
+    );
+    for _ in 0..2 {
+        engine.undo().unwrap();
+    }
 
     // L'aperçu garde la transparence.
     wait_for_proxies(&engine).await;

@@ -39,7 +39,11 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::{args::*, compact::View, prompts};
+use crate::{
+    args::*,
+    compact::{self, scene_made, View},
+    prompts,
+};
 
 mod projects;
 mod speech;
@@ -133,7 +137,7 @@ impl KadraServer {
             "revision": state.revision,
             "duration": state.duration,
             "folder": state.dir,
-            "project": crate::compact::project(&state.project, view),
+            "project": compact::project(&state.project, view),
         });
 
         let warnings = self.warnings();
@@ -341,7 +345,14 @@ impl KadraServer {
         annotations(read_only_hint = true)
     )]
     async fn list_media(&self) -> CallToolResult {
-        let work = async { Ok(self.engine.state().project.media) };
+        let work = async {
+            let mut media = json!(self.engine.state().project.media);
+            for item in media.as_array_mut().into_iter().flatten() {
+                compact::lighten(item);
+            }
+
+            Ok(media)
+        };
         self.run("list_media", "", false, work).await
     }
 
@@ -828,18 +839,56 @@ impl KadraServer {
                        \"offset\": -0.1}}]}. Transparent by default: it lies over the edit. With \
                        start, it is placed there on a « Scènes » track and can follow the words \
                        of the voice; without, place the returned media with add_clip. Keep text \
-                       large, and above the captions: the video is seen on a phone."
+                       large, and above the captions: the video is seen on a phone. To change a \
+                       scene already there, use update_scene."
     )]
     async fn create_scene(&self, Parameters(args): Parameters<CreateSceneArgs>) -> CallToolResult {
         let summary = match args.scene.start {
             Some(start) => format!("{} (à {start:.2} s)", args.name),
             None => args.name.clone(),
         };
-        let work = self
-            .engine
-            .create_scene(&args.name, args.scene.into(), Origin::Mcp);
+        let work = async {
+            let order = args.scene.into();
+            let made = self.engine.create_scene(&args.name, order, Origin::Mcp);
+            Ok(scene_made(&made.await?))
+        };
 
         self.run("create_scene", summary, true, work).await
+    }
+
+    #[tool(
+        description = "The description of a scene made with create_scene, from its clip: name, \
+                       scene and theme. Read it before update_scene.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_scene(&self, Parameters(args): Parameters<GetSceneArgs>) -> CallToolResult {
+        let work = async {
+            let mut recipe = json!(self.engine.scene_recipe(args.clip_id)?);
+            if let Some(fields) = recipe.as_object_mut() {
+                fields.remove("form");
+            }
+
+            Ok(recipe)
+        };
+
+        self.run("get_scene", self.clip_name(args.clip_id), false, work)
+            .await
+    }
+
+    #[tool(
+        description = "Redraw a scene already on the timeline, for example to fix a word or a \
+                       colour. Give the whole scene, changed from get_scene. Its clip keeps its \
+                       place, size, effects and transition; the old video leaves the project and \
+                       undo brings it back."
+    )]
+    async fn update_scene(&self, Parameters(args): Parameters<UpdateSceneArgs>) -> CallToolResult {
+        let (clip_id, name) = (args.clip_id, self.clip_name(args.clip_id));
+        let work = async {
+            let made = self.engine.update_scene(clip_id, args.into(), Origin::Mcp);
+            Ok(scene_made(&made.await?))
+        };
+
+        self.run("update_scene", name, true, work).await
     }
 
     #[tool(

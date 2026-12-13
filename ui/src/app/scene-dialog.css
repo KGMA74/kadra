@@ -15,6 +15,10 @@ header {
   height: min(560px, calc(100vh - 190px));
 }
 
+.texts {
+  grid-template-columns: 1fr 240px;
+}
+
 .models,
 .form {
   display: flex;
@@ -73,6 +77,7 @@ header {
 
 textarea {
   flex: none;
+  field-sizing: content;
   line-height: 1.4;
   resize: vertical;
 }

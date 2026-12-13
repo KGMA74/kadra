@@ -177,6 +177,18 @@ impl Engine {
         relative: &Path,
         origin: Origin,
     ) -> Result<MediaItem> {
+        self.register(session, dir, relative, None, origin).await
+    }
+
+    /// Ajoute aux médias un fichier déjà dans le projet, avec la scène qu'il dessine.
+    pub(super) async fn register(
+        self: &Arc<Self>,
+        session: u64,
+        dir: &Path,
+        relative: &Path,
+        scene: Option<SceneRecipe>,
+        origin: Origin,
+    ) -> Result<MediaItem> {
         let info = self.ffmpeg.probe(&dir.join(relative)).await?;
         let item = MediaItem {
             id: Uuid::new_v4(),
@@ -189,6 +201,7 @@ impl Engine {
             still: info.still,
             transparent: info.transparent,
             cleaned_from: None,
+            scene,
             proxy_path: None,
             thumbnail_path: None,
         };

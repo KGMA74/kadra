@@ -4,6 +4,7 @@
 //! retirés, et les nombres arrondis à la milliseconde.
 
 use kadra_core::{
+    engine::SceneMade,
     model::{Clip, Effects, Framing, Project, TextStyle, TrackKind, Transform},
     transcribe::Word,
 };
@@ -101,11 +102,33 @@ pub fn project(project: &Project, view: &View) -> Value {
 
     let media = value["media"].as_array_mut().into_iter().flatten();
 
-    for item in media.filter_map(Value::as_object_mut) {
-        item.remove("proxy_path");
-        item.remove("thumbnail_path");
+    for item in media {
+        lighten(item);
     }
 
+    round(&mut value);
+    value
+}
+
+/// Un média sans ce qui ne sert qu'à l'application. La description d'une scène est longue :
+/// get_scene la donne.
+pub fn lighten(media: &mut Value) {
+    let Some(item) = media.as_object_mut() else {
+        return;
+    };
+
+    item.remove("proxy_path");
+    item.remove("thumbnail_path");
+
+    if let Some(recipe) = item.remove("scene") {
+        item.insert("scene".into(), recipe["name"].clone());
+    }
+}
+
+/// Scène dessinée : Claude vient d'en écrire la description, inutile de la lui rendre.
+pub fn scene_made(made: &SceneMade) -> Value {
+    let mut value = json!(made);
+    lighten(&mut value["media"]);
     round(&mut value);
     value
 }

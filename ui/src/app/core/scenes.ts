@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { SceneOrder } from './models';
+import { SceneLook, SceneOrder } from './models';
 
 type Json = Record<string, unknown>;
 
@@ -32,16 +32,6 @@ export interface SceneModel {
   cue: string;
   fields: SceneField[];
   build: (values: Record<string, string>, stage: Stage) => Json;
-}
-
-/** Couleurs choisies dans la fenêtre, ou thème enregistré. */
-export interface SceneLook {
-  theme: string;
-  brand: string;
-  accent: string;
-  card: string;
-  keep: boolean;
-  background: 'transparent' | 'theme';
 }
 
 /** Taille qui fait tenir la ligne la plus longue dans l'image. */
@@ -316,5 +306,6 @@ export function sceneOrder(
     scene: { ...model.build(values, { tall: at.tall, when }), background: look.background },
     theme: look.theme || theme(look, at.save),
     start: at.start,
+    form: { model: model.id, values, word, look },
   };
 }

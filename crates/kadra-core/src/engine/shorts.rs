@@ -92,6 +92,7 @@ impl Engine {
             still: false,
             transparent: false,
             cleaned_from: None,
+            scene: None,
             proxy_path: None,
             thumbnail_path: None,
         };

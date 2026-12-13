@@ -40,7 +40,7 @@ use crate::{
     ffmpeg::{has_extension, keeps_alpha, Ffmpeg, MediaInfo},
     intent::{self, BatchOutcome, EditIntent, EditOutcome, TextPatch, TimeRange},
     jobs::{Job, JobKind, JobStatus, Jobs},
-    model::{file_name, MediaItem, Project, TextStyle, TrackRole},
+    model::{file_name, MediaItem, Project, SceneRecipe, TextStyle, TrackRole},
     paths,
     render::{self, mix::MixReport, Quality},
     speech::{self, CaptionLimits, Finding},
@@ -54,7 +54,7 @@ pub use looks::SavedStyle;
 pub use media::EXTENSIONS;
 pub use projects::{NewProject, ProjectInfo};
 pub use proofread::{Reworded, Rewording};
-pub use scenes::{SceneMade, SceneOrder, ThemeChoice};
+pub use scenes::{SceneChange, SceneMade, SceneOrder, ThemeChoice};
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;
 pub use words::{Corrections, Replacement, Speech, WordEdit, WordSource};

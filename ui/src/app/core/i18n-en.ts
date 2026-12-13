@@ -557,6 +557,14 @@ export const EN: Record<string, string> = {
   'Cacher la vidéo derrière un fond': 'Hide the video behind a background',
   "Dessin de l'aperçu…": 'Drawing the preview…',
   'Dessin de la scène…': 'Drawing the scene…',
+  'Modifier la scène': 'Edit the scene',
+  'Modifier la scène…': 'Edit the scene…',
+  Redessiner: 'Redraw',
+  'Redessinée à la même place, avec les réglages de son clip.':
+    'Redrawn in the same place, with the settings of its clip.',
+  'Composée par Claude : corrigez ses textes ici, demandez-lui le reste.':
+    'Composed by Claude: correct its texts here, ask Claude for the rest.',
+  "Cette scène n'a pas de texte.": 'This scene has no text.',
   'Payer en ligne\nsans se tromper': 'Paying online\nthe right way',
   'En trois étapes': 'In three steps',
   'Ce que vous gagnez': 'What you get',

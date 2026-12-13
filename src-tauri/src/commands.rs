@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use kadra_core::{
     command::Origin,
     engine::{
-        Filmstrip, JournalEntry, ProjectState, Reworded, Rewording, SavedStyle, SceneMade,
-        SceneOrder, ShortProject, Speech, UndoMcp,
+        Filmstrip, JournalEntry, ProjectState, Reworded, Rewording, SavedStyle, SceneChange,
+        SceneMade, SceneOrder, ShortProject, Speech, UndoMcp,
     },
     intent::{BatchOutcome, EditIntent, EditOutcome, TextPatch},
     jobs::Job,
@@ -145,6 +145,16 @@ pub async fn create_scene(
     order: SceneOrder,
 ) -> Reply<SceneMade> {
     Ok(app.engine.create_scene(&name, order, Origin::Ui).await?)
+}
+
+/// Redessine une scène déjà posée, à la même place.
+#[tauri::command]
+pub async fn update_scene(
+    app: State<'_, App>,
+    clip_id: Uuid,
+    change: SceneChange,
+) -> Reply<SceneMade> {
+    Ok(app.engine.update_scene(clip_id, change, Origin::Ui).await?)
 }
 
 /// La même scène en petit, pour la voir bouger avant de l'ajouter.

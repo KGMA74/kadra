@@ -526,6 +526,7 @@ export class Timeline {
 
     const none = !hit;
     const locked = !this.removable();
+    const media = this.store.mediaById().get(hit?.clip.media_id ?? '');
 
     this.store.menu.set({
       x: event.clientX,
@@ -550,6 +551,15 @@ export class Timeline {
           disabled: none,
           action: () => void this.store.duplicate(),
         },
+        ...(hit && media?.scene
+          ? [
+              {
+                label: 'Modifier la scène…',
+                disabled: locked || this.store.selectedIds().length !== 1,
+                action: () => this.store.openScenes(hit.clip.id),
+              },
+            ]
+          : []),
         {
           label: 'Remplacer par un fichier…',
           disabled: locked || !hit?.clip.media_id || this.store.selectedIds().length !== 1,

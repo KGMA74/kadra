@@ -140,7 +140,7 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 
 ### Interface
 - [x] Fenêtre « Scène » : six modèles à remplir, couleurs ou thème enregistré, mot déclencheur, aperçu animé
-- [ ] Modifier une scène déjà posée (garder sa description avec le média)
+- [x] Modifier une scène déjà posée : sa description reste avec le média, la fenêtre la rouvre (ses champs, ou ses textes si Claude l'a composée), `get_scene` et `update_scene`
 
 ### 3D, niveau 1 : un élément plat mis en perspective (`transform3d`)
 - [x] Homographie, copie inverse bilinéaire, bords lissés, alpha prémultiplié

@@ -197,6 +197,8 @@ async fn lists_everything_from_the_spec() {
         "set_publish",
         "generate_sound",
         "create_scene",
+        "get_scene",
+        "update_scene",
         "preview_scene",
         "list_primitives",
         "make_shorts",
@@ -843,6 +845,18 @@ async fn scenes_are_previewed_then_placed() {
         .await;
     assert!(made["clip_id"].is_string(), "{made}");
     assert_eq!(made["media"]["transparent"], true);
+    assert_eq!(made["media"]["scene"], "payer");
+
+    // Reprendre la scène posée, sans la reconstruire.
+    let clip = json!({ "clip_id": made["clip_id"] });
+    let mut recipe = h.ok("get_scene", clip).await;
+    assert_eq!(recipe["theme"], "marque");
+    recipe["scene"]["children"][0]["text"] = json!("Payer vite");
+    let change = json!({ "clip_id": made["clip_id"], "scene": recipe["scene"] });
+    let again = h.ok("update_scene", change).await;
+    assert_eq!(again["clip_id"], made["clip_id"]);
+    assert_ne!(again["media"]["id"], made["media"]["id"]);
+    assert_eq!(h.engine.state().project.media.len(), 1);
 
     let wrong = json!({ "name": "a", "scene": { "children": [{ "type": "bouton" }] } });
     let error = h.fails("create_scene", wrong).await;

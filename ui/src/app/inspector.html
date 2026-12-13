@@ -164,6 +164,15 @@
         }
       }
 
+      @if (s.media?.scene) {
+        <section>
+          <h3>{{ 'Scène animée' | t }}</h3>
+          <button class="btn" (click)="store.openScenes(s.clip.id)">
+            {{ 'Modifier la scène…' | t }}
+          </button>
+        </section>
+      }
+
       @if (s.track.kind === 'video') {
         <section>
           <h3>{{ 'Cadrage' | t }}</h3>

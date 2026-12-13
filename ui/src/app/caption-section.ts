@@ -76,14 +76,14 @@ import { EditorStore } from './core/store';
       margin-top: 10px;
     }
 
-    .row > .name {
+    .row > .name:first-child {
       flex: 1;
       width: auto;
       min-width: 0;
       overflow: hidden;
     }
 
-    .row > input {
+    .row > input:first-child {
       flex: 1;
       width: 0;
       min-width: 0;

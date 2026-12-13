@@ -25,7 +25,7 @@ const REEL_FPS: u32 = 15;
 const REEL_FRAMES: f32 = 120.0;
 
 /// Thème enregistré, par son nom, ou décrit.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ThemeChoice {
     Name(String),
@@ -41,6 +41,19 @@ pub struct SceneOrder {
     /// Place de la scène sur la timeline.
     #[serde(default)]
     pub start: Option<f64>,
+
+    /// Voir `SceneRecipe::form`.
+    #[serde(default)]
+    pub form: Option<Value>,
+}
+
+/// Ce qui change dans une scène déjà posée ; ce qui est absent reste.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct SceneChange {
+    pub scene: Option<Value>,
+    pub theme: Option<ThemeChoice>,
+    pub form: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -66,7 +79,14 @@ impl Engine {
         origin: Origin,
     ) -> Result<SceneMade> {
         let (scene, words) = self.prepare_scene(&order)?;
-        let media = self.draw_scene(name, scene).await?;
+        let recipe = SceneRecipe {
+            name: name.trim().into(),
+            scene: order.scene,
+            theme: order.theme.map(serde_json::to_value).transpose()?,
+            form: order.form,
+        };
+
+        let media = self.draw_scene(recipe, scene).await?;
         let clip_id = match order.start {
             Some(start) => self.place_scene(&media, start, origin)?,
             None => None,
@@ -77,6 +97,131 @@ impl Engine {
             clip_id,
             words,
         })
+    }
+
+    /// Description de la scène que montre un clip.
+    pub fn scene_recipe(&self, clip_id: Uuid) -> Result<SceneRecipe> {
+        let project = self.state().project;
+        let (_, clip) = project.clip(clip_id)?;
+
+        clip.media_id
+            .and_then(|id| project.media(id).ok())
+            .and_then(|media| media.scene.clone())
+            .ok_or_else(|| {
+                Error::invalid("ce clip n'est pas une scène dont Kadra a gardé la description")
+            })
+    }
+
+    /// Redessine une scène posée, là où elle est : son clip garde sa place et ses réglages.
+    pub async fn update_scene(
+        self: &Arc<Self>,
+        clip_id: Uuid,
+        change: SceneChange,
+        origin: Origin,
+    ) -> Result<SceneMade> {
+        let old = self.scene_recipe(clip_id)?;
+        // Le début de la scène, même si le clip a été rogné.
+        let start = {
+            let project = self.state().project;
+            let (track, clip) = project.clip(clip_id)?;
+            if track.locked {
+                return Err(Error::TrackLocked(track.name.clone()));
+            }
+
+            (clip.start - clip.in_point / clip.speed).max(0.0)
+        };
+
+        // Un formulaire ne décrit plus une scène changée sans lui.
+        let recipe = SceneRecipe {
+            name: old.name,
+            scene: change.scene.unwrap_or(old.scene),
+            theme: match change.theme {
+                Some(theme) => Some(serde_json::to_value(theme)?),
+                None => old.theme,
+            },
+            form: change.form,
+        };
+
+        let order = SceneOrder {
+            scene: recipe.scene.clone(),
+            theme: recipe
+                .theme
+                .clone()
+                .map(serde_json::from_value)
+                .transpose()?,
+            start: Some(start),
+            form: None,
+        };
+
+        let (scene, words) = self.prepare_scene(&order)?;
+        let media = self.draw_scene(recipe, scene).await?;
+        self.swap_scene(clip_id, &media, origin)?;
+
+        Ok(SceneMade {
+            media,
+            clip_id: Some(clip_id),
+            words,
+        })
+    }
+
+    /// Met la nouvelle version d'une scène à la place de l'ancienne.
+    fn swap_scene(&self, clip_id: Uuid, media: &MediaItem, origin: Origin) -> Result<()> {
+        let project = self.state().project;
+        let (track, clip) = project.clip(clip_id)?;
+        let Some(old) = clip.media_id.and_then(|id| project.media(id).ok()) else {
+            return Err(Error::ClipNotFound(clip_id));
+        };
+
+        // Montrée en entier, elle le reste ; rognée, elle garde sa fin si elle existe encore.
+        let in_point = if clip.in_point < media.duration - 0.1 {
+            clip.in_point
+        } else {
+            0.0
+        };
+        let whole = clip.out_point >= old.duration - 0.05;
+        let wanted = if whole {
+            media.duration
+        } else {
+            clip.out_point.min(media.duration)
+        };
+
+        let next = track
+            .clips
+            .iter()
+            .filter(|other| other.start >= clip.end() - 1e-6)
+            .map(|other| other.start)
+            .fold(f64::INFINITY, f64::min);
+        let out_point = wanted.min(in_point + (next - clip.start) * clip.speed);
+
+        let mut actions = vec![
+            json!({
+                "type": "replace_media", "clip_id": clip_id, "media_id": media.id,
+                "in_point": in_point
+            }),
+            json!({
+                "type": "trim_clip", "clip_id": clip_id, "in_point": in_point,
+                "out_point": out_point
+            }),
+        ];
+
+        if old.transparent != media.transparent {
+            let fit = if media.transparent {
+                "overlay"
+            } else {
+                "cover"
+            };
+            actions.push(json!({ "type": "set_framing", "clip_id": clip_id, "fit": fit }));
+        }
+
+        // L'ancienne version ne sert plus ; annuler la fait revenir.
+        if project.uses_of(old.id) == 1 {
+            actions.push(json!({ "type": "remove_media", "media_id": old.id }));
+        }
+
+        let label = format!("Modifier la scène « {} »", media.file_name());
+        self.edit_batch(actions, Some(label), origin)?;
+
+        Ok(())
     }
 
     /// Images d'une scène côte à côte (PNG), sans rien ajouter au projet. Sans `times`, des
@@ -180,7 +325,7 @@ impl Engine {
         Ok((scene, heard))
     }
 
-    async fn draw_scene(self: &Arc<Self>, name: &str, scene: Scene) -> Result<MediaItem> {
+    async fn draw_scene(self: &Arc<Self>, recipe: SceneRecipe, scene: Scene) -> Result<MediaItem> {
         let (session, dir, format) = {
             let editor = lock(&self.editor);
             let p = &editor.project;
@@ -193,7 +338,7 @@ impl Engine {
 
         let media_dir = dir.join(MEDIA_DIR);
         tokio::fs::create_dir_all(&media_dir).await?;
-        let stem = format!("scene-{}", paths::sanitize_file_stem(name));
+        let stem = format!("scene-{}", paths::sanitize_file_stem(&recipe.name));
         let transparent = scene.is_transparent();
         let extension = if transparent { "mov" } else { "mp4" };
         let target = paths::unique_path(&media_dir, &stem, extension);
@@ -218,7 +363,7 @@ impl Engine {
         let result = match drawn.and(encoded) {
             Ok(()) => {
                 let relative = Path::new(MEDIA_DIR).join(file_name(&target));
-                self.register_media(session, &dir, &relative, Origin::Ui)
+                self.register(session, &dir, &relative, Some(recipe), Origin::Ui)
                     .await
             }
             Err(error) => Err(error),

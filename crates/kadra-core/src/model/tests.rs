@@ -12,6 +12,7 @@ pub fn media(name: &str, duration: f64, video: bool) -> MediaItem {
         still: false,
         transparent: false,
         cleaned_from: None,
+        scene: None,
         proxy_path: None,
         thumbnail_path: None,
     }
