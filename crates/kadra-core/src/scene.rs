@@ -13,6 +13,7 @@ mod draw;
 mod motion;
 mod pen;
 mod read;
+mod solid;
 mod space;
 mod theme;
 mod timing;
@@ -22,6 +23,7 @@ pub use draw::{contact_sheet, render_frames};
 pub use motion::{Anim, AnimKind, Animation, Key, Motion, Pose, Prop, Side};
 pub use read::catalogue;
 pub(crate) use read::read_theme;
+pub use solid::{Body, Camera, Ground, Move, MoveKind};
 pub use space::{CastShadow, Space, Transform3d};
 pub use theme::{Background, Theme};
 pub use timing::{At, Cue, Heard, Switch, Voice};
@@ -289,6 +291,56 @@ pub enum Shape {
         #[serde(default)]
         subtext: Option<String>,
     },
+
+    /// Objet en volume : `card3d`, `phone3d`, `coin` et `plane` s'écrivent ainsi une fois
+    /// lus. Ses faces sont des éléments à plat.
+    Solid {
+        body: Body,
+        #[serde(default)]
+        thickness: Option<f32>,
+        front: Box<Element>,
+        #[serde(default)]
+        back: Option<Box<Element>>,
+        /// Couleur de la tranche.
+        #[serde(default)]
+        edge: Option<String>,
+    },
+
+    /// Face d'une pièce.
+    CoinFace { text: String, size: f32 },
+
+    /// Face d'une plaque, avec ce qui est posé dessus.
+    Board {
+        width: f32,
+        height: f32,
+        #[serde(default)]
+        radius: f32,
+        #[serde(default)]
+        children: Vec<Element>,
+    },
+
+    /// Lettres épaisses.
+    ExtrudeText {
+        text: String,
+        #[serde(default)]
+        size: Option<f32>,
+        #[serde(default)]
+        font: Option<String>,
+        #[serde(default)]
+        depth: Option<f32>,
+        #[serde(default)]
+        edge: Option<String>,
+    },
+
+    /// Objets en volume devant la même caméra.
+    #[serde(rename = "scene3d")]
+    Scene3d {
+        #[serde(default)]
+        camera: Camera,
+        #[serde(default)]
+        ground: Option<Ground>,
+        children: Vec<Element>,
+    },
 }
 
 /// Écran d'un téléphone, jusqu'à l'arrivée du suivant.
@@ -545,6 +597,24 @@ impl Element {
         match &self.shape {
             Shape::Text { font, .. } => font.as_deref().map_or(Ok(()), fonts::check_scene)?,
 
+            Shape::ExtrudeText { text, font, .. } => {
+                if text.trim().is_empty() {
+                    return Err(Error::invalid("un texte extrudé ne peut pas être vide"));
+                }
+                font.as_deref().map_or(Ok(()), fonts::check_scene)?;
+            }
+
+            Shape::Scene3d { children, .. } => {
+                let fits = |e: &Element| {
+                    matches!(e.shape, Shape::Solid { .. } | Shape::ExtrudeText { .. })
+                };
+                if !children.iter().all(fits) {
+                    return Err(Error::invalid(
+                        "scene3d ne contient que card3d, phone3d, coin, plane et extrude_text",
+                    ));
+                }
+            }
+
             Shape::Counter { font, decimals, .. } => {
                 if *decimals > 6 {
                     return Err(Error::invalid("6 décimales au plus"));
@@ -562,9 +632,15 @@ impl Element {
 
     fn children(&self) -> impl Iterator<Item = &Element> {
         let (direct, screens): (&[Element], &[Screen]) = match &self.shape {
-            Shape::Group { children, .. } => (children, &[]),
+            Shape::Group { children, .. }
+            | Shape::Board { children, .. }
+            | Shape::Scene3d { children, .. } => (children, &[]),
             Shape::Phone { screens, .. } => (&[], screens),
             _ => (&[], &[]),
+        };
+        let faces = match &self.shape {
+            Shape::Solid { front, back, .. } => [Some(front), back.as_ref()],
+            _ => [None, None],
         };
 
         let back = self.transform3d.iter().filter_map(|t| t.back.as_deref());
@@ -572,6 +648,7 @@ impl Element {
             .iter()
             .chain(screens.iter().flat_map(|screen| &screen.content))
             .chain(back)
+            .chain(faces.into_iter().flatten().map(Box::as_ref))
     }
 }
 
@@ -606,7 +683,25 @@ impl Shape {
                 .iter()
                 .map(|n| n.unwrap_or(0.0))
                 .collect(),
-            Self::Chip { size, .. } | Self::Stamp { size, .. } => vec![*size],
+            Self::Chip { size, .. } | Self::Stamp { size, .. } | Self::CoinFace { size, .. } => {
+                vec![*size]
+            }
+            Self::Solid { thickness, .. } => vec![thickness.unwrap_or(0.0)],
+            Self::Board {
+                width,
+                height,
+                radius,
+                ..
+            } => vec![*width, *height, *radius],
+            Self::ExtrudeText { size, depth, .. } => {
+                vec![size.unwrap_or(0.0), depth.unwrap_or(0.0)]
+            }
+            Self::Scene3d { camera, ground, .. } => {
+                let ground = ground.unwrap_or_default();
+                let mut numbers = camera.numbers();
+                numbers.extend([ground.y, ground.opacity, ground.blur]);
+                numbers
+            }
             Self::Card {
                 size: CardSize::Width(width),
                 ..
@@ -634,6 +729,7 @@ impl Shape {
                 .chain(then.iter().filter_map(|t| t.color.as_ref()))
                 .collect(),
             Self::Panel { pill, .. } => pill.iter().filter_map(|p| p.color.as_ref()).collect(),
+            Self::Solid { edge, .. } | Self::ExtrudeText { edge, .. } => edge.iter().collect(),
             _ => Vec::new(),
         }
     }
@@ -643,6 +739,8 @@ impl Shape {
             Self::Text { text, .. }
             | Self::Chip { text, .. }
             | Self::Stamp { text, .. }
+            | Self::CoinFace { text, .. }
+            | Self::ExtrudeText { text, .. }
             | Self::Badge { label: text, .. } => vec![text],
             Self::Button { text, then, .. } => {
                 let then = then.iter().map(|t| t.text.as_str());
@@ -684,6 +782,9 @@ impl Shape {
             | Self::Rect { .. }
             | Self::Circle { .. }
             | Self::Line { .. }
+            | Self::Solid { .. }
+            | Self::Board { .. }
+            | Self::Scene3d { .. }
             | Self::Phone { .. } => Vec::new(),
         };
 

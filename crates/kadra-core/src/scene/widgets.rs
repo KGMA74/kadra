@@ -7,6 +7,7 @@ use tiny_skia::{PathBuilder, Point};
 use super::{
     motion::ease,
     pen::{blend, ellipse_in_plate, faded, plate, rounded, Ink, Kit, Pen, Rgba, Shadow, WHITE},
+    solid::GOLD,
     Align, CardSize, Cvv, Element, NamedSize, Pill, Shape, Switch, Then,
 };
 
@@ -80,6 +81,7 @@ pub(super) fn size(kit: &Kit, shape: &Shape, on_screen: bool) -> Option<(f32, f3
             (width + 0.8 * size, height + 0.4 * size)
         }
         Shape::Phone { .. } => BODY,
+        Shape::CoinFace { size, .. } => (*size, *size),
         Shape::Field { .. } => (CONTENT, 126.0),
         Shape::Option { .. } => (CONTENT, 98.0),
         Shape::ListRow { .. } => (CONTENT, 104.0),
@@ -186,6 +188,8 @@ pub(super) fn draw(pen: &mut Pen, element: &Element, now: Moment) {
             card_body(pen, own, (w, h), now.lifted);
             card_back(pen, &element.shape, w, h);
         }
+
+        Shape::CoinFace { text, size } => coin(pen, text, *size, own.unwrap_or(GOLD)),
 
         Shape::Stamp { text, size } => {
             let ink = kit.bold(*size, color("bad"));
@@ -389,11 +393,9 @@ fn list_row(pen: &mut Pen, element: &Element, t: f32, w: f32, h: f32) {
 /// du thème.
 fn card_body(pen: &mut Pen, own: Option<Rgba>, (w, h): (f32, f32), lifted: bool) {
     let kit = pen.kit;
-    let look = &kit.theme.card;
-    let paint = |paint| kit.theme.paint(paint).unwrap_or(WHITE);
-    let (from, to) = match own {
-        Some(color) => (blend(color, [0, 0, 0, 255], 0.45), color),
-        None => (paint(&look.from), paint(&look.to)),
+    let [from, to] = match own {
+        Some(color) => [blend(color, [0, 0, 0, 255], 0.45), color],
+        None => kit.card_colors(),
     };
 
     let radius = kit.theme.radius.card_ratio * w;
@@ -414,6 +416,35 @@ fn card_body(pen: &mut Pen, own: Option<Rgba>, (w, h): (f32, f32), lifted: bool)
     let origin = Point::from_xy(-w / 2.0, -h / 2.0);
     let end = Point::from_xy(origin.x + gx / norm, origin.y + gy / norm);
     pen.gradient(plate(w, h, radius), (origin, from), (end, to));
+}
+
+/// Face d'une pièce : un rebord, un creux, et le signe frappé au milieu.
+fn coin(pen: &mut Pen, text: &str, size: f32, color: Rgba) {
+    const BLACK: Rgba = [0, 0, 0, 255];
+    let half = size / 2.0;
+    let disc = |radius: f32| PathBuilder::from_circle(0.0, 0.0, radius);
+    let (light, dark) = (blend(color, WHITE, 0.4), blend(color, BLACK, 0.3));
+    let (top, bottom) = (Point::from_xy(-half, -half), Point::from_xy(half, half));
+
+    pen.fill(disc(half), color);
+    // Éclairé d'en haut à gauche : un creux est sombre de ce côté, clair de l'autre.
+    pen.gradient(disc(half * 0.87), (top, dark), (bottom, light));
+    pen.gradient(
+        disc(half * 0.84),
+        (top, blend(color, WHITE, 0.12)),
+        (bottom, blend(color, BLACK, 0.1)),
+    );
+
+    let mut ink = pen.kit.bold(size * 0.5, color).fit(text, size * 0.6);
+    let step = size * 0.008;
+    for (away, color) in [
+        (-step, blend(color, WHITE, 0.55)),
+        (step, blend(color, BLACK, 0.5)),
+        (0.0, blend(color, BLACK, 0.14)),
+    ] {
+        ink.color = color;
+        pen.moved(away, away).text(text, ink, Align::Center, None);
+    }
 }
 
 /// Dos d'une carte : piste magnétique, signature et cryptogramme.

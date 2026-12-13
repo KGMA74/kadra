@@ -4,7 +4,7 @@
 use std::{
     collections::HashMap,
     num::NonZeroUsize,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
 use tiny_skia::{PathBuilder, Pixmap, PixmapPaint, Transform};
@@ -12,6 +12,7 @@ use tiny_skia::{PathBuilder, Pixmap, PixmapPaint, Transform};
 use super::{
     motion::{ease, Pose},
     pen::{arc, rounded, Ink, Kit, Pen},
+    solid::{self, gpu::Gpu, mesh::Mesh},
     space::{CastShadow, Space, Standing, Texture, Transform3d},
     timing::{At, Switch},
     widgets::{self, Moment, CONTENT, SCREEN},
@@ -195,9 +196,9 @@ pub fn contact_sheet(scene: &Scene, width: u32, height: u32, times: &[f32]) -> R
         .map_err(|error| Error::invalid(format!("image impossible à écrire : {error}")))
 }
 
-struct Canvas<'a> {
+pub(super) struct Canvas<'a> {
     scene: &'a Scene,
-    kit: Kit<'a>,
+    pub kit: Kit<'a>,
     width: u32,
     height: u32,
 
@@ -209,6 +210,10 @@ struct Canvas<'a> {
     /// la scène.
     textures: Mutex<HashMap<usize, Arc<Texture>>>,
     shadows: Mutex<HashMap<usize, Arc<Texture>>>,
+
+    /// Demandée seulement si la scène a des objets en volume.
+    gpu: OnceLock<Arc<Gpu>>,
+    shapes: Mutex<HashMap<usize, Arc<solid::gpu::Shape>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -229,9 +234,9 @@ fn is_simple(element: &Element) -> bool {
 
 /// Cadre où se place un élément.
 #[derive(Clone, Copy)]
-struct Area {
+pub(super) struct Area {
     /// Taille de l'image ou de l'écran : `x` et `y` en sont des fractions.
-    frame: (f32, f32),
+    pub frame: (f32, f32),
     on_screen: bool,
 }
 
@@ -271,7 +276,34 @@ impl<'a> Canvas<'a> {
             background,
             textures: Mutex::default(),
             shadows: Mutex::default(),
+            gpu: OnceLock::new(),
+            shapes: Mutex::default(),
         })
+    }
+
+    pub(super) fn gpu(&self) -> Result<&Arc<Gpu>> {
+        if let Some(gpu) = self.gpu.get() {
+            return Ok(gpu);
+        }
+        let gpu = Gpu::shared()?;
+        Ok(self.gpu.get_or_init(|| gpu))
+    }
+
+    /// Forme en volume d'un élément, calculée une fois par scène.
+    pub(super) fn shape(
+        &self,
+        key: usize,
+        make: impl FnOnce() -> Result<Mesh>,
+    ) -> Result<Arc<solid::gpu::Shape>> {
+        let gpu = self.gpu()?;
+        let mut shapes = lock(&self.shapes);
+        if let Some(shape) = shapes.get(&key) {
+            return Ok(shape.clone());
+        }
+
+        let shape = Arc::new(gpu.shape(make()?));
+        shapes.insert(key, shape.clone());
+        Ok(shape)
     }
 
     /// Image prête pour l'encodeur.
@@ -358,6 +390,12 @@ impl<'a> Canvas<'a> {
             .pre_scale(scale, scale);
         let mut pen = pen.at(place, pose.opacity);
 
+        if matches!(element.shape, Shape::Scene3d { .. }) {
+            return self.stage(&mut pen, element, area, t);
+        }
+        if let (true, Some(space)) = (element.is_solid(), pose.space) {
+            return self.solid(&mut pen, element, space, area, t);
+        }
         if let Some(space) = pose.space {
             return self.stand(&mut pen, element, (pose, space), slot, area, t);
         }
@@ -460,7 +498,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// Élément dessiné à plat. `within` : le dos d'une carte prend la taille de l'avant.
-    fn texture(
+    pub(super) fn texture(
         &self,
         element: &Element,
         progress: f32,
@@ -473,6 +511,7 @@ impl<'a> Canvas<'a> {
         let fixed = match &element.shape {
             Shape::Card { .. }
             | Shape::CardBack { .. }
+            | Shape::CoinFace { .. }
             | Shape::Chip { .. }
             | Shape::Badge { .. }
             | Shape::Stamp { .. }
@@ -560,6 +599,13 @@ impl<'a> Canvas<'a> {
             return self.group(pen, element, children, slot, area, t);
         }
 
+        if let Shape::Board {
+            radius, children, ..
+        } = &element.shape
+        {
+            return self.board(pen, element, (*radius, children), area, t);
+        }
+
         let moment = Moment {
             t,
             on_screen: area.on_screen,
@@ -575,6 +621,38 @@ impl<'a> Canvas<'a> {
         }
 
         Ok(())
+    }
+
+    /// Face d'une plaque : sa couleur, et ce qui est posé dessus.
+    fn board(
+        &self,
+        pen: &mut Pen,
+        element: &Element,
+        (radius, children): (f32, &[Element]),
+        area: Area,
+        t: f32,
+    ) -> Result<()> {
+        let frame = self.natural(element, area);
+        let color = element.color.as_deref().unwrap_or("on_accent");
+        pen.fill(
+            super::pen::plate(frame.0, frame.1, radius),
+            self.kit.color(color),
+        );
+
+        let area = Area {
+            frame,
+            on_screen: false,
+        };
+        let slot = Slot {
+            x: 0.0,
+            y: 0.0,
+            packed: false,
+            picked: false,
+            lifted: false,
+        };
+        children
+            .iter()
+            .try_for_each(|child| self.element(pen, child, slot, area, t))
     }
 
     fn group(
@@ -672,7 +750,7 @@ impl<'a> Canvas<'a> {
         (CONTENT / self.natural(element, area).0.max(1.0)).min(1.0)
     }
 
-    fn natural(&self, element: &Element, area: Area) -> (f32, f32) {
+    pub(super) fn natural(&self, element: &Element, area: Area) -> (f32, f32) {
         if let Some(size) = widgets::size(&self.kit, &element.shape, area.on_screen) {
             return size;
         }
@@ -690,7 +768,12 @@ impl<'a> Canvas<'a> {
                     },
                 )
             }
-            Shape::Text { text, .. } => self.ink(element, area).block(text),
+            Shape::Text { text, .. } | Shape::ExtrudeText { text, .. } => {
+                self.ink(element, area).block(text)
+            }
+            Shape::Solid { front, .. } => self.natural(front, area),
+            Shape::Board { width, height, .. } => (length(*width, area), length(*height, area)),
+            Shape::Scene3d { .. } => area.frame,
             Shape::Counter {
                 from,
                 to,
@@ -722,7 +805,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// Encre d'un texte ou d'un compteur.
-    fn ink(&self, element: &Element, area: Area) -> Ink<'_> {
+    pub(super) fn ink(&self, element: &Element, area: Area) -> Ink<'_> {
         let usual = if area.on_screen { "ink" } else { "text" };
         let color = self.kit.color(element.color.as_deref().unwrap_or(usual));
         let (font, size, bold) = match &element.shape {
@@ -733,6 +816,7 @@ impl<'a> Canvas<'a> {
                 (font, size.unwrap_or(usual), bold.unwrap_or(true))
             }
             Shape::Counter { font, size, .. } => (font, *size, true),
+            Shape::ExtrudeText { font, size, .. } => (font, size.unwrap_or(0.12), true),
             _ => (&None, 0.0, true),
         };
 
@@ -928,7 +1012,7 @@ impl<'a> Canvas<'a> {
 }
 
 /// Une valeur de 2 ou moins est une fraction de la largeur ; au-delà, des pixels.
-fn length(value: f32, area: Area) -> f32 {
+pub(super) fn length(value: f32, area: Area) -> f32 {
     if value.abs() <= 2.0 {
         value * area.frame.0
     } else {
@@ -975,7 +1059,10 @@ fn picked(children: &[Element], t: f32) -> Option<usize> {
 }
 
 fn collect_fonts<'a>(element: &'a Element, fonts: &mut Vec<&'a str>) {
-    if let Shape::Text { font, .. } | Shape::Counter { font, .. } = &element.shape {
+    if let Shape::Text { font, .. }
+    | Shape::Counter { font, .. }
+    | Shape::ExtrudeText { font, .. } = &element.shape
+    {
         fonts.extend(font.as_deref());
     }
     for child in element.children() {

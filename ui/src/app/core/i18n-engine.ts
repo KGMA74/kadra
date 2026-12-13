@@ -319,6 +319,18 @@ const MESSAGES: [string, string][] = [
   ['un texte de scène fait 500 caractères au plus', 'a scene text has at most 500 characters'],
   ["trop d'éléments les uns dans les autres", 'elements are nested too deep'],
   ['scène illisible : {}', 'unreadable scene: {}'],
+  [
+    'cet ordinateur ne peut pas dessiner en volume : utilise les mêmes éléments à plat avec transform3d',
+    'this computer cannot draw solid objects: use the same flat elements with transform3d',
+  ],
+  ['la carte graphique ne répond plus', 'the graphics card no longer responds'],
+  ['le dessin en volume a échoué : {}', 'drawing the solid objects failed: {}'],
+  ['texte impossible à extruder : {}', 'this text cannot be extruded: {}'],
+  ['un texte extrudé ne peut pas être vide', 'an extruded text cannot be empty'],
+  [
+    'scene3d ne contient que card3d, phone3d, coin, plane et extrude_text',
+    'scene3d only holds card3d, phone3d, coin, plane and extrude_text',
+  ],
   ['thème illisible : {}', 'unreadable theme: {}'],
   [
     'couleur inconnue : {} (attendu : #rrggbb, ou {})',

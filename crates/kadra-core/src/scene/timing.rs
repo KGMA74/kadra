@@ -190,6 +190,28 @@ impl Clock<'_> {
                 }
             }
 
+            Shape::Solid { front, back, .. } => {
+                self.element(front, start)?;
+                if let Some(back) = back {
+                    self.element(back, start)?;
+                }
+            }
+
+            Shape::Board { children, .. } => self.children(children, start)?,
+
+            Shape::Scene3d {
+                camera, children, ..
+            } => {
+                for step in &mut camera.moves {
+                    let begin = match &mut step.at {
+                        Some(at) => self.settle(at)?,
+                        None => start,
+                    };
+                    self.last = self.last.max(begin + step.duration.max(0.0));
+                }
+                self.children(children, start)?;
+            }
+
             Shape::Phone { screens, .. } => {
                 let mut from = start;
                 for screen in screens {

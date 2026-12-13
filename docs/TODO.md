@@ -139,7 +139,7 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 - [x] Outils MCP : `create_scene` avec `start` et `theme`, `list_primitives`, images de contrôle d'une scène
 
 ### Interface
-- [x] Fenêtre « Scène » : six modèles à remplir, couleurs ou thème enregistré, mot déclencheur, aperçu animé
+- [x] Fenêtre « Scène » : huit modèles à remplir, couleurs ou thème enregistré, mot déclencheur, aperçu animé
 - [x] Modifier une scène déjà posée : sa description reste avec le média, la fenêtre la rouvre (ses champs, ou ses textes si Claude l'a composée), `get_scene` et `update_scene`
 
 ### 3D, niveau 1 : un élément plat mis en perspective (`transform3d`)
@@ -150,11 +150,13 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 - [x] Objectif : moins de 2 s de calcul par seconde de vidéo à 60 i/s, sans bords crénelés ni scintillement
 
 ### 3D, niveau 2 : objets en volume (`wgpu`, hors écran)
-- [ ] Plan texturé rendu hors écran (MSAA 4x, fond transparent), composé avec le 2D ; vitesse mesurée sur un PC modeste
-- [ ] `card3d` avec épaisseur, éclairage Blinn-Phong, ombre au sol, caméra
-- [ ] `phone3d`, `coin`, `plane` ; caméra animée (`dolly`, `orbit`, `pan`)
-- [ ] Repli logiciel sans carte graphique, ou message clair qui renvoie à `transform3d`
-- [ ] Texte extrudé (`extrude_text`)
+- [x] Plan texturé rendu hors écran (MSAA 4x, fond transparent), composé avec le 2D ; sur une carte Intel intégrée, 0,5 à 1,1 s de calcul par seconde de vidéo à 30 i/s, 0,8 à 1,7 s à 60 i/s
+- [x] `card3d` avec épaisseur, éclairage Blinn-Phong, ombre au sol, caméra
+- [x] `phone3d`, `coin`, `plane` ; caméra animée (`dolly`, `orbit`, `pan`)
+- [x] Repli logiciel sans carte graphique (Windows : environ 4 s par seconde de vidéo), sinon message clair qui renvoie à `transform3d`
+- [x] Texte extrudé (`extrude_text`)
+- [x] `scene3d` : plusieurs objets devant la même caméra, qui se cachent et posent leur ombre sur le même sol
+- [ ] Essayer les objets en volume sur macOS et Linux
 
 ## 21. Dans l'interface aussi
 Ce que seul Claude pouvait faire par le MCP.

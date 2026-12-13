@@ -30,6 +30,16 @@ fn frames(scene: &Scene, width: u32, height: u32, fps: u32) -> Vec<Vec<u8>> {
     frames
 }
 
+/// Une machine sans carte graphique, comme celle des tests automatiques, peut ne pas dessiner
+/// en volume : les tests qui regardent l'image s'arrêtent là.
+fn draws_solids() -> bool {
+    let able = solid::gpu::Gpu::shared().is_ok();
+    if !able {
+        eprintln!("pas de dessin en volume ici : test ignoré");
+    }
+    able
+}
+
 fn pixel(frame: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
     let i = ((y * width + x) * 4) as usize;
     [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
@@ -270,12 +280,15 @@ fn every_listed_element_can_be_drawn() {
         let mut element = json!({ "type": name });
         let settings: &[(&str, Value)] = match name.as_str() {
             "group" => &[("children", json!([{ "type": "chip", "text": "a" }]))],
-            "text" | "chip" | "button" | "stamp" | "success" => &[("text", json!("Bonjour"))],
+            "text" | "chip" | "button" | "stamp" | "success" | "extrude_text" | "coin" => {
+                &[("text", json!("Bonjour"))]
+            }
             "counter" => &[("from", json!(0)), ("to", json!(10))],
             "rect" => &[("width", json!(0.2)), ("height", json!(0.2))],
             "circle" => &[("radius", json!(0.2))],
             "badge" => &[("number", json!(1)), ("label", json!("Un"))],
-            "phone" => &[("screens", json!([{ "content": [{ "type": "card" }] }]))],
+            "phone" | "phone3d" => &[("screens", json!([{ "content": [{ "type": "card" }] }]))],
+            "scene3d" => &[("children", json!([{ "type": "card3d" }]))],
             "field" => &[("label", json!("Nom")), ("value", json!("Awa"))],
             "option" => &[("name", json!("Awa"))],
             "list_row" => &[("title", json!("Awa"))],
@@ -287,6 +300,9 @@ fn every_listed_element_can_be_drawn() {
         }
 
         let scene = scene(json!({ "duration": 1, "children": [element] }));
+        if scene.root.children().any(Element::is_solid) && !draws_solids() {
+            continue;
+        }
         let drawn = frames(&scene, 108, 192, 2).remove(1);
         let painted = drawn.chunks(4).filter(|p| p[3] > 15).count();
         assert!(painted > 10, "{name} : {painted}");
@@ -384,4 +400,159 @@ fn a_flipped_card_shows_its_back() {
     // De chant, elle disparaît presque.
     let covered = |frame: &[u8]| frame.chunks(4).filter(|p| p[3] > 60).count();
     assert!(covered(&frames[2]) * 10 < covered(&frames[0]));
+}
+
+#[test]
+fn solids_are_written_like_flat_elements() {
+    let card = element(json!({
+        "type": "card3d", "brand": "Kadra", "color": "#ff0000", "thickness": 20
+    }));
+    let Shape::Solid {
+        body,
+        thickness,
+        front,
+        back,
+        ..
+    } = &card.shape
+    else {
+        panic!("une carte en volume");
+    };
+    assert_eq!((*body, *thickness), (Body::Card, Some(20.0)));
+    assert!(matches!(&front.shape, Shape::Card { brand: Some(brand), .. } if brand == "Kadra"));
+    assert_eq!(front.color.as_deref(), Some("#ff0000"));
+    // Sans dos donné, la carte a le sien.
+    let back = back.as_ref().unwrap();
+    assert!(matches!(back.shape, Shape::CardBack { .. }));
+
+    // Un nombre frappé sur une pièce s'écrit aussi sans guillemets.
+    let coin = element(json!({ "type": "coin", "text": 50 }));
+    let Shape::Solid { front, .. } = &coin.shape else {
+        panic!("une pièce");
+    };
+    assert!(matches!(&front.shape, Shape::CoinFace { text, .. } if text == "50"));
+
+    let flat = json!({ "children": [{ "type": "scene3d", "children": [{ "type": "card" }] }] });
+    assert!(refused(flat).contains("scene3d ne contient que"));
+    let empty = json!({ "children": [{ "type": "extrude_text", "text": " " }] });
+    assert!(refused(empty).contains("ne peut pas être vide"));
+}
+
+#[test]
+fn a_solid_keeps_its_colors_and_turns() {
+    if !draws_solids() {
+        return;
+    }
+    let scene = scene(json!({
+        "duration": 2, "fade_out": 0,
+        "children": [{
+            "type": "card3d", "color": "#ff0000",
+            "transform3d": { "shadow": { "opacity": 0 },
+                             "back": { "type": "card_back", "color": "#0000ff", "cvv": "123" } },
+            "anim": { "flip": { "duration": 1, "easing": "linear" } }
+        }]
+    }));
+    let frames = frames(&scene, 270, 480, 4);
+
+    let seen = |frame: &[u8]| pixel(frame, 270, 135, 288);
+    assert!(seen(&frames[0])[0] > 130 && seen(&frames[0])[3] == 255);
+    assert!(seen(&frames[5])[2] > 130 && seen(&frames[5])[0] < 80);
+
+    // Le dos se lit à l'endroit : à droite la case blanche du cryptogramme, à gauche la
+    // signature, un peu plus sombre.
+    let lightest = |columns: std::ops::Range<u32>| {
+        columns
+            .map(|x| pixel(&frames[5], 270, x, 240)[0])
+            .max()
+            .unwrap()
+    };
+    let (signature, code) = (lightest(45..70), lightest(200..225));
+    assert!(code > signature + 5, "{signature} {code}");
+
+    // De chant, il reste la tranche.
+    let covered = |frame: &[u8]| frame.chunks(4).filter(|p| p[3] > 60).count();
+    let edge = covered(&frames[2]);
+    assert!(edge > 60 && edge * 8 < covered(&frames[0]), "{edge}");
+}
+
+#[test]
+fn the_nearest_solid_hides_the_others() {
+    if !draws_solids() {
+        return;
+    }
+    let plane = |color: &str, z: i32| {
+        json!({ "type": "plane", "width": 500, "height": 500, "color": color,
+                "transform3d": { "z": z } })
+    };
+    let center = |children: Value| {
+        let scene = scene(json!({
+            "duration": 1, "fade_out": 0,
+            "children": [{ "type": "scene3d", "ground": false, "children": children }]
+        }));
+        pixel(&frames(&scene, 270, 480, 2)[0], 270, 135, 240)
+    };
+
+    for children in [
+        json!([plane("#00ff00", 300), plane("#ff0000", -300)]),
+        json!([plane("#ff0000", -300), plane("#00ff00", 300)]),
+    ] {
+        let [red, green, _, alpha] = center(children);
+        assert!(green > 200 && red < 60 && alpha == 255, "{red} {green}");
+    }
+}
+
+#[test]
+fn solids_cast_shadows_on_the_ground() {
+    if !draws_solids() {
+        return;
+    }
+    let dark = |ground: Value| {
+        let scene = scene(json!({
+            "duration": 1, "fade_out": 0, "background": "#ffffff",
+            "children": [{
+                "type": "scene3d", "camera": { "pitch": 20 }, "ground": ground,
+                "children": [{ "type": "plane", "width": 500, "height": 400, "color": "#ffffff" }]
+            }]
+        }));
+        let frame = frames(&scene, 270, 480, 2).remove(0);
+        // Sous l'objet, là où rien d'autre n'est dessiné.
+        (330..430)
+            .flat_map(|y| (60..210).map(move |x| (x, y)))
+            .filter(|(x, y)| pixel(&frame, 270, *x, *y)[0] < 235)
+            .count()
+    };
+
+    assert_eq!(dark(json!(false)), 0);
+    assert!(dark(json!({ "y": 0.75 })) > 200);
+}
+
+/// Planche d'essai : `KADRA_SCENE=scene.json KADRA_SHEET=planche.png KADRA_TIMES=0,1.5
+/// cargo test -p kadra-core --release draws_a_sheet -- --ignored --nocapture`.
+#[test]
+#[ignore = "pour regarder une scène et mesurer son temps de dessin"]
+fn draws_a_sheet() {
+    let json = std::fs::read_to_string(std::env::var("KADRA_SCENE").unwrap()).unwrap();
+    let scene = scene(serde_json::from_str(&json).unwrap());
+    let times: Vec<f32> = std::env::var("KADRA_TIMES")
+        .unwrap_or_else(|_| "0.5,1.5,2.5".into())
+        .split(',')
+        .map(|t| t.trim().parse().unwrap())
+        .collect();
+
+    let sheet = contact_sheet(&scene, 540, 960, &times).unwrap();
+    std::fs::write(std::env::var("KADRA_SHEET").unwrap(), sheet).unwrap();
+
+    for fps in [30, 60] {
+        let start = std::time::Instant::now();
+        let mut count = 0;
+        render_frames(&scene, 1080, 1920, fps, |_| {
+            count += 1;
+            true
+        })
+        .unwrap();
+        let spent = start.elapsed().as_secs_f32();
+        println!(
+            "{fps} i/s : {count} images en {spent:.2} s, {:.2} s par seconde de vidéo",
+            spent / scene.length()
+        );
+    }
 }

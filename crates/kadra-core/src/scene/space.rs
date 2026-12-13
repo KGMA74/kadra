@@ -1,13 +1,14 @@
 //! Éléments plats mis en perspective : l'élément est dessiné à part, puis recopié sur le plan
 //! incliné, pixel par pixel.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
 use super::{
     pen::{soften, Pen},
+    solid::gpu::{Gpu, Picture},
     Element,
 };
 use crate::{Error, Result};
@@ -88,6 +89,25 @@ impl Default for CastShadow {
     }
 }
 
+impl CastShadow {
+    /// Où tombe l'ombre d'un élément selon son inclinaison : écart, agrandissement, opacité.
+    pub fn fall(&self, space: &Space) -> ((f32, f32), f32, f32) {
+        let (mut away, mut spread, mut opacity) = ((0.0, self.offset_y), 1.0, self.opacity);
+        if self.follow_tilt {
+            let lean = |degrees: f32| degrees.to_radians().sin();
+            away.0 -= lean(space.y) * 0.6 * self.offset_y.abs().max(12.0);
+            away.1 += lean(space.x) * 0.6 * self.offset_y.abs().max(12.0);
+
+            // Plus l'élément est haut, plus son ombre est large et pâle.
+            let height = (space.z / 600.0).clamp(-0.4, 2.0);
+            spread += 0.12 * height;
+            opacity /= 1.0 + 0.6 * height.max(0.0);
+            away.1 *= 1.0 + 0.5 * height;
+        }
+        (away, spread, opacity)
+    }
+}
+
 impl Transform3d {
     pub(super) fn numbers(&self) -> Vec<f32> {
         let shadow = self.shadow.unwrap_or_default();
@@ -119,7 +139,7 @@ type Matrix = [[f64; 3]; 3];
 
 impl Space {
     /// Deux premières colonnes de Rz·Ry·Rx, et la normale du plan.
-    fn axes(&self) -> Matrix {
+    pub(super) fn axes(&self) -> Matrix {
         let turn = |degrees: f32| f64::from(degrees).to_radians().sin_cos();
         let ((sx, cx), (sy, cy), (sz, cz)) = (turn(self.x), turn(self.y), turn(self.turn));
         [
@@ -207,7 +227,11 @@ pub(super) struct Texture {
     scale: f32,
     /// Taille de l'élément, sans la marge.
     size: (f32, f32),
+
+    /// La même sur la carte graphique, envoyée au premier besoin.
+    sent: OnceLock<Picture>,
 }
+
 impl Texture {
     /// `zoom` : pixels de l'image finale pour une unité de dessin.
     pub fn draw(
@@ -241,7 +265,23 @@ impl Texture {
             height: pixmap.height() as usize,
             scale,
             size,
+            sent: OnceLock::new(),
         }
+    }
+
+    pub fn picture(&self, gpu: &Gpu) -> &Picture {
+        self.sent.get_or_init(|| {
+            let bytes: Vec<u8> = self.pixels.iter().flat_map(|p| p.to_le_bytes()).collect();
+            gpu.picture(&bytes, (self.width as u32, self.height as u32))
+        })
+    }
+
+    /// Part de la texture que couvre une unité de dessin.
+    pub fn span(&self) -> (f32, f32) {
+        (
+            self.scale / self.width as f32,
+            self.scale / self.height as f32,
+        )
     }
 
     /// Silhouette floue, en noir.
@@ -339,18 +379,7 @@ impl Pen<'_> {
 
     /// Ombre de la face, sur le plan de la scène.
     pub fn cast(&mut self, shadow: &Standing, look: CastShadow) {
-        let (mut away, mut spread, mut opacity) = ((0.0, look.offset_y), 1.0, look.opacity);
-        if look.follow_tilt {
-            let lean = |degrees: f32| degrees.to_radians().sin();
-            away.0 -= lean(shadow.space.y) * 0.6 * look.offset_y.abs().max(12.0);
-            away.1 += lean(shadow.space.x) * 0.6 * look.offset_y.abs().max(12.0);
-
-            // Plus l'élément est haut, plus son ombre est large et pâle.
-            let height = (shadow.space.z / 600.0).clamp(-0.4, 2.0);
-            spread += 0.12 * height;
-            opacity /= 1.0 + 0.6 * height.max(0.0);
-            away.1 *= 1.0 + 0.5 * height;
-        }
+        let (away, spread, opacity) = look.fall(&shadow.space);
 
         // Dessinée en petit puis agrandie : elle est floue.
         let full = self.place;

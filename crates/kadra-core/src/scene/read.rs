@@ -317,7 +317,96 @@ const PRIMITIVES: &[Primitive] = &[
         "green box with a tick; give it `at`",
         &[("text", "bold"), ("subtext", "smaller")],
     ),
+    (
+        "card3d",
+        "real 3D bank card with thickness, light and shadow; same settings as card. Turn it \
+         with transform3d and the 3D anims. Its back is a card_back, or transform3d.back",
+        &[
+            ("size", "large (780 wide), small (400) or a width"),
+            ("brand", "default: the theme's brand"),
+            ("number_last4", "default 1234"),
+            ("expiry", "default 12/29"),
+            ("currency", "top right, e.g. USD"),
+            ("label", "bottom left, e.g. CARTE VIRTUELLE"),
+            ("thickness", "pixels, default 14 for a large card"),
+            ("edge", "colour of the side"),
+        ],
+    ),
+    (
+        "phone3d",
+        "real 3D phone; same settings as phone",
+        &[
+            ("screens", "see phone"),
+            ("brand", "small name at the top right"),
+            ("thickness", "pixels, default 52"),
+            ("edge", "colour of the metal frame"),
+        ],
+    ),
+    (
+        "coin",
+        "3D metal coin, gold unless given a color; spin it with the orbit or flip anims",
+        &[
+            ("text", "struck on it, 1 to 4 characters, e.g. €"),
+            ("size", "diameter, default 340"),
+            ("thickness", "pixels, default a tenth of the size"),
+            ("edge", "colour of the side"),
+        ],
+    ),
+    (
+        "plane",
+        "thin 3D board carrying flat elements: a panel, a screenshot of an interface",
+        &[
+            ("width", "default 700"),
+            ("height", "default 440"),
+            ("radius", "corners, default 28"),
+            (
+                "children",
+                "flat elements; their x and y are fractions of the board",
+            ),
+            ("thickness", "pixels, default 14"),
+            ("edge", "colour of the side"),
+        ],
+    ),
+    (
+        "extrude_text",
+        "thick 3D letters, for a short title",
+        &[
+            ("text", "\\n starts a new line"),
+            ("size", "default 0.12"),
+            ("font", "another of Kadra's fonts"),
+            (
+                "depth",
+                "thickness of the letters, default a fifth of the size",
+            ),
+            ("edge", "colour of the side, default: a darker one"),
+        ],
+    ),
+    (
+        "scene3d",
+        "several 3D objects (card3d, phone3d, coin, plane, extrude_text, nothing else) seen by \
+         the same camera, hiding each other and casting shadows on the same ground. Place them \
+         with x, y and transform3d.z. A single object does not need it",
+        &[
+            (
+                "camera",
+                "{distance: 2000 (smaller: closer), yaw (positive: from the right), pitch \
+                 (positive: from above), x, y: point looked at (0.5), moves: [{type: dolly, to: \
+                 distance} | {type: orbit, yaw, pitch: degrees travelled, or speed: degrees per \
+                 second forever} | {type: pan, x, y: fractions travelled}, each with at (same \
+                 format as elements) and duration (1.5)]}",
+            ),
+            (
+                "ground",
+                "{y: 0.75, opacity: 0.45, blur: 26}: where shadows fall; false: none. Best with \
+                 a pitch of 10 or more",
+            ),
+            ("children", "the objects"),
+        ],
+    ),
 ];
+
+/// Les faces d'un objet en volume sont dessinées plus finement : il peut s'approcher.
+const FACE_DETAIL: f32 = 1.5;
 
 /// Ce que Claude peut mettre dans une scène.
 pub fn catalogue() -> Value {
@@ -360,7 +449,12 @@ pub fn catalogue() -> Value {
 }
 
 /// Éléments qui apparaissent en fondu si rien d'autre n'est demandé.
-const SOFT: [&str; 12] = [
+const SOFT: [&str; 17] = [
+    "card3d",
+    "phone3d",
+    "coin",
+    "plane",
+    "extrude_text",
     "card_back",
     "chip",
     "badge",
@@ -527,6 +621,7 @@ fn tidy(value: &mut Value, depth: usize) -> Result<()> {
     })?;
 
     tidy_anims(fields, &kind)?;
+    thicken(fields, &kind);
 
     if let Some(Value::String(text)) = fields.get("then") {
         let text = text.clone();
@@ -553,6 +648,15 @@ fn tidy(value: &mut Value, depth: usize) -> Result<()> {
     }
 
     inside(fields.get_mut("children"))?;
+    for face in ["front", "back"] {
+        match fields.get_mut(face) {
+            Some(Value::Object(board)) if board.contains_key("children") => {
+                inside(board.get_mut("children"))?;
+            }
+            Some(face) if !is_own(face) => tidy(face, depth + 1)?,
+            _ => {}
+        }
+    }
     if let Some(Value::Array(screens)) = fields.get_mut("screens") {
         for screen in screens {
             inside(screen.get_mut("content"))?;
@@ -560,6 +664,96 @@ fn tidy(value: &mut Value, depth: usize) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Face que Claude ne peut pas écrire lui-même : il n'y a rien à y vérifier.
+fn is_own(face: &Value) -> bool {
+    matches!(face["type"].as_str(), Some("coin_face" | "board") | None)
+}
+
+/// Un objet en volume devient une forme épaisse et ses faces, dessinées à plat.
+fn thicken(fields: &mut Map<String, Value>, kind: &str) {
+    let mut face = |own: &str, keys: &[&str]| {
+        let mut face = Map::new();
+        face.insert("type".into(), json!(own));
+        face.insert("scale".into(), json!(FACE_DETAIL));
+        for key in keys {
+            if let Some(value) = fields.remove(*key) {
+                face.insert((*key).into(), value);
+            }
+        }
+        if let Some(color) = fields.get("color") {
+            face.insert("color".into(), color.clone());
+        }
+        face
+    };
+
+    let (body, front, back) = match kind {
+        "card3d" => {
+            let keys = [
+                "size",
+                "brand",
+                "number_last4",
+                "expiry",
+                "currency",
+                "label",
+            ];
+            let front = face("card", &keys);
+            let mut back = Map::new();
+            for key in ["size", "brand", "color", "scale"] {
+                if let Some(value) = front.get(key) {
+                    back.insert(key.into(), value.clone());
+                }
+            }
+            back.insert("type".into(), json!("card_back"));
+            back.insert("cvv".into(), json!(true));
+            ("card", front, Some(back))
+        }
+        "phone3d" => ("phone", face("phone", &["screens", "brand"]), None),
+        "coin" => {
+            let mut front = face("coin_face", &["text", "size"]);
+            let text = front.get("text").map_or(String::new(), |text| match text {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            });
+            front.insert("text".into(), json!(text));
+            front.entry("size").or_insert(json!(340.0));
+            ("coin", front.clone(), Some(front))
+        }
+        "plane" => {
+            let mut front = face("board", &["width", "height", "radius", "children"]);
+            for (key, usual) in [("width", 700.0), ("height", 440.0), ("radius", 28.0)] {
+                front.entry(key).or_insert(json!(usual));
+            }
+            front.entry("children").or_insert(json!([]));
+            ("plane", front, None)
+        }
+        "scene3d" => {
+            let ground = match fields.remove("ground") {
+                None | Some(Value::Bool(true)) => json!({}),
+                Some(Value::Bool(false)) => Value::Null,
+                Some(ground) => ground,
+            };
+            fields.insert("ground".into(), ground);
+            fields.entry("children").or_insert(json!([]));
+            return;
+        }
+        _ => return,
+    };
+
+    let given = fields
+        .get_mut("transform3d")
+        .and_then(Value::as_object_mut)
+        .and_then(|look| look.remove("back"))
+        .filter(|back| !back.is_null());
+    let back = given.or(back.map(Value::Object));
+
+    fields.insert("type".into(), json!("solid"));
+    fields.insert("body".into(), json!(body));
+    fields.insert("front".into(), Value::Object(front));
+    if let Some(back) = back {
+        fields.insert("back".into(), back);
+    }
 }
 
 /// `anim` devient une liste d'objets `{type, …}`.

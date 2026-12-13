@@ -832,7 +832,7 @@ impl KadraServer {
     #[tool(
         description = "Draw an animated scene as a video clip at the project's size and frame \
                        rate: titles, bank cards, phone screens, lists, buttons, rolling numbers, \
-                       charts. Read list_primitives first and check the look with \
+                       charts, and real 3D objects with light and shadows. Read list_primitives first and check the look with \
                        preview_scene. Example: {\"layout\": \"stack\", \"y\": 0.2, \"children\": \
                        [{\"type\": \"text\", \"text\": \"Why?\", \"anim\": \"pop\"}, {\"type\": \
                        \"chip\", \"text\": \"No fees\", \"ok\": true, \"at\": {\"word\": \"fees\", \

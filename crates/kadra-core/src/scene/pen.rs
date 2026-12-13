@@ -85,6 +85,12 @@ impl<'a> Kit<'a> {
         }
     }
 
+    /// Dégradé des cartes.
+    pub fn card_colors(&self) -> [Rgba; 2] {
+        let look = &self.theme.card;
+        [&look.from, &look.to].map(|paint| self.theme.paint(paint).unwrap_or(WHITE))
+    }
+
     /// Rectangle arrondi flou, en noir.
     fn shadow(&self, w: f32, h: f32, radius: f32, blur: f32) -> Option<Arc<Pixmap>> {
         let key = [w, h, radius, blur].map(|v| (v * 4.0).round() as u32);
@@ -159,6 +165,19 @@ impl Ink<'_> {
         let units = f32::from(self.face.units_per_em());
         let cap = self.face.capital_height().filter(|cap| *cap > 0);
         cap.map_or(0.7, |cap| f32::from(cap) / units) * self.size
+    }
+
+    /// Tracé d'un texte centré sur l'origine, comme `Pen::text`.
+    pub fn outline(self, text: &str) -> Option<Path> {
+        let lines: Vec<&str> = text.split('\n').collect();
+        let tall = self.cap() + (lines.len() - 1) as f32 * self.line_height();
+        let mut path = PathBuilder::new();
+
+        for (index, line) in lines.into_iter().enumerate() {
+            let baseline = self.cap() - tall / 2.0 + index as f32 * self.line_height();
+            trace(&mut path, line, self, 0.0, baseline, Align::Center);
+        }
+        path.finish()
     }
 
     /// Plus petit, pour tenir dans cette largeur.

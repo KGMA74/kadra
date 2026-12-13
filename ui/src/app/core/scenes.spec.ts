@@ -43,6 +43,19 @@ describe('scènes', () => {
     ]);
   });
 
+  it('dessine un titre en relief et une pièce', () => {
+    const children = (id: string, values: Record<string, string>) =>
+      sceneOrder(model(id), { ...sceneDefaults(model(id)), ...values }, look, at).scene['children'];
+
+    expect(children('relief', { title: 'Promo', sub: '' })).toMatchObject([
+      { type: 'extrude_text', text: 'Promo', size: 179 },
+    ]);
+    expect(children('relief', { title: ' ', sub: '' })).toEqual([]);
+    expect(children('coin', { sign: ' $ ', title: '' })).toMatchObject([
+      { type: 'coin', text: '$' },
+    ]);
+  });
+
   it("n'enregistre un thème que si on le demande, en ajoutant la scène", () => {
     const title = model('title');
     const theme = (change: Partial<SceneLook>, save: boolean) =>

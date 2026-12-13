@@ -3,7 +3,8 @@ import { SceneLook, SceneOrder } from './models';
 
 type Json = Record<string, unknown>;
 
-export type SceneModelId = 'title' | 'list' | 'counter' | 'card' | 'phone' | 'action';
+export type SceneModelId =
+  'title' | 'list' | 'counter' | 'card' | 'phone' | 'relief' | 'coin' | 'action';
 
 export interface SceneField {
   key: string;
@@ -233,6 +234,70 @@ export const SCENE_MODELS: SceneModel[] = [
             },
           ],
         },
+      ],
+    }),
+  },
+  {
+    id: 'relief',
+    name: 'Titre en relief',
+    hint: 'Des lettres épaisses qui pivotent',
+    cue: 'Apparaît quand la voix dit…',
+    fields: [
+      { key: 'title', label: 'Titre', value: 'Nouveau', long: true },
+      { key: 'sub', label: 'Sous-titre', value: "Disponible aujourd'hui" },
+    ],
+    build: (v, { tall, when }) => ({
+      children: [
+        ...(v['title'].trim()
+          ? [
+              {
+                type: 'extrude_text',
+                text: v['title'].trim(),
+                // La perspective élargit les lettres les plus proches.
+                size: Math.round(fit(v['title'], 210) * 0.85),
+                color: 'accent',
+                y: tall ? 0.4 : 0.42,
+                at: when(0),
+                anim: [
+                  { type: 'swing_in', from: -65, duration: 0.9 },
+                  { type: 'tilt', amount: 12 },
+                ],
+                transform3d: { rotate_x: -8 },
+              },
+            ]
+          : []),
+        ...text(v['sub'], 56, {
+          bold: false,
+          y: tall ? 0.55 : 0.72,
+          anim: 'fade_in',
+          at: when(0.6),
+        }),
+      ],
+    }),
+  },
+  {
+    id: 'coin',
+    name: 'Pièce 3D',
+    hint: 'Elle tourne sur elle-même',
+    cue: 'Se retourne quand la voix dit…',
+    fields: [
+      { key: 'sign', label: 'Signe frappé dessus', value: '€' },
+      { key: 'title', label: 'Titre', value: 'Gagnez de l’argent', long: true },
+    ],
+    build: (v, { tall, when }) => ({
+      children: [
+        {
+          type: 'coin',
+          text: v['sign'].trim(),
+          size: 420,
+          y: 0.38,
+          anim: [
+            { type: 'swing_in', from: -180, duration: 1 },
+            { type: 'tilt', amount: 14 },
+            { type: 'flip', at: when(1.9), duration: 1 },
+          ],
+        },
+        ...text(v['title'], 76, { y: tall ? 0.6 : 0.84, anim: 'fade_in', at: 0.6 }),
       ],
     }),
   },

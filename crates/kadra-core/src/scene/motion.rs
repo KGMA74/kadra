@@ -370,12 +370,15 @@ impl Element {
             rotation: self.rotation,
             opacity: self.opacity,
             progress,
-            space: self.transform3d.as_ref().map(|look| Space {
-                x: look.rotate_x,
-                y: look.rotate_y,
-                turn: look.rotate_z,
-                z: look.z,
-            }),
+            space: match &self.transform3d {
+                Some(look) => Some(Space {
+                    x: look.rotate_x,
+                    y: look.rotate_y,
+                    turn: look.rotate_z,
+                    z: look.z,
+                }),
+                None => self.is_solid().then(Space::default),
+            },
         };
 
         for animation in &self.animate {
