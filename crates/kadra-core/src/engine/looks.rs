@@ -35,8 +35,16 @@ impl Engine {
         }
     }
 
-    /// Enregistre l'allure des sous-titres du montage. Le même nom est remplacé.
+    /// Enregistre l'allure des sous-titres du montage.
     pub fn save_caption_style(&self, name: &str) -> Result<SavedStyle> {
+        let look = current_look(&self.state().project)
+            .ok_or_else(|| Error::invalid("le montage n'a pas de sous-titres"))?;
+
+        self.save_look(name, look)
+    }
+
+    /// Enregistre une allure, sans son texte. Le même nom est remplacé.
+    pub fn save_look(&self, name: &str, look: TextStyle) -> Result<SavedStyle> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > MAX_NAME {
             return Err(Error::invalid(format!(
@@ -50,18 +58,12 @@ impl Engine {
             )));
         }
 
-        let Some(file) = self.styles_file.get() else {
-            return Err(Error::invalid("aucun dossier pour les styles"));
-        };
-
-        let style = current_look(&self.state().project)
-            .ok_or_else(|| Error::invalid("le montage n'a pas de sous-titres"))?;
         let saved = SavedStyle {
             name: name.into(),
             style: TextStyle {
                 content: String::new(),
                 word_times: Vec::new(),
-                ..style
+                ..look
             },
         };
 
@@ -73,15 +75,33 @@ impl Engine {
             )));
         }
         all.push(saved.clone());
+        self.write_styles(&all)?;
+
+        Ok(saved)
+    }
+
+    /// Oublie un style enregistré. Les sous-titres qui l'ont déjà ne changent pas.
+    pub fn remove_caption_style(&self, name: &str) -> Result<()> {
+        let mut all = self.caption_styles()?;
+        all.retain(|s| !same_name(&s.name, name.trim()));
+
+        self.write_styles(&all)
+    }
+
+    fn write_styles(&self, all: &[SavedStyle]) -> Result<()> {
+        let Some(file) = self.styles_file.get() else {
+            return Err(Error::invalid("aucun dossier pour les styles"));
+        };
 
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
+
         let temp = file.with_extension("json.tmp");
-        std::fs::write(&temp, serde_json::to_vec_pretty(&all)?)?;
+        std::fs::write(&temp, serde_json::to_vec_pretty(all)?)?;
         std::fs::rename(&temp, file)?;
 
-        Ok(saved)
+        Ok(())
     }
 
     /// Style enregistré, ou modèle livré.
@@ -133,6 +153,18 @@ impl Engine {
         Ok(count)
     }
 
+    /// Déplace les sous-titres là où ils couvrent le moins ce qui est à l'écran.
+    pub async fn clear_captions(&self, origin: Origin) -> Result<Room> {
+        let captions = self.captions();
+        let room = self.free_caption_height(&captions, None).await?;
+
+        if let Some(look) = captions.into_iter().find_map(|c| c.text) {
+            self.restyle_captions(&TextStyle { y: room.y, ..look }, origin)?;
+        }
+
+        Ok(room)
+    }
+
     /// Hauteur où les sous-titres couvrent le moins ce qui est déjà à l'écran. `clips` :
     /// ceux qu'on s'apprête à poser. `bottom` : jusqu'où ils peuvent descendre.
     pub async fn free_caption_height(&self, clips: &[Clip], bottom: Option<f64>) -> Result<Room> {
@@ -178,7 +210,14 @@ pub(super) fn current_look(project: &Project) -> Option<TextStyle> {
     caption_clips(project).into_iter().find_map(|c| c.text)
 }
 
-fn caption_clips(project: &Project) -> Vec<Clip> {
+pub(super) fn captions_locked(project: &Project) -> bool {
+    project
+        .tracks
+        .iter()
+        .any(|t| t.role == TrackRole::Captions && t.locked)
+}
+
+pub(super) fn caption_clips(project: &Project) -> Vec<Clip> {
     project
         .tracks
         .iter()

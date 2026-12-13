@@ -5,14 +5,17 @@ use std::path::PathBuf;
 use kadra_core::{
     command::Origin,
     engine::{
-        Filmstrip, JournalEntry, ProjectState, SceneMade, SceneOrder, ShortProject, Speech, UndoMcp,
+        Filmstrip, JournalEntry, ProjectState, Reworded, Rewording, SavedStyle, SceneMade,
+        SceneOrder, ShortProject, Speech, UndoMcp,
     },
-    intent::{BatchOutcome, EditIntent, EditOutcome},
+    intent::{BatchOutcome, EditIntent, EditOutcome, TextPatch},
     jobs::Job,
-    model::MediaItem,
-    render::{ExportOptions, Quality},
+    model::{MediaItem, TextStyle},
+    render::{room::Room, ExportOptions, Quality},
+    speech::CaptionLimits,
     synth::Sound,
     template::{self, Lang, TemplateInfo},
+    transcribe::Hints,
 };
 
 use serde::Serialize;
@@ -281,15 +284,63 @@ pub async fn speech(app: State<'_, App>) -> Reply<Speech> {
     Ok(app.engine.speech())
 }
 
+/// Transcrit ce qui ne l'est pas ; avec `again`, tout le montage.
 #[tauri::command]
-pub async fn transcribe_timeline(app: State<'_, App>) -> Reply<()> {
-    Ok(app.engine.transcribe_timeline().await?)
+pub async fn transcribe_timeline(app: State<'_, App>, hints: Hints, again: bool) -> Reply<()> {
+    Ok(app.engine.transcribe_timeline(&hints, again).await?)
+}
+
+/// Corrige des mots mal entendus, et les sous-titres qui les montrent.
+#[tauri::command]
+pub async fn reword(app: State<'_, App>, wanted: Rewording) -> Reply<Reworded> {
+    Ok(app.engine.reword(&wanted, Origin::Ui).await?)
 }
 
 /// Transcrit la voix et sous-titre le montage. Retourne le nombre de sous-titres.
 #[tauri::command]
-pub async fn caption_timeline(app: State<'_, App>) -> Reply<usize> {
-    Ok(app.engine.caption_timeline(Origin::Ui).await?)
+pub async fn caption_timeline(app: State<'_, App>, hints: Hints) -> Reply<usize> {
+    Ok(app.engine.caption_timeline(&hints, Origin::Ui).await?)
+}
+
+/// Refait les sous-titres d'un passage ; les autres ne changent pas.
+#[tauri::command]
+pub async fn redo_captions(app: State<'_, App>, start: f64, end: f64) -> Reply<usize> {
+    let (limits, style) = (CaptionLimits::default(), TextPatch::default());
+    let zone = Some((start, end));
+
+    Ok(app.engine.add_captions(limits, style, zone, Origin::Ui)?)
+}
+
+#[tauri::command]
+pub async fn caption_styles(app: State<'_, App>) -> Reply<Vec<SavedStyle>> {
+    Ok(app.engine.caption_styles()?)
+}
+
+/// Garde l'allure d'un sous-titre sous un nom, pour tous les projets.
+#[tauri::command]
+pub async fn save_caption_style(
+    app: State<'_, App>,
+    name: String,
+    style: TextStyle,
+) -> Reply<SavedStyle> {
+    Ok(app.engine.save_look(&name, style)?)
+}
+
+#[tauri::command]
+pub async fn remove_caption_style(app: State<'_, App>, name: String) -> Reply<()> {
+    Ok(app.engine.remove_caption_style(&name)?)
+}
+
+/// Donne la même allure à tous les sous-titres. Leur texte et leurs temps restent.
+#[tauri::command]
+pub async fn restyle_captions(app: State<'_, App>, style: TextStyle) -> Reply<usize> {
+    Ok(app.engine.restyle_captions(&style, Origin::Ui)?)
+}
+
+/// Monte ou descend les sous-titres là où ils cachent le moins l'image.
+#[tauri::command]
+pub async fn clear_captions(app: State<'_, App>) -> Reply<Room> {
+    Ok(app.engine.clear_captions(Origin::Ui).await?)
 }
 
 /// Retourne le nombre de médias nettoyés.

@@ -50,6 +50,15 @@ pub fn edit_words(words: &mut Vec<Word>, edits: &[WordEdit]) -> Result<()> {
 
 /// Remplace une expression partout où elle est dite. Retourne le nombre de fois.
 pub fn replace_phrase(words: &mut Vec<Word>, replacement: &Replacement) -> Result<usize> {
+    replace_elsewhere(words, replacement, 0..0)
+}
+
+/// Remplace une expression partout, sauf dans quelques mots déjà corrigés.
+pub fn replace_elsewhere(
+    words: &mut Vec<Word>,
+    replacement: &Replacement,
+    mut fixed: Range<usize>,
+) -> Result<usize> {
     let written = align::split_words(&replacement.from);
     let from: Vec<String> = written.iter().map(|w| normalize(w)).collect();
 
@@ -64,13 +73,24 @@ pub fn replace_phrase(words: &mut Vec<Word>, replacement: &Replacement) -> Resul
 
     while index + from.len() <= words.len() {
         let range = index..index + from.len();
+        if range.start < fixed.end && range.end > fixed.start {
+            index = fixed.end;
+            continue;
+        }
+
         let same = words[range.clone()]
             .iter()
             .zip(&from)
             .all(|(word, wanted)| normalize(&word.text) == *wanted);
 
         if same {
-            index += rewrite(words, range, &replacement.to, keep);
+            let written = rewrite(words, range, &replacement.to, keep);
+            if index < fixed.start {
+                let shift = |rank: usize| rank + written - from.len();
+                fixed = shift(fixed.start)..shift(fixed.end);
+            }
+
+            index += written;
             count += 1;
         } else {
             index += 1;
@@ -83,7 +103,7 @@ pub fn replace_phrase(words: &mut Vec<Word>, replacement: &Replacement) -> Resul
 /// Écrit `text` à la place de quelques mots, sur le même temps, et remet d'accord la
 /// ponctuation et les majuscules autour. Avec `keep`, la ponctuation finale reste si le
 /// nouveau texte n'en a pas. Retourne le nombre de mots écrits.
-fn rewrite(words: &mut Vec<Word>, range: Range<usize>, text: &str, keep: bool) -> usize {
+pub fn rewrite(words: &mut Vec<Word>, range: Range<usize>, text: &str, keep: bool) -> usize {
     let mut fresh = align::split_words(text);
     let old = words[range.clone()].to_vec();
     let (Some(first), Some(last)) = (old.first(), old.last()) else {
@@ -259,6 +279,22 @@ mod tests {
         assert_eq!((words[7].start, words[7].end), (7.0, 9.8));
         assert_eq!(replace(&mut words, "chatgpt", "Chat GPT"), 1);
         assert!(words[8].start > 8.0 && words[8].end == 9.8);
+    }
+
+    #[test]
+    fn a_phrase_already_fixed_is_left_alone() {
+        let mut words = said("Moov ici, Moov Money là, Moov partout");
+        let replacement = Replacement {
+            from: "moov".into(),
+            to: "Moov Money".into(),
+        };
+
+        let count = replace_elsewhere(&mut words, &replacement, 2..4).unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(
+            text(&words),
+            "Moov Money ici, Moov Money là, Moov Money partout"
+        );
     }
 
     #[test]

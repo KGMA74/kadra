@@ -24,6 +24,7 @@ import { SoundDialog } from './sound-dialog';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
 import { ChatPanel } from './chat-panel';
+import { TranscribeDialog } from './transcribe-dialog';
 import { TranscriptPanel } from './transcript-panel';
 import { engineText, T } from './core/i18n';
 
@@ -49,6 +50,7 @@ import { engineText, T } from './core/i18n';
     PublishDialog,
     Timeline,
     TopBar,
+    TranscribeDialog,
     TranscriptPanel,
     ChatPanel,
   ],

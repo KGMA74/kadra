@@ -2,7 +2,8 @@
 export const EN: Record<string, string> = {
   // --- Barre du haut, projet -------------------------------------------------
   'Nom du projet': 'Project name',
-  Annuler: 'Undo',
+  Annuler: 'Cancel',
+  'Annuler la modification': 'Undo',
   Rétablir: 'Redo',
   Exporter: 'Export',
   Shorts: 'Shorts',
@@ -272,6 +273,54 @@ export const EN: Record<string, string> = {
   'Image clé à la tête de lecture': 'Keyframe at the playhead',
 
   // --- Paroles (transcription) ---------------------------------------------------------
+  'Corriger…': 'Correct…',
+  Corriger: 'Correct',
+  'Entrée, ou double-clic sur un mot': 'Enter, or double-click a word',
+  'Ce qui est vraiment dit': 'What is really said',
+  'Vide : ces mots ne sont pas dits': 'Empty: these words are not said',
+  'Corrige la même expression dans tout le montage': 'Corrects the same phrase in the whole edit',
+  Partout: 'Everywhere',
+  '{n} passages corrigés': '{n} passages corrected',
+  'Transcrire à nouveau…': 'Transcribe again…',
+  'Transcrire à nouveau': 'Transcribe again',
+  Transcrire: 'Transcribe',
+  'Voix transcrite': 'Voice transcribed',
+  'Noms propres, langue et texte lu': 'Proper names, language and script',
+  'Noms propres, langue, texte lu…': 'Proper names, language, script…',
+  'Noms propres et marques': 'Proper names and brands',
+  'Moov Money, Wave, Ouagadougou': 'Moov Money, Wave, Ouagadougou',
+  'Séparés par des virgules. Kadra les retient.': 'Separated by commas. Kadra remembers them.',
+  'Langue parlée': 'Spoken language',
+  Détectée: 'Detected',
+  'Texte lu, si vous en aviez un': 'Script, if you were reading one',
+  'Possible seulement avec un seul enregistrement de voix.':
+    'Only possible with a single voice recording.',
+  'Les paroles seront exactement ces mots, calés sur votre voix.':
+    'The transcript will be exactly these words, timed on your voice.',
+  'Reprendre le texte du prompteur': 'Use the teleprompter text',
+  'Les corrections déjà faites dans les paroles seront perdues.':
+    'Corrections already made in the transcript will be lost.',
+
+  // --- Sous-titres ----------------------------------------------------------------
+  'Tous les sous-titres': 'All captions',
+  'Donner cette allure à tous': 'Give all this look',
+  "Choisit la hauteur qui cache le moins ce qui est à l'écran":
+    'Picks the height that hides the least of the picture',
+  'Recherche…': 'Searching…',
+  'Trouver une place libre': 'Find a clear spot',
+  'Styles enregistrés': 'Saved styles',
+  'Donner ce style à tous les sous-titres': 'Give this style to all captions',
+  'Supprimer le style {name}': 'Delete style {name}',
+  'Nom du style': 'Style name',
+  'Enregistrer le style': 'Save style',
+  'Style « {name} » enregistré': 'Style “{name}” saved',
+  'Sous-titres placés à {y} % de la hauteur': 'Captions placed at {y}% of the height',
+  "Aucune place entièrement libre : {y} % est la hauteur qui cache le moins l'image":
+    'No spot is fully clear: {y}% is the height that hides the least of the picture',
+  'Refaire ceux choisis, de {from} à {to}': 'Redo the selected ones, {from} to {to}',
+  'Refaire ceux de la scène « {name} »': 'Redo those of scene “{name}”',
+  'Tout refaire, retouches comprises': 'Redo everything, manual edits included',
+
   Paroles: 'Transcript',
   'Paroles du montage': 'Transcript of the edit',
   'Transcrire la voix': 'Transcribe the voice',

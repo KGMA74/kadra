@@ -10,6 +10,7 @@ import {
   pasteTime,
   popScale,
   rulerStep,
+  sceneAt,
   snap,
   snapMove,
   tailOf,
@@ -223,6 +224,20 @@ describe('textes animés', () => {
     expect(popScale(0)).toBe(0.7);
     expect(popScale(0.12)).toBeCloseTo(1.06);
     expect(popScale(5)).toBe(1);
+  });
+});
+
+describe('scènes', () => {
+  const markers = [
+    { id: 'a', time: 1, name: 'Accroche' },
+    { id: 'b', time: 4, name: 'Suite' },
+  ];
+
+  it('va d’un repère au suivant, puis à la fin', () => {
+    expect(sceneAt(markers, 0.5, 9)).toBeNull();
+    expect(sceneAt(markers, 1, 9)).toEqual({ name: 'Accroche', start: 1, end: 4 });
+    expect(sceneAt(markers, 6, 9)).toEqual({ name: 'Suite', start: 4, end: 9 });
+    expect(sceneAt(markers, 6, 4)).toBeNull();
   });
 });
 

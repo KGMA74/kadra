@@ -9,9 +9,11 @@ import {
   EditIntent,
   ExportOptions,
   fileName,
+  Hints,
   Job,
   JournalEntry,
   McpInfo,
+  Rewording,
   SceneOrder,
   Shorts,
   TemplateInfo,
@@ -19,11 +21,13 @@ import {
   MediaItem,
   ProjectState,
   Property,
+  TextStyle,
   Track,
   UpdateInfo,
 } from './models';
 import { decimal, engineText, lang, t } from './i18n';
 import { keyAt, keysOf, valueAt, withKey } from './motion';
+import { speechHints } from './speech-hints';
 import { pasteTime } from './timeline-math';
 
 const CLAUDE_KNOWN = 'kadra.claude-known';
@@ -100,7 +104,7 @@ export class EditorStore {
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
   readonly dialog = signal<
-    'export' | 'mcp' | 'record' | 'sounds' | 'scenes' | 'projects' | 'publish' | null
+    'export' | 'mcp' | 'record' | 'sounds' | 'scenes' | 'projects' | 'publish' | 'transcribe' | null
   >(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
@@ -558,12 +562,54 @@ export class EditorStore {
   }
 
   async captionTimeline(): Promise<void> {
-    const count = await this.whileBusy('captions', () => this.backend.captionTimeline());
+    const count = await this.whileBusy('captions', () =>
+      this.backend.captionTimeline(speechHints()),
+    );
     if (count) {
       this.toast(
         count === 1 ? t('1 sous-titre ajouté') : t('{n} sous-titres ajoutés', { n: count }),
       );
     }
+  }
+
+  /** Refait les sous-titres d'un passage seulement. */
+  async redoCaptions(start: number, end: number): Promise<void> {
+    await this.attempt(() => this.backend.redoCaptions(start, end));
+  }
+
+  captionStyles() {
+    return this.attempt(() => this.backend.captionStyles());
+  }
+
+  async saveCaptionStyle(name: string, style: TextStyle): Promise<boolean> {
+    const saved = await this.attempt(() => this.backend.saveCaptionStyle(name, style));
+    if (saved) this.toast(t('Style « {name} » enregistré', { name: saved.name }));
+
+    return saved !== null;
+  }
+
+  async removeCaptionStyle(name: string): Promise<void> {
+    await this.attempt(() => this.backend.removeCaptionStyle(name));
+  }
+
+  async restyleCaptions(style: TextStyle): Promise<void> {
+    await this.attempt(() => this.backend.restyleCaptions(style));
+  }
+
+  /** Monte ou descend les sous-titres pour qu'ils cachent le moins possible l'image. */
+  async clearCaptions(): Promise<void> {
+    const room = await this.attempt(() => this.backend.clearCaptions());
+    if (!room) return;
+
+    const place = { y: Math.round(room.y * 100) };
+    this.toast(
+      room.clear
+        ? t('Sous-titres placés à {y} % de la hauteur', place)
+        : t(
+            "Aucune place entièrement libre : {y} % est la hauteur qui cache le moins l'image",
+            place,
+          ),
+    );
   }
 
   async cleanTimeline(): Promise<void> {
@@ -577,7 +623,25 @@ export class EditorStore {
   }
 
   async transcribeTimeline(): Promise<void> {
-    await this.whileBusy('transcript', () => this.backend.transcribeTimeline());
+    await this.whileBusy('transcript', () => this.backend.transcribeTimeline(speechHints(), false));
+  }
+
+  /** Transcrit tout le montage, même ce qui l'est déjà. */
+  async transcribeAgain(hints: Hints): Promise<void> {
+    await this.whileBusy('transcript', async () => {
+      await this.backend.transcribeTimeline(hints, true);
+      this.toast(t('Voix transcrite'));
+    });
+  }
+
+  /** Corrige des mots mal entendus. Vrai si c'est fait. */
+  async reword(wanted: Rewording): Promise<boolean> {
+    const done = await this.attempt(() => this.backend.reword(wanted));
+    if (done && done.passages > 1) {
+      this.toast(t('{n} passages corrigés', { n: done.passages }));
+    }
+
+    return done !== null;
   }
 
   private async whileBusy<T>(task: Task, action: () => Promise<T>): Promise<T | null> {

@@ -4,6 +4,15 @@
       {{ 'Couper les mots choisis' | t }}
     </button>
 
+    <button
+      class="btn"
+      [title]="'Entrée, ou double-clic sur un mot' | t"
+      [disabled]="!passage()"
+      (click)="edit()"
+    >
+      {{ 'Corriger…' | t }}
+    </button>
+
     @if (stumbleCount(); as count) {
       <button class="btn" [title]="'« euh », mots répétés…' | t" (click)="removeStumbles()">
         {{ (count > 1 ? 'Retirer {n} hésitations' : 'Retirer 1 hésitation') | t: { n: count } }}
@@ -15,7 +24,41 @@
         {{ (store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire le reste') | t }}
       </button>
     }
+
+    <button
+      class="btn ghost"
+      [title]="'Noms propres, langue et texte lu' | t"
+      [disabled]="store.busy() !== null"
+      (click)="store.dialog.set('transcribe')"
+    >
+      {{ 'Transcrire à nouveau…' | t }}
+    </button>
   </header>
+
+  @if (correcting() && passage(); as passage) {
+    <form class="correct" (submit)="$event.preventDefault(); correct(said.value, all.checked)">
+      <input
+        #said
+        type="text"
+        maxlength="500"
+        [attr.aria-label]="'Ce qui est vraiment dit' | t"
+        [placeholder]="'Vide : ces mots ne sont pas dits' | t"
+        [value]="passage.text"
+        [attr.data-ready]="focus(said)"
+        (keydown.escape)="correcting.set(false)"
+      />
+
+      <label [title]="'Corrige la même expression dans tout le montage' | t">
+        <input #all type="checkbox" />
+        {{ 'Partout' | t }}
+      </label>
+
+      <button class="btn" type="button" (click)="correcting.set(false)">
+        {{ 'Annuler' | t }}
+      </button>
+      <button class="btn primary" [disabled]="saving()">{{ 'Corriger' | t }}</button>
+    </form>
+  }
 
   <div
     #page
@@ -26,6 +69,7 @@
     (pointermove)="move($event)"
     (pointerup)="up()"
     (pointerleave)="up()"
+    (dblclick)="edit()"
     (keydown)="key($event)"
   >
     @for (paragraph of paragraphs(); track $index) {
@@ -60,6 +104,14 @@
       (click)="transcribe()"
     >
       {{ (store.busy() === 'transcript' ? 'Transcription…' : 'Transcrire la voix') | t }}
+    </button>
+
+    <button
+      class="btn ghost"
+      [disabled]="store.duration() === 0 || store.busy() !== null"
+      (click)="store.dialog.set('transcribe')"
+    >
+      {{ 'Noms propres, langue, texte lu…' | t }}
     </button>
   </div>
 }

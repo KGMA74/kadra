@@ -33,6 +33,7 @@ import {
   groupShift,
   nearestFree,
   rulerStep,
+  sceneAt,
   snap,
   snapMove,
   snapTargets,
@@ -422,6 +423,54 @@ export class Timeline {
         add('Voix', 'audio', 'voice'),
         add('Musique', 'audio', 'music'),
         add('Bruitages', 'audio', 'main'),
+      ],
+    });
+  }
+
+  /** Sous-titre le montage, ou demande quoi refaire s'il l'est déjà. */
+  protected caption(event: MouseEvent): void {
+    const captioned = this.store
+      .tracks()
+      .some((track) => track.role === 'captions' && track.clips.length > 0);
+
+    if (!captioned) {
+      void this.store.captionTimeline();
+      return;
+    }
+
+    const scene = sceneAt(this.store.markers(), this.playback.playhead(), this.store.duration());
+    const chosen = this.store.selections().filter(({ track }) => track.role === 'captions');
+    const from = Math.min(...chosen.map(({ clip }) => clip.start));
+    const to = Math.max(...chosen.map(({ clip }) => clipEnd(clip)));
+
+    this.store.menu.set({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        {
+          label: t('Refaire ceux choisis, de {from} à {to}', {
+            from: chosen.length > 0 ? formatTime(from) : '…',
+            to: chosen.length > 0 ? formatTime(to) : '…',
+          }),
+          disabled: chosen.length === 0,
+          action: () => void this.store.redoCaptions(from, to),
+        },
+        {
+          label: t('Refaire ceux de la scène « {name} »', { name: scene?.name ?? '…' }),
+          disabled: !scene,
+          action: () => {
+            if (scene) void this.store.redoCaptions(scene.start, scene.end);
+          },
+        },
+        {
+          label: 'Trouver une place libre',
+          action: () => void this.store.clearCaptions(),
+        },
+        {
+          label: 'Tout refaire, retouches comprises',
+          danger: true,
+          action: () => void this.store.captionTimeline(),
+        },
       ],
     });
   }

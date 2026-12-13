@@ -3,7 +3,7 @@ import { Component, computed, effect, ElementRef, inject, signal } from '@angula
 import { Icon } from './core/icon';
 import { formatTime } from './core/models';
 import { EditorStore } from './core/store';
-import { engineText, t, T } from './core/i18n';
+import { engineText, lang, t, T } from './core/i18n';
 
 @Component({
   selector: 'k-top-bar',
@@ -51,7 +51,13 @@ export class TopBar {
   });
 
   protected readonly undoTitle = computed(() =>
-    [t('Annuler'), engineText(this.store.state()?.undo_label ?? '')].filter(Boolean).join(' : '),
+    // « Annuler » ferme aussi les fenêtres : en anglais, ce n'est pas le même mot.
+    [
+      lang() === 'en' ? t('Annuler la modification') : 'Annuler',
+      engineText(this.store.state()?.undo_label ?? ''),
+    ]
+      .filter(Boolean)
+      .join(' : '),
   );
 
   protected readonly redoTitle = computed(() =>

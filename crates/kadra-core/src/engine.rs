@@ -7,6 +7,7 @@ mod looks;
 mod media;
 mod output;
 mod projects;
+mod proofread;
 mod requests;
 mod scenes;
 mod shorts;
@@ -52,10 +53,11 @@ use crate::{
 pub use looks::SavedStyle;
 pub use media::EXTENSIONS;
 pub use projects::{NewProject, ProjectInfo};
+pub use proofread::{Reworded, Rewording};
 pub use scenes::{SceneMade, SceneOrder, ThemeChoice};
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;
-pub use words::{Corrections, Replacement, Speech, WordEdit};
+pub use words::{Corrections, Replacement, Speech, WordEdit, WordSource};
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(55);
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);

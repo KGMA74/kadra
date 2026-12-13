@@ -156,5 +156,16 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 - [ ] Repli logiciel sans carte graphique, ou message clair qui renvoie à `transform3d`
 - [ ] Texte extrudé (`extrude_text`)
 
+## 21. Dans l'interface aussi
+Ce que seul Claude pouvait faire par le MCP.
+- [x] Corriger des mots dans les paroles, partout si besoin ; les sous-titres concernés suivent
+- [x] Transcrire avec des noms propres (retenus), une langue ou le texte lu
+- [x] Styles de sous-titres enregistrés, la même allure pour tous, place libre à l'écran
+- [x] Refaire les sous-titres d'une scène ou de ceux choisis, sans toucher aux autres
+- [ ] Remplacer le média d'un clip, ou l'image d'une scène
+- [ ] Retirer un média et mettre son fichier à la corbeille
+- [ ] Vérifier le mixage : niveaux, passages où la musique couvre la voix
+- [ ] Débit de l'export
+
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

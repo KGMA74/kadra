@@ -11,7 +11,7 @@ use std::{
 
 use kadra_core::{
     command::Origin,
-    engine::{Event, Replacement, SceneOrder, ShortSpec},
+    engine::{Event, Replacement, Rewording, SceneOrder, ShortSpec},
     ffmpeg::Ffmpeg,
     intent::EditIntent,
     jobs::{Job, JobStatus},
@@ -1070,6 +1070,37 @@ async fn a_cleaned_voice_keeps_its_words_and_its_track() {
     assert_eq!(text(&engine), "Avec Moov Money.");
     assert!(captions(Some((2.0, 2.5))).is_ok());
     assert_eq!(text(&engine), "Avec Moov Money.");
+
+    // Depuis le panneau des paroles : le sous-titre suit, sa place et son allure restent.
+    let speech = engine.speech();
+    assert_eq!((speech.media, speech.sources[1].index), (1, 1));
+    let reword = |text: &str| Rewording {
+        from: speech.sources[1],
+        count: 2,
+        text: text.into(),
+        everywhere: true,
+    };
+    let done = engine.reword(&reword("Wave"), Origin::Ui).await.unwrap();
+    assert_eq!((done.passages, done.captions), (1, 1));
+    assert_eq!(text(&engine), "Avec Wave");
+    assert!(engine
+        .reword(&reword("trop loin"), Origin::Ui)
+        .await
+        .is_err());
+
+    // Un sous-titre retouché à la main n'est pas réécrit.
+    let caption = |engine: &Engine| engine.captions()[0].id;
+    let touch = json!({"type": "update_text", "clip_id": caption(&engine), "content": "Avec 🌊"});
+    engine
+        .edit(serde_json::from_value(touch).unwrap(), Origin::Ui)
+        .unwrap();
+    let one = Rewording {
+        count: 1,
+        ..reword("Orange")
+    };
+    let done = engine.reword(&one, Origin::Ui).await.unwrap();
+    assert_eq!((done.passages, done.captions), (1, 0));
+    assert_eq!(text(&engine), "Avec 🌊");
 
     // Une piste muette le dit, au lieu de prétendre que rien n'est transcrit.
     let project = engine.state().project;

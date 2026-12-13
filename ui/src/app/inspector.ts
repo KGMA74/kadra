@@ -19,6 +19,7 @@ import { valueAt } from './core/motion';
 import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 import { clamp } from './core/timeline-math';
+import { CaptionSection } from './caption-section';
 import { EffectsSection } from './effects-section';
 import { KeyframeButton } from './keyframe-button';
 import { MotionSection } from './motion-section';
@@ -26,7 +27,7 @@ import { engineText, lang, setLang, T } from './core/i18n';
 
 @Component({
   selector: 'k-inspector',
-  imports: [T, EffectsSection, KeyframeButton, MotionSection, NumberField],
+  imports: [T, CaptionSection, EffectsSection, KeyframeButton, MotionSection, NumberField],
   templateUrl: './inspector.html',
   styleUrl: './inspector.css',
 })

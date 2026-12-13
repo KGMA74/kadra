@@ -11,6 +11,24 @@ header {
   padding: 8px 12px;
 }
 
+.correct {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+
+.correct input[type='text'] {
+  flex: 1;
+  min-width: 80px;
+}
+
+.correct label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .page {
   flex: 1;
   padding: 0 12px 16px;

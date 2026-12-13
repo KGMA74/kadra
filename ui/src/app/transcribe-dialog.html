@@ -1,0 +1,64 @@
+<dialog kModal aria-labelledby="transcribe-title" (cancel)="close()">
+  <h2 id="transcribe-title">{{ 'Transcrire la voix' | t }}</h2>
+
+  <label>
+    <span>{{ 'Noms propres et marques' | t }}</span>
+    <textarea
+      rows="2"
+      [placeholder]="'Moov Money, Wave, Ouagadougou' | t"
+      [value]="names()"
+      (input)="names.set($any($event.target).value)"
+    ></textarea>
+    <small class="muted">{{ 'Séparés par des virgules. Kadra les retient.' | t }}</small>
+  </label>
+
+  <label>
+    <span>{{ 'Langue parlée' | t }}</span>
+    <select (change)="language.set($any($event.target).value)">
+      <option value="" [selected]="language() === ''">{{ 'Détectée' | t }}</option>
+      @for (item of languages; track item.code) {
+        <option [value]="item.code" [selected]="language() === item.code">{{ item.name }}</option>
+      }
+    </select>
+  </label>
+
+  <label>
+    <span>{{ 'Texte lu, si vous en aviez un' | t }}</span>
+    <textarea
+      class="script"
+      rows="6"
+      [disabled]="severalVoices()"
+      [value]="script()"
+      (input)="script.set($any($event.target).value)"
+    ></textarea>
+    <small class="muted">{{
+      (severalVoices()
+        ? 'Possible seulement avec un seul enregistrement de voix.'
+        : 'Les paroles seront exactement ces mots, calés sur votre voix.'
+      ) | t
+    }}</small>
+  </label>
+
+  @if (store.project()?.script; as prompter) {
+    <button class="btn" [disabled]="severalVoices()" (click)="script.set(prompter)">
+      {{ 'Reprendre le texte du prompteur' | t }}
+    </button>
+  }
+
+  @if (started()) {
+    <p class="warning">
+      {{ 'Les corrections déjà faites dans les paroles seront perdues.' | t }}
+    </p>
+  }
+
+  <div class="actions">
+    <button class="btn" (click)="close()">{{ 'Fermer' | t }}</button>
+    <button
+      class="btn primary"
+      [disabled]="store.duration() === 0 || store.busy() !== null"
+      (click)="start()"
+    >
+      {{ (started() ? 'Transcrire à nouveau' : 'Transcrire') | t }}
+    </button>
+  </div>
+</dialog>

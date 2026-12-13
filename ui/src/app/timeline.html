@@ -83,7 +83,7 @@
     class="btn ghost"
     [title]="'Transcrire la voix et sous-titrer tout le montage' | t"
     [disabled]="store.duration() === 0 || store.busy() !== null"
-    (click)="store.captionTimeline()"
+    (click)="caption($event)"
   >
     {{ captionsLabel() }}
   </button>

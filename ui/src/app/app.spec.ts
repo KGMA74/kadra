@@ -2,7 +2,16 @@ import { TestBed } from '@angular/core/testing';
 
 import { App } from './app';
 import { Backend, Events } from './core/backend';
-import { EditIntent, MediaItem, ProjectState, SceneOrder } from './core/models';
+import {
+  EditIntent,
+  Hints,
+  MediaItem,
+  ProjectState,
+  Rewording,
+  SceneOrder,
+  TextStyle,
+} from './core/models';
+import { Playback } from './core/playback';
 import { EditorStore } from './core/store';
 
 function state(revision: number, start = 0): ProjectState {
@@ -173,9 +182,43 @@ class FakeBackend {
         { start: 0.6, end: 0.9, text: 'euh' },
         { start: 2.5, end: 3, text: 'voilà.' },
       ],
+      sources: [0, 1, 2].map((index) => ({ media_id: 'v1', index: index + 4 })),
       findings: [{ kind: 'filler', start: 0.6, end: 0.95, text: 'euh' }],
       complete: true,
+      media: 1,
     });
+
+  readonly reworded: Rewording[] = [];
+  reword = (wanted: Rewording) => {
+    this.reworded.push(wanted);
+    return Promise.resolve({ passages: 2, captions: 1 });
+  };
+
+  readonly transcribed: [Hints, boolean][] = [];
+  transcribeTimeline = (hints: Hints, again: boolean) => {
+    this.transcribed.push([hints, again]);
+    return Promise.resolve();
+  };
+
+  captioned = 0;
+  captionTimeline = () => Promise.resolve(++this.captioned);
+  readonly redone: [number, number][] = [];
+  redoCaptions = (start: number, end: number) => {
+    this.redone.push([start, end]);
+    return Promise.resolve(1);
+  };
+
+  readonly looks: { name: string; style: TextStyle }[] = [];
+  readonly restyled: TextStyle[] = [];
+  captionStyles = () => Promise.resolve([...this.looks]);
+  saveCaptionStyle = (name: string, style: TextStyle) => {
+    this.looks.push({ name, style });
+    return Promise.resolve({ name, style });
+  };
+  restyleCaptions = (style: TextStyle) => {
+    this.restyled.push(style);
+    return Promise.resolve(1);
+  };
 
   resolveConfirmation = (id: string, accepted: boolean) => {
     this.answers.push([id, accepted]);
@@ -334,6 +377,109 @@ describe('App', () => {
       { type: 'cut_ranges', ranges: [{ start: 0.6, end: 0.95 }] },
       { type: 'cut_ranges', ranges: [{ start: 1.02, end: 2.38 }] },
     ]);
+  });
+
+  it('corrige des mots mal entendus', async () => {
+    const tab = [...element.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    tab.find((t) => t.textContent?.includes('Paroles'))?.click();
+    await settle();
+
+    const page = element.querySelector('k-transcript .page') as HTMLElement;
+    const words = [...page.querySelectorAll('.word')];
+    const press = (word: Element, shiftKey = false) => {
+      document.elementFromPoint = () => word;
+      page.dispatchEvent(new PointerEvent('pointerdown', { button: 0, shiftKey }));
+      page.dispatchEvent(new PointerEvent('pointerup'));
+    };
+
+    press(words[1]);
+    press(words[2], true);
+    page.dispatchEvent(new MouseEvent('dblclick'));
+    await settle();
+
+    const form = element.querySelector('k-transcript form') as HTMLFormElement;
+    const [text, all] = [...form.querySelectorAll('input')];
+    expect(text.value).toBe('euh voilà.');
+
+    text.value = ' Wave. ';
+    all.checked = true;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+
+    expect(backend.reworded).toEqual([
+      { media_id: 'v1', index: 5, count: 2, text: 'Wave.', everywhere: true },
+    ]);
+    expect(element.querySelector('k-transcript form')).toBeNull();
+    expect(store.toasts()[0].message).toBe('2 passages corrigés');
+  });
+
+  it('transcrit avec les noms propres, et les retient', async () => {
+    store.dialog.set('transcribe');
+    await settle();
+
+    const dialog = element.querySelector('k-transcribe-dialog') as HTMLElement;
+    expect(dialog.textContent).toContain('seront perdues');
+
+    const [names, script] = [...dialog.querySelectorAll('textarea')];
+    names.value = 'Moov Money, Wave';
+    names.dispatchEvent(new Event('input'));
+    script.value = 'Bonjour à tous';
+    script.dispatchEvent(new Event('input'));
+    await settle();
+
+    (dialog.querySelector('.primary') as HTMLButtonElement).click();
+    await settle();
+
+    const vocabulary = ['Moov Money', 'Wave'];
+    expect(backend.transcribed).toEqual([
+      [{ language: null, vocabulary, script: 'Bonjour à tous' }, true],
+    ]);
+
+    await store.transcribeTimeline();
+    expect(backend.transcribed[1]).toEqual([{ language: null, vocabulary, script: null }, false]);
+  });
+
+  it('refait les sous-titres d’une scène seulement', async () => {
+    const button = [...element.querySelectorAll<HTMLButtonElement>('k-timeline .btn')].find(
+      (b) => b.textContent?.trim() === 'Sous-titres',
+    );
+    button?.click();
+    await settle();
+    expect(backend.captioned).toBe(1);
+
+    const captioned = state(2, 1);
+    captioned.project.tracks[0].role = 'captions';
+    backend.emit('project-changed', captioned);
+    TestBed.inject(Playback).seek(1.5);
+    button?.click();
+    await settle();
+
+    const items = [...element.querySelectorAll<HTMLButtonElement>('k-menu-popup button')];
+    expect(items[0].disabled).toBe(true);
+    items.find((i) => i.textContent?.includes('Scène 1'))?.click();
+
+    expect(backend.redone).toEqual([[1, 3]]);
+    expect(backend.captioned).toBe(1);
+  });
+
+  it('garde une allure de sous-titres et la donne à tous', async () => {
+    const captioned = state(2);
+    captioned.project.tracks[0].role = 'captions';
+    backend.emit('project-changed', captioned);
+    store.select('c1');
+    await settle();
+
+    const section = element.querySelector('k-captions') as HTMLElement;
+    const name = section.querySelector('input') as HTMLInputElement;
+    name.value = 'Ma chaîne';
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    await settle();
+
+    const saved = section.querySelector('.name') as HTMLButtonElement;
+    expect(saved.textContent?.trim()).toBe('Ma chaîne');
+    saved.click();
+    expect(backend.restyled[0]).toMatchObject({ size: 84, color: '#FFFFFF' });
   });
 
   it('discute avec Claude', async () => {

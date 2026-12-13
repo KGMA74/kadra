@@ -26,6 +26,10 @@ export class TranscriptPanel {
   private readonly picked = signal<{ from: number; to: number } | null>(null);
   private dragging = false;
 
+  /** Correction en cours de saisie. */
+  protected readonly correcting = signal(false);
+  protected readonly saving = signal(false);
+
   protected readonly time = formatTime;
   protected readonly words = computed(() => this.speech()?.words ?? []);
   protected readonly loaded = computed(() => this.speech() !== null);
@@ -38,6 +42,20 @@ export class TranscriptPanel {
     if (!picked || picked.from >= this.words().length) return null;
 
     return { first: Math.min(picked.from, picked.to), last: Math.max(picked.from, picked.to) };
+  });
+
+  /** Mots choisis, tels que transcrits. Nul s'ils viennent de plusieurs prises. */
+  protected readonly passage = computed(() => {
+    const selected = this.selected();
+    const sources = this.speech()?.sources ?? [];
+    if (!selected) return null;
+
+    const [first, last] = [sources[selected.first], sources[selected.last]];
+    const count = selected.last - selected.first + 1;
+    if (first?.media_id !== last?.media_id || last.index - first.index !== count - 1) return null;
+
+    const words = this.words().slice(selected.first, selected.last + 1);
+    return { ...first, count, text: words.map((w) => w.text).join(' ') };
   });
 
   /** « euh » et mots répétés. */
@@ -59,6 +77,11 @@ export class TranscriptPanel {
   });
 
   constructor() {
+    // Plus rien à corriger sans mots choisis.
+    effect(() => {
+      if (!this.passage()) this.correcting.set(false);
+    });
+
     // Le montage change : ses paroles aussi.
     effect(() => {
       if (this.store.state()) void this.refresh();
@@ -140,12 +163,43 @@ export class TranscriptPanel {
     if (!this.selected()) return;
 
     if (event.key === 'Delete' || event.key === 'Backspace') this.remove();
+    else if (event.key === 'Enter') this.edit();
     else if (event.key === 'Escape') this.picked.set(null);
     else return;
 
     // Sinon l'application supprimerait aussi les clips choisis.
     event.stopPropagation();
     event.preventDefault();
+  }
+
+  // --- Corrections ---------------------------------------------------------
+
+  protected edit(): void {
+    if (this.passage()) this.correcting.set(true);
+  }
+
+  /** Le champ qui apparaît prend le focus, texte sélectionné. */
+  protected focus(input: HTMLInputElement): void {
+    queueMicrotask(() => input.select());
+  }
+
+  protected async correct(text: string, everywhere: boolean): Promise<void> {
+    const passage = this.passage();
+    if (!passage || this.saving()) return;
+
+    const { media_id, index, count } = passage;
+    this.saving.set(true);
+
+    // Même texte : il n'y a qu'à refermer.
+    const same = text.trim() === passage.text && !everywhere;
+    const done =
+      same || (await this.store.reword({ media_id, index, count, text: text.trim(), everywhere }));
+    this.saving.set(false);
+    if (!done) return;
+
+    this.correcting.set(false);
+    this.picked.set(null);
+    if (!same) await this.refresh();
   }
 
   // --- Coupes --------------------------------------------------------------

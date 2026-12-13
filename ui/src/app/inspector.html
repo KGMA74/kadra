@@ -158,6 +158,10 @@
             />
           </div>
         </section>
+
+        @if (s.track.role === 'captions') {
+          <k-captions [look]="text" />
+        }
       }
 
       @if (s.track.kind === 'video') {

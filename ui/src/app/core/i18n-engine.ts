@@ -43,6 +43,8 @@ const MESSAGES: [string, string][] = [
   ['Supprimer une piste', 'Delete a track'],
   ['Déplacer une piste', 'Move a track'],
   ['Nettoyer la voix', 'Clean voice'],
+  ['Corriger les sous-titres', 'Correct the captions'],
+  ['Sous-titrer', 'Add captions'],
   ['Importer {}', 'Import {}'],
 
   // --- Tâches et confirmations ---------------------------------------------------
@@ -174,6 +176,11 @@ const MESSAGES: [string, string][] = [
   [
     'le script ne correspond pas à ce qui est dit : {} mots retrouvés sur {}',
     'the script does not match what is said: {} words found out of {}',
+  ],
+  ['ces mots ne sont plus dans la transcription', 'these words are no longer in the transcript'],
+  [
+    "le texte lu ne sert que si le montage n'a qu'un enregistrement de voix",
+    'the script can only be used when the edit has a single voice recording',
   ],
   ['aucune parole transcrite sur la timeline', 'no transcribed speech on the timeline'],
   ['aucune parole dans le montage', 'no speech in the edit'],

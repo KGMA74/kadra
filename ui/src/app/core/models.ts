@@ -266,11 +266,50 @@ export interface Word {
   text: string;
 }
 
+/** Place d'un mot dans la transcription de son média. */
+export interface WordSource {
+  media_id: string;
+  index: number;
+}
+
+/** Ce qu'on sait déjà de la voix, pour aider la transcription. */
+export interface Hints {
+  /** Absente : détectée. */
+  language: string | null;
+
+  /** Noms propres et marques. */
+  vocabulary: string[];
+
+  /** Texte lu : il remplace ce qui a été entendu. */
+  script: string | null;
+}
+
+/** Mots à réécrire, à partir de celui désigné. */
+export interface Rewording extends WordSource {
+  count: number;
+  text: string;
+
+  /** Corriger aussi la même expression ailleurs. */
+  everywhere: boolean;
+}
+
+/** Style de sous-titres gardé d'un projet à l'autre. */
+export interface SavedStyle {
+  name: string;
+  style: TextStyle;
+}
+
 /** Ce qui est dit dans le montage, en temps de la timeline. */
 export interface Speech {
   words: Word[];
+
+  /** D'où vient chaque mot, dans le même ordre. */
+  sources: WordSource[];
   findings: { kind: 'filler' | 'repeat' | 'pause'; start: number; end: number; text: string }[];
   complete: boolean;
+
+  /** Nombre de médias où l'on parle. */
+  media: number;
 }
 
 export interface Startup {

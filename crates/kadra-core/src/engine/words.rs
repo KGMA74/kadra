@@ -10,10 +10,23 @@ use crate::{model::Clip, render::room::Room};
 #[derive(Debug, Clone, Serialize)]
 pub struct Speech {
     pub words: Vec<Word>,
+
+    /// D'où vient chaque mot, dans le même ordre.
+    pub sources: Vec<WordSource>,
     pub findings: Vec<Finding>,
 
     /// Tout est transcrit.
     pub complete: bool,
+
+    /// Nombre de médias où l'on parle.
+    pub media: usize,
+}
+
+/// Place d'un mot dans la transcription de son média.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WordSource {
+    pub media_id: Uuid,
+    pub index: usize,
 }
 
 /// Expression à remplacer dans une transcription.
@@ -207,32 +220,57 @@ impl Engine {
         }
     }
 
-    /// Médias parlés du montage qui ne sont pas transcrits.
-    fn untranscribed(&self) -> HashSet<Uuid> {
-        let (dir, project) = self.snapshot();
-
-        speech::speech_clips(&project)
+    /// Médias du montage où l'on parle.
+    pub(super) fn spoken_media(&self) -> HashSet<Uuid> {
+        speech::speech_clips(&self.state().project)
             .iter()
             .filter_map(|c| c.media_id)
-            .filter(|id| transcript_of(&dir, &project, *id).is_none())
             .collect()
+    }
+
+    /// Ceux qui ne sont pas transcrits.
+    fn untranscribed(&self) -> HashSet<Uuid> {
+        let (dir, project) = self.snapshot();
+        let mut media = self.spoken_media();
+        media.retain(|id| transcript_of(&dir, &project, *id).is_none());
+
+        media
     }
 
     /// Ce qui est dit dans le montage.
     pub fn speech(&self) -> Speech {
-        let words = self.timeline_words();
+        let (dir, project) = self.snapshot();
+        let said = speech::sourced_words(&project, |id| transcript_of(&dir, &project, id));
+        let (words, sources): (Vec<Word>, Vec<WordSource>) = said
+            .into_iter()
+            .map(|(word, (media_id, index))| (word, WordSource { media_id, index }))
+            .unzip();
 
         Speech {
             findings: speech::find_hesitations(&words),
             words,
+            sources,
             complete: self.untranscribed().is_empty(),
+            media: self.spoken_media().len(),
         }
     }
 
-    /// Transcrit ce qui ne l'est pas.
-    pub async fn transcribe_timeline(self: &Arc<Self>) -> Result<()> {
-        for media_id in self.untranscribed() {
-            let job = self.start_transcription(media_id, Hints::default())?;
+    /// Transcrit ce qui ne l'est pas ; avec `again`, tout le montage.
+    pub async fn transcribe_timeline(self: &Arc<Self>, hints: &Hints, again: bool) -> Result<()> {
+        let media = if again {
+            self.spoken_media()
+        } else {
+            self.untranscribed()
+        };
+
+        if hints.script.is_some() && media.len() > 1 {
+            return Err(Error::invalid(
+                "le texte lu ne sert que si le montage n'a qu'un enregistrement de voix",
+            ));
+        }
+
+        for media_id in media {
+            let job = self.start_transcription(media_id, hints.clone())?;
             self.wait_job(job.id).await?;
         }
 
@@ -249,8 +287,12 @@ impl Engine {
     }
 
     /// Transcrit ce qui ne l'est pas, puis sous-titre le montage.
-    pub async fn caption_timeline(self: &Arc<Self>, origin: Origin) -> Result<usize> {
-        self.transcribe_timeline().await?;
+    pub async fn caption_timeline(
+        self: &Arc<Self>,
+        hints: &Hints,
+        origin: Origin,
+    ) -> Result<usize> {
+        self.transcribe_timeline(hints, false).await?;
         self.add_captions(CaptionLimits::default(), TextPatch::default(), None, origin)
     }
 }
@@ -287,7 +329,11 @@ fn read_transcript(dir: &Path, media_id: Uuid) -> Option<Transcript> {
     serde_json::from_slice(&json).ok()
 }
 
-async fn save_transcript(dir: &Path, media_id: Uuid, transcript: &Transcript) -> Result<()> {
+pub(super) async fn save_transcript(
+    dir: &Path,
+    media_id: Uuid,
+    transcript: &Transcript,
+) -> Result<()> {
     let target = transcript_file(dir, media_id);
     tokio::fs::create_dir_all(dir.join(CACHE_DIR).join(TRANSCRIPTS_DIR)).await?;
     let partial = target.with_extension("part");

@@ -95,25 +95,44 @@ pub fn timeline_words(
     project: &Project,
     transcript: impl Fn(Uuid) -> Option<Transcript>,
 ) -> Vec<Word> {
-    let mut words: Vec<Word> = Vec::new();
+    sourced_words(project, transcript)
+        .into_iter()
+        .map(|(word, _)| word)
+        .collect()
+}
+
+/// Paroles en temps de la timeline, chacune avec son média et son rang dans la
+/// transcription de celui-ci.
+pub fn sourced_words(
+    project: &Project,
+    transcript: impl Fn(Uuid) -> Option<Transcript>,
+) -> Vec<(Word, (Uuid, usize))> {
+    let mut words = Vec::new();
     for clip in speech_clips(project) {
-        let Some(transcript) = clip.media_id.and_then(&transcript) else {
+        let Some(media_id) = clip.media_id else {
+            continue;
+        };
+        let Some(transcript) = transcript(media_id) else {
             continue;
         };
 
-        let kept = transcript.words.into_iter().filter(|w| {
+        let kept = transcript.words.into_iter().enumerate().filter(|(_, w)| {
             let middle = (w.start + w.end) / 2.0;
             middle >= clip.in_point && middle < clip.out_point
         });
 
-        words.extend(kept.map(|w| Word {
-            start: clip.time_of(w.start).max(clip.start),
-            end: clip.time_of(w.end).min(clip.end()),
-            text: w.text,
+        words.extend(kept.map(|(index, w)| {
+            let word = Word {
+                start: clip.time_of(w.start).max(clip.start),
+                end: clip.time_of(w.end).min(clip.end()),
+                text: w.text,
+            };
+
+            (word, (media_id, index))
         }));
     }
 
-    words.sort_by(|a, b| a.start.total_cmp(&b.start));
+    words.sort_by(|(a, _), (b, _)| a.start.total_cmp(&b.start));
     words
 }
 

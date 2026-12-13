@@ -32,7 +32,8 @@ pub struct Transcript {
 }
 
 /// Ce qu'on sait déjà des paroles, pour aider la transcription.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Hints {
     /// `None` : détectée.
     pub language: Option<String>,

@@ -1,4 +1,4 @@
-import { Clip, clipDuration, clipEnd, MARKED, TextStyle, Track } from './models';
+import { Clip, clipDuration, clipEnd, MARKED, Marker, TextStyle, Track } from './models';
 
 export const MIN_CLIP = 0.05;
 const EPSILON = 1e-6;
@@ -293,6 +293,19 @@ export function textParts(content: string): TextPart[] {
   add(content.slice(from), false);
 
   return parts;
+}
+
+/** Scène à cet instant : du repère qui la nomme au suivant, ou à la fin du montage. */
+export function sceneAt(
+  markers: readonly Marker[],
+  time: number,
+  duration: number,
+): { name: string; start: number; end: number } | null {
+  const passed = markers.filter((m) => m.time <= time + 1e-3).length;
+  const marker = markers[passed - 1];
+  const end = markers[passed]?.time ?? duration;
+
+  return marker && end > marker.time ? { name: marker.name, start: marker.time, end } : null;
 }
 
 /** Début de chaque mot depuis le début du clip, comme à l'export. */

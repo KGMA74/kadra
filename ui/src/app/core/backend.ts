@@ -11,10 +11,13 @@ import {
   EditOutcome,
   ExportOptions,
   Filmstrip,
+  Hints,
   Job,
   JournalEntry,
   McpInfo,
   UpdateInfo,
+  Rewording,
+  SavedStyle,
   SceneMade,
   SceneOrder,
   Shorts,
@@ -24,6 +27,7 @@ import {
   Speech,
   Startup,
   TemplateInfo,
+  TextStyle,
 } from './models';
 import type { Lang } from './i18n';
 
@@ -94,8 +98,18 @@ export class Backend {
   newFromTemplate = (id: string, lang: Lang) => invoke<boolean>('new_from_template', { id, lang });
   saveProject = () => invoke<void>('save_project');
   speech = () => invoke<Speech>('speech');
-  transcribeTimeline = () => invoke<void>('transcribe_timeline');
-  captionTimeline = () => invoke<number>('caption_timeline');
+  transcribeTimeline = (hints: Hints, again: boolean) =>
+    invoke<void>('transcribe_timeline', { hints, again });
+  reword = (wanted: Rewording) =>
+    invoke<{ passages: number; captions: number }>('reword', { wanted });
+  captionTimeline = (hints: Hints) => invoke<number>('caption_timeline', { hints });
+  redoCaptions = (start: number, end: number) => invoke<number>('redo_captions', { start, end });
+  captionStyles = () => invoke<SavedStyle[]>('caption_styles');
+  saveCaptionStyle = (name: string, style: TextStyle) =>
+    invoke<SavedStyle>('save_caption_style', { name, style });
+  removeCaptionStyle = (name: string) => invoke<void>('remove_caption_style', { name });
+  restyleCaptions = (style: TextStyle) => invoke<number>('restyle_captions', { style });
+  clearCaptions = () => invoke<{ y: number; clear: boolean }>('clear_captions');
   cleanTimeline = () => invoke<number>('clean_timeline');
   cutSilences = () => invoke<number>('cut_silences');
   export = (options: ExportOptions, name: string | null) =>
