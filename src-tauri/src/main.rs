@@ -118,6 +118,8 @@ fn main() {
             commands::transcribe_timeline,
             commands::caption_timeline,
             commands::reword,
+            commands::delete_media,
+            commands::analyze_mix,
             commands::redo_captions,
             commands::caption_styles,
             commands::save_caption_style,

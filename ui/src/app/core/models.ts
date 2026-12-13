@@ -293,6 +293,21 @@ export interface Rewording extends WordSource {
   everywhere: boolean;
 }
 
+/** Niveaux du montage, en dB. Une liste absente est muette. */
+export interface MixReport {
+  /** Secondes entre deux valeurs. */
+  step: number;
+  voice_db?: number[];
+  music_db?: number[];
+  effects_db?: number[];
+
+  /** Absent si personne ne parle. */
+  while_speaking?: { voice_db: number; music_db: number; margin_db: number };
+
+  /** Passages où la musique gêne la voix. */
+  masked: { start: number; end: number; margin_db: number }[];
+}
+
 /** Style de sous-titres gardé d'un projet à l'autre. */
 export interface SavedStyle {
   name: string;
@@ -376,6 +391,9 @@ export interface ExportOptions {
 
   /** Amener le son au volume attendu par YouTube et TikTok. */
   normalize: boolean;
+
+  /** Débit de l'image, en Mbit/s. Absent : celui du préréglage. */
+  bitrate_mbps?: number;
 }
 
 export type TextPatch = Partial<Omit<TextStyle, 'background' | 'word_times'>> & {
@@ -395,6 +413,15 @@ export type EditIntent =
   | { type: 'insert_clip'; clip: Clip; track_id: string; start: number }
   | { type: 'remove_clip'; clip_id: string; ripple?: boolean }
   | { type: 'remove_media'; media_id: string; remove_clips?: boolean }
+  | { type: 'replace_media'; clip_id: string; media_id: string; in_point?: number }
+  | {
+      type: 'replace_range';
+      start: number;
+      end: number;
+      media_id: string;
+      /** Que faire d'un média plus court ou plus long que le passage. */
+      fit?: RangeFit;
+    }
   | { type: 'move_clip'; clip_id: string; track_id?: string; start: number }
   | { type: 'trim_clip'; clip_id: string; start?: number; in_point?: number; out_point?: number }
   | { type: 'split_clip'; clip_id: string; at: number }
@@ -437,6 +464,9 @@ export type EditIntent =
   | { type: 'update_marker'; marker_id: string; time?: number; name?: string }
   | { type: 'remove_marker'; marker_id: string }
   | { type: 'cut_ranges'; ranges: { start: number; end: number }[] };
+
+/** Changer sa vitesse, n'en garder que le début, ou décaler la suite du montage. */
+export type RangeFit = 'stretch' | 'trim' | 'ripple';
 
 export interface EditOutcome {
   label: string;

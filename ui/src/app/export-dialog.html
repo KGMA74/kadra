@@ -74,6 +74,20 @@
     </label>
 
     <label class="name">
+      {{ "Débit de l'image" | t }}
+      <select (change)="bitrate.set(+$any($event.target).value)">
+        <option value="0" [selected]="bitrate() === 0">
+          {{ 'Automatique, selon le format' | t }}
+        </option>
+        @for (rate of bitrates; track rate) {
+          <option [value]="rate" [selected]="bitrate() === rate">
+            {{ '{n} Mbit/s, environ {mb} Mo' | t: { n: rate, mb: weight(rate) } }}
+          </option>
+        }
+      </select>
+    </label>
+
+    <label class="name">
       {{ 'Nom du fichier' | t }}
       <input
         type="text"

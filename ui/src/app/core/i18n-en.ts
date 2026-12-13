@@ -301,6 +301,36 @@ export const EN: Record<string, string> = {
   'Les corrections déjà faites dans les paroles seront perdues.':
     'Corrections already made in the transcript will be lost.',
 
+  // --- Remplacer, corbeille, équilibre du son -------------------------------------
+  'Remplacer le clip choisi': 'Replace the selected clip',
+  'Remplacer par un fichier…': 'Replace with a file…',
+  'Remplacer l’image de la scène « {name} »': 'Replace the picture of scene “{name}”',
+  'Remplacer la scène « {name} », au ralenti': 'Replace scene “{name}”, in slow motion',
+  'Remplacer la scène « {name} », et la raccourcir': 'Replace scene “{name}” and shorten it',
+  'Mettre son fichier à la corbeille…': 'Move its file to the trash…',
+  'Mettre « {name} » à la corbeille ?': 'Move “{name}” to the trash?',
+  'Annuler dans Kadra ne fait pas revenir le fichier.':
+    'Undo in Kadra does not bring the file back.',
+  'Mettre à la corbeille': 'Move to trash',
+  'Équilibre du son': 'Sound balance',
+  'La voix passe-t-elle devant la musique ?': 'Does the voice stand out over the music?',
+  'Mesure du son…': 'Measuring the sound…',
+  'Aucune voix sur la piste voix : il n’y a rien à comparer.':
+    'No voice on the voice track: there is nothing to compare.',
+  'La voix passe bien devant la musique, partout.':
+    'The voice stands out over the music everywhere.',
+  'La musique couvre la voix à un endroit. Cliquez dessus pour l’écouter.':
+    'The music covers the voice in one place. Click it to listen.',
+  'La musique couvre la voix à {n} endroits. Cliquez dessus pour les écouter.':
+    'The music covers the voice in {n} places. Click them to listen.',
+  'La musique couvre la voix': 'The music covers the voice',
+  'Niveaux de la voix et de la musique': 'Levels of the voice and the music',
+  'écart de {db} dB': '{db} dB apart',
+  'Baisser la musique de {db} dB': 'Lower the music by {db} dB',
+  "Débit de l'image": 'Video bitrate',
+  'Automatique, selon le format': 'Automatic, depends on the format',
+  '{n} Mbit/s, environ {mb} Mo': '{n} Mbit/s, about {mb} MB',
+
   // --- Sous-titres ----------------------------------------------------------------
   'Tous les sous-titres': 'All captions',
   'Donner cette allure à tous': 'Give all this look',

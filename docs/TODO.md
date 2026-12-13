@@ -162,10 +162,10 @@ Ce que seul Claude pouvait faire par le MCP.
 - [x] Transcrire avec des noms propres (retenus), une langue ou le texte lu
 - [x] Styles de sous-titres enregistrés, la même allure pour tous, place libre à l'écran
 - [x] Refaire les sous-titres d'une scène ou de ceux choisis, sans toucher aux autres
-- [ ] Remplacer le média d'un clip, ou l'image d'une scène
-- [ ] Retirer un média et mettre son fichier à la corbeille
-- [ ] Vérifier le mixage : niveaux, passages où la musique couvre la voix
-- [ ] Débit de l'export
+- [x] Remplacer le média d'un clip, ou l'image d'une scène
+- [x] Retirer un média et mettre son fichier à la corbeille
+- [x] Vérifier le mixage : niveaux, passages où la musique couvre la voix
+- [x] Débit de l'export
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

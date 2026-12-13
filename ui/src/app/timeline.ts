@@ -551,6 +551,13 @@ export class Timeline {
           action: () => void this.store.duplicate(),
         },
         {
+          label: 'Remplacer par un fichier…',
+          disabled: locked || !hit?.clip.media_id || this.store.selectedIds().length !== 1,
+          action: () => {
+            if (hit) void this.store.replaceWithFile(hit.clip);
+          },
+        },
+        {
           label: 'Supprimer',
           keys: 'Suppr',
           danger: true,

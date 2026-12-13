@@ -103,6 +103,14 @@
   >
     {{ (store.busy() === 'silences' ? 'Analyse…' : 'Couper les silences') | t }}
   </button>
+  <button
+    class="btn ghost"
+    [title]="'La voix passe-t-elle devant la musique ?' | t"
+    [disabled]="store.duration() === 0"
+    (click)="store.dialog.set('mix')"
+  >
+    {{ 'Équilibre du son' | t }}
+  </button>
 
   <span class="space"></span>
 

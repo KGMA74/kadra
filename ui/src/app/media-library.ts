@@ -1,10 +1,10 @@
 import { Component, computed, inject } from '@angular/core';
 
 import { Icon } from './core/icon';
-import { fileName, formatTime, hasVideo, MediaItem } from './core/models';
+import { accepts, fileName, formatTime, hasVideo, MediaItem, RangeFit } from './core/models';
 import { Playback } from './core/playback';
-import { EditorStore } from './core/store';
-import { nearestFree } from './core/timeline-math';
+import { EditorStore, MenuItem } from './core/store';
+import { nearestFree, sceneAt } from './core/timeline-math';
 import { t, T } from './core/i18n';
 
 @Component({
@@ -44,18 +44,59 @@ export class MediaLibrary {
   }
 
   protected menu(event: MouseEvent, media: MediaItem): void {
+    const chosen = this.store.selection();
+    const clip = chosen?.media && accepts(chosen.track, media) ? chosen.clip : null;
+
     this.store.menu.set({
       x: event.clientX,
       y: event.clientY,
       items: [
         { label: 'Ajouter à la tête de lecture', action: () => this.add(media) },
         {
+          label: 'Remplacer le clip choisi',
+          disabled: !clip || clip.media_id === media.id,
+          action: () => {
+            if (clip) void this.store.replaceMedia(clip, media);
+          },
+        },
+        ...this.sceneItems(media),
+        {
           label: 'Retirer du projet',
           action: () => this.store.removeMedia(media),
           danger: true,
         },
+        {
+          label: 'Mettre son fichier à la corbeille…',
+          action: () => this.store.deleteMedia(media),
+          danger: true,
+        },
       ],
     });
+  }
+
+  /** Remplacer l'image de la scène où se trouve la tête de lecture. */
+  private sceneItems(media: MediaItem): MenuItem[] {
+    const scene = sceneAt(this.store.markers(), this.playback.playhead(), this.store.duration());
+    if (!scene || !hasVideo(media)) return [];
+
+    const { name, start, end } = scene;
+    const replace = (label: string, fit: RangeFit): MenuItem => ({
+      label: t(label, { name }),
+      action: () =>
+        void this.store.edit({ type: 'replace_range', start, end, media_id: media.id, fit }),
+    });
+
+    const length = end - start;
+    if (media.still || media.duration >= length - 0.02) {
+      return [replace('Remplacer l’image de la scène « {name} »', 'trim')];
+    }
+
+    // Trop court pour la scène : le ralentir, ou raccourcir la scène.
+    const slow = replace('Remplacer la scène « {name} », au ralenti', 'stretch');
+    return [
+      { ...slow, disabled: media.duration / length < 0.25 },
+      replace('Remplacer la scène « {name} », et la raccourcir', 'ripple'),
+    ];
   }
 
   protected add(media: MediaItem): void {

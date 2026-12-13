@@ -12,6 +12,7 @@ import { McpDialog } from './mcp-dialog';
 import { McpJournal } from './mcp-journal';
 import { MenuPopup } from './menu-popup';
 import { MediaLibrary } from './media-library';
+import { MixDialog } from './mix-dialog';
 import { Modal } from './modal';
 import { Preview } from './preview';
 import { Splitter } from './splitter';
@@ -40,6 +41,7 @@ import { engineText, T } from './core/i18n';
     McpJournal,
     MediaLibrary,
     MenuPopup,
+    MixDialog,
     Modal,
     Preview,
     Splitter,

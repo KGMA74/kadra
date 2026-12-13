@@ -4,8 +4,10 @@ import { App } from './app';
 import { Backend, Events } from './core/backend';
 import {
   EditIntent,
+  ExportOptions,
   Hints,
   MediaItem,
+  MixReport,
   ProjectState,
   Rewording,
   SceneOrder,
@@ -198,6 +200,21 @@ class FakeBackend {
   transcribeTimeline = (hints: Hints, again: boolean) => {
     this.transcribed.push([hints, again]);
     return Promise.resolve();
+  };
+
+  readonly deleted: string[] = [];
+  deleteMedia = (id: string) => {
+    this.deleted.push(id);
+    return Promise.resolve({ label: '', clip_id: null, revision: 2 });
+  };
+
+  mix: MixReport = { step: 1, masked: [] };
+  analyzeMix = () => Promise.resolve(this.mix);
+
+  readonly exports: ExportOptions[] = [];
+  export = (options: ExportOptions) => {
+    this.exports.push(options);
+    return Promise.resolve(null);
   };
 
   captioned = 0;
@@ -460,6 +477,107 @@ describe('App', () => {
 
     expect(backend.redone).toEqual([[1, 3]]);
     expect(backend.captioned).toBe(1);
+  });
+
+  it('remplace un clip ou une scène depuis la médiathèque', async () => {
+    const full = state(2);
+    const film = { id: 'a', path: 'media/a.mp4', duration: 9, width: 1080, height: 1920 };
+    const short = { ...film, id: 'b', path: 'media/b.mp4', duration: 0.6 };
+    full.project.media = [film, short] as MediaItem[];
+    full.project.tracks[1].clips = [
+      { ...full.project.tracks[0].clips[0], id: 'c2', media_id: 'a', text: null },
+    ];
+    backend.emit('project-changed', full);
+    TestBed.inject(Playback).seek(1.2);
+    store.select('c2');
+    await settle();
+
+    const item = (media: number, label: string) => {
+      element
+        .querySelectorAll('k-media-library li')
+        [media].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      return settle().then(() =>
+        [...element.querySelectorAll<HTMLButtonElement>('k-menu-popup button')].find((b) =>
+          b.textContent?.includes(label),
+        ),
+      );
+    };
+
+    expect((await item(0, 'Remplacer le clip choisi'))?.disabled).toBe(true);
+    (await item(1, 'Remplacer le clip choisi'))?.click();
+    (await item(0, 'l’image de la scène « Scène 1 »'))?.click();
+    (await item(1, 'au ralenti'))?.click();
+
+    const scene = { type: 'replace_range', start: 1, end: 2 };
+    expect(backend.edits).toEqual([
+      { type: 'replace_media', clip_id: 'c2', media_id: 'b' },
+      { ...scene, media_id: 'a', fit: 'trim' },
+      { ...scene, media_id: 'b', fit: 'stretch' },
+    ]);
+
+    (await item(1, 'corbeille'))?.click();
+    await settle();
+    expect(backend.deleted).toEqual([]);
+    (element.querySelector('dialog .primary') as HTMLButtonElement).click();
+    await settle();
+    expect(backend.deleted).toEqual(['b']);
+  });
+
+  it('montre où la musique couvre la voix, et la baisse', async () => {
+    const loud = state(2);
+    const [clip] = loud.project.tracks[0].clips;
+    loud.project.tracks[1] = {
+      ...loud.project.tracks[1],
+      kind: 'audio',
+      role: 'music',
+      clips: [{ ...clip, id: 'm', text: null, volume_db: -4 }],
+    };
+    backend.emit('project-changed', loud);
+    backend.mix = {
+      step: 1,
+      voice_db: [-20, -18],
+      music_db: [-23, -40],
+      while_speaking: { voice_db: -19, music_db: -30, margin_db: 11 },
+      masked: [{ start: 0, end: 1, margin_db: 3 }],
+    };
+
+    store.dialog.set('mix');
+    await settle();
+    await settle();
+
+    const dialog = element.querySelector('k-mix-dialog') as HTMLElement;
+    expect(dialog.textContent).toContain('à un endroit');
+    expect(dialog.textContent).toContain('écart de 3,0 dB');
+
+    backend.mix = { ...backend.mix, masked: [] };
+    const lower = dialog.querySelector('.primary') as HTMLButtonElement;
+    expect(lower.textContent).toContain('Baisser la musique de 7 dB');
+    lower.click();
+    await settle();
+    await settle();
+
+    expect(backend.edits).toEqual([{ type: 'set_audio', clip_id: 'm', volume_db: -11 }]);
+    expect(dialog.textContent).toContain('partout');
+    expect(dialog.querySelector('.primary')).toBeNull();
+  });
+
+  it('exporte avec le débit choisi', async () => {
+    store.dialog.set('export');
+    await settle();
+
+    const dialog = element.querySelector('k-export-dialog') as HTMLElement;
+    const start = [...dialog.querySelectorAll<HTMLButtonElement>('.primary')].at(-1);
+    start?.click();
+    await settle();
+
+    const rate = dialog.querySelector('select') as HTMLSelectElement;
+    rate.value = '8';
+    rate.dispatchEvent(new Event('change'));
+    start?.click();
+    await settle();
+
+    expect(backend.exports[0].bitrate_mbps).toBeUndefined();
+    expect(backend.exports[1].bitrate_mbps).toBe(8);
   });
 
   it('garde une allure de sous-titres et la donne à tous', async () => {

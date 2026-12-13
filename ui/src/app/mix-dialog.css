@@ -1,0 +1,28 @@
+dialog {
+  width: min(680px, calc(100vw - 48px));
+}
+
+p {
+  margin-bottom: 14px;
+}
+
+.stale {
+  opacity: 0.5;
+}
+
+ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 2px 12px;
+  max-height: 130px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

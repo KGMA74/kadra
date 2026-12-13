@@ -15,6 +15,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  MixReport,
   UpdateInfo,
   Rewording,
   SavedStyle,
@@ -76,6 +77,8 @@ export class Backend {
   addMedia = (name: string, bytes: Uint8Array) =>
     invoke<MediaItem>('add_media', bytes, { headers: { name } });
   addRecording = (bytes: Uint8Array) => invoke<MediaItem>('add_recording', bytes);
+  deleteMedia = (id: string) => invoke<EditOutcome>('delete_media', { id });
+  analyzeMix = () => invoke<MixReport>('analyze_mix');
   generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
   createScene = (name: string, order: SceneOrder) =>
     invoke<SceneMade>('create_scene', { name, order });

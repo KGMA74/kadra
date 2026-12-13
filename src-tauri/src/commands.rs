@@ -11,7 +11,7 @@ use kadra_core::{
     intent::{BatchOutcome, EditIntent, EditOutcome, TextPatch},
     jobs::Job,
     model::{MediaItem, TextStyle},
-    render::{room::Room, ExportOptions, Quality},
+    render::{mix::MixReport, room::Room, ExportOptions, Quality},
     speech::CaptionLimits,
     synth::Sound,
     template::{self, Lang, TemplateInfo},
@@ -100,6 +100,18 @@ pub async fn add_media(app: State<'_, App>, request: tauri::ipc::Request<'_>) ->
         }
         _ => Err("fichier illisible".into()),
     }
+}
+
+/// Retire un média, ses clips, et met son fichier à la corbeille.
+#[tauri::command]
+pub async fn delete_media(app: State<'_, App>, id: Uuid) -> Reply<EditOutcome> {
+    Ok(app.engine.delete_media(id).await?)
+}
+
+/// Niveaux de la voix et de la musique, tels que l'export les mélange.
+#[tauri::command]
+pub async fn analyze_mix(app: State<'_, App>) -> Reply<MixReport> {
+    Ok(app.engine.analyze_mix().await?)
 }
 
 /// Message pour Claude ; la réponse arrive en événements `chat-event`.

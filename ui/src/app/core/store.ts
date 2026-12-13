@@ -28,6 +28,7 @@ import {
 import { decimal, engineText, lang, t } from './i18n';
 import { keyAt, keysOf, valueAt, withKey } from './motion';
 import { speechHints } from './speech-hints';
+import { lowerMusic } from './mix';
 import { pasteTime } from './timeline-math';
 
 const CLAUDE_KNOWN = 'kadra.claude-known';
@@ -104,7 +105,16 @@ export class EditorStore {
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
   readonly dialog = signal<
-    'export' | 'mcp' | 'record' | 'sounds' | 'scenes' | 'projects' | 'publish' | 'transcribe' | null
+    | 'export'
+    | 'mcp'
+    | 'record'
+    | 'sounds'
+    | 'scenes'
+    | 'projects'
+    | 'publish'
+    | 'transcribe'
+    | 'mix'
+    | null
   >(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
@@ -439,6 +449,48 @@ export class EditorStore {
       ok: t('Retirer'),
       action: remove,
     });
+  }
+
+  /** Retire un média et met son fichier à la corbeille, toujours après confirmation. */
+  deleteMedia(media: MediaItem): void {
+    const uses = this.tracks()
+      .flatMap((t) => t.clips)
+      .filter((c) => c.media_id === media.id).length;
+
+    this.question.set({
+      title: t('Mettre « {name} » à la corbeille ?', { name: fileName(media.path) }),
+      detail:
+        (uses === 0
+          ? ''
+          : uses === 1
+            ? t('Son clip sera supprimé.') + ' '
+            : t('Ses {n} clips seront supprimés.', { n: uses }) + ' ') +
+        t('Annuler dans Kadra ne fait pas revenir le fichier.'),
+      ok: t('Mettre à la corbeille'),
+      action: () => void this.attempt(() => this.backend.deleteMedia(media.id)),
+    });
+  }
+
+  /** Change la source d'un clip : sa place, son cadrage et ses réglages restent. */
+  replaceMedia(clip: Clip, media: MediaItem) {
+    return this.edit({ type: 'replace_media', clip_id: clip.id, media_id: media.id });
+  }
+
+  /** La même chose avec un fichier à choisir sur l'ordinateur. */
+  async replaceWithFile(clip: Clip): Promise<void> {
+    const [path] = (await this.attempt(() => this.backend.pickMedia())) ?? [];
+    if (!path) return;
+
+    const media = await this.attempt(() => this.backend.importMedia(path));
+    if (media) await this.replaceMedia(clip, media);
+  }
+
+  analyzeMix() {
+    return this.attempt(() => this.backend.analyzeMix());
+  }
+
+  async lowerMusic(db: number): Promise<void> {
+    await this.editAll(lowerMusic(this.tracks(), db), t('Baisser la musique de {db} dB', { db }));
   }
 
   async undo(): Promise<void> {

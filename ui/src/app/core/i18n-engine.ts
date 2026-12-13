@@ -192,6 +192,14 @@ const MESSAGES: [string, string][] = [
   ],
   ['ce nettoyage est déjà en cours', 'this cleaning is already running'],
   ['nettoyage interrompu : {}', 'cleaning interrupted: {}'],
+  [
+    "le fichier de ce média n'existe plus : retire-le sans delete_file",
+    'the file of this media no longer exists: remove it without delete_file',
+  ],
+  [
+    'le média est retiré, mais son fichier est resté en place : {}',
+    'the media is removed, but its file is still there: {}',
+  ],
   ['aucun silence à couper', 'no silence to cut'],
   ["le montage n'a pas de son", 'the edit has no sound'],
   ["le montage n'a pas de sous-titres", 'the edit has no captions'],

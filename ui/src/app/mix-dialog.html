@@ -1,0 +1,50 @@
+<dialog kModal aria-labelledby="mix-title" (cancel)="close()">
+  <h2 id="mix-title">{{ 'Équilibre du son' | t }}</h2>
+
+  @if (report(); as mix) {
+    <div [class.stale]="measuring()">
+      @if (!mix.while_speaking) {
+        <p>{{ 'Aucune voix sur la piste voix : il n’y a rien à comparer.' | t }}</p>
+      } @else if (mix.masked.length === 0) {
+        <p>{{ 'La voix passe bien devant la musique, partout.' | t }}</p>
+      } @else {
+        <p>
+          {{
+            (mix.masked.length === 1
+              ? 'La musique couvre la voix à un endroit. Cliquez dessus pour l’écouter.'
+              : 'La musique couvre la voix à {n} endroits. Cliquez dessus pour les écouter.'
+            ) | t: { n: mix.masked.length }
+          }}
+        </p>
+      }
+
+      <k-mix-chart [report]="mix" [duration]="store.duration()" (seek)="listen($event)" />
+
+      @if (mix.masked.length > 0) {
+        <ul>
+          @for (passage of mix.masked; track passage.start) {
+            <li>
+              <button class="btn ghost num" (click)="listen(passage.start)">
+                {{ time(passage.start) }} – {{ time(passage.end) }}
+              </button>
+              <span class="muted">{{
+                'écart de {db} dB' | t: { db: decimal(passage.margin_db) }
+              }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  } @else {
+    <p class="muted">{{ 'Mesure du son…' | t }}</p>
+  }
+
+  <div class="actions">
+    <button class="btn" (click)="close()">{{ 'Fermer' | t }}</button>
+    @if (relief(); as db) {
+      <button class="btn primary" [disabled]="measuring()" (click)="lower()">
+        {{ (measuring() ? 'Mesure du son…' : 'Baisser la musique de {db} dB') | t: { db } }}
+      </button>
+    }
+  </div>
+</dialog>

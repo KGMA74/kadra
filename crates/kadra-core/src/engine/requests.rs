@@ -111,8 +111,32 @@ impl Engine {
     /// Retire un média et met son fichier à la corbeille. Toujours demandé : annuler dans
     /// Kadra ne fait pas revenir le fichier.
     pub async fn request_delete(&self, media_id: Uuid, remove_clips: bool) -> Result<EditOutcome> {
-        let (dir, project) = self.snapshot();
         let session = lock(&self.editor).session;
+        let (intent, file) = self.deletion(media_id, remove_clips)?;
+
+        self.ask(
+            "Retirer ce média et mettre son fichier à la corbeille ?".into(),
+            file.display().to_string(),
+            false,
+        )
+        .await?;
+
+        if lock(&self.editor).session != session {
+            return Err(Error::Cancelled);
+        }
+
+        self.delete(intent, file, Origin::Mcp).await
+    }
+
+    /// La même chose demandée dans l'interface, qui a déjà posé la question.
+    pub async fn delete_media(&self, media_id: Uuid) -> Result<EditOutcome> {
+        let (intent, file) = self.deletion(media_id, true)?;
+        self.delete(intent, file, Origin::Ui).await
+    }
+
+    /// Vérifie qu'un média peut partir avec son fichier.
+    fn deletion(&self, media_id: Uuid, remove_clips: bool) -> Result<(EditIntent, PathBuf)> {
+        let (dir, project) = self.snapshot();
         let media = project.media(media_id)?;
 
         let intent = EditIntent::RemoveMedia {
@@ -129,19 +153,16 @@ impl Engine {
             ));
         }
 
-        let file = paths::resolve_inside(&dir, &media.path)?;
-        self.ask(
-            "Retirer ce média et mettre son fichier à la corbeille ?".into(),
-            file.display().to_string(),
-            false,
-        )
-        .await?;
+        Ok((intent, paths::resolve_inside(&dir, &media.path)?))
+    }
 
-        if lock(&self.editor).session != session {
-            return Err(Error::Cancelled);
-        }
-
-        let outcome = self.edit(intent, Origin::Mcp)?;
+    async fn delete(
+        &self,
+        intent: EditIntent,
+        file: PathBuf,
+        origin: Origin,
+    ) -> Result<EditOutcome> {
+        let outcome = self.edit(intent, origin)?;
         let trashed = tokio::task::spawn_blocking(move || trash_file(&file)).await;
 
         match trashed {
