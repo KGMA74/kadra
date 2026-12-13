@@ -12,6 +12,7 @@ import {
   Job,
   JournalEntry,
   McpInfo,
+  SceneOrder,
   Shorts,
   TemplateInfo,
   Sound,
@@ -98,9 +99,9 @@ export class EditorStore {
   /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
-  readonly dialog = signal<'export' | 'mcp' | 'record' | 'sounds' | 'projects' | 'publish' | null>(
-    null,
-  );
+  readonly dialog = signal<
+    'export' | 'mcp' | 'record' | 'sounds' | 'scenes' | 'projects' | 'publish' | null
+  >(null);
   readonly fileOver = signal(false);
   readonly mediaDrag = signal<MediaDrag | null>(null);
   /** Traitement de la voix en cours. */
@@ -476,6 +477,20 @@ export class EditorStore {
 
   generateSound(sound: Sound) {
     return this.attempt(() => this.backend.generateSound(sound));
+  }
+
+  /** Dessine une scène et la pose sur la timeline. */
+  createScene(name: string, order: SceneOrder) {
+    return this.attempt(() => this.backend.createScene(name, order));
+  }
+
+  /** Aperçu animé. L'erreur revient à l'appelant : elle change à chaque lettre tapée. */
+  sceneReel(order: SceneOrder): Promise<ArrayBuffer> {
+    return this.backend.sceneReel(order);
+  }
+
+  sceneThemes() {
+    return this.attempt(() => this.backend.sceneThemes());
   }
 
   addRecording(bytes: Uint8Array) {

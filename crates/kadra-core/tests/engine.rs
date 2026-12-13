@@ -725,6 +725,15 @@ async fn transparent_scenes_lie_over_the_video() {
     assert_eq!((sheet.width(), sheet.height()), (405 * 2 + 6, 720));
     assert_eq!(times.len(), 2);
 
+    // L'aperçu animé de l'interface : un en-tête, puis toutes les images.
+    let reel = engine.scene_reel(&order(json!("essai"))).await.unwrap();
+    let head: Vec<u32> = reel[..16]
+        .chunks_exact(4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    assert_eq!(head, [240, 427, 15, 30]);
+    assert_eq!(reel.len(), 16 + 240 * 427 * 4 * 30);
+
     engine
         .create_scene("carre", order(json!("essai")), Origin::Mcp)
         .await

@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 use kadra_core::{
     command::Origin,
-    engine::{Filmstrip, JournalEntry, ProjectState, ShortProject, Speech, UndoMcp},
+    engine::{
+        Filmstrip, JournalEntry, ProjectState, SceneMade, SceneOrder, ShortProject, Speech, UndoMcp,
+    },
     intent::{BatchOutcome, EditIntent, EditOutcome},
     jobs::Job,
     model::MediaItem,
@@ -118,6 +120,29 @@ pub fn chat_reset(app: State<'_, App>) {
 #[tauri::command]
 pub async fn generate_sound(app: State<'_, App>, sound: Sound) -> Reply<MediaItem> {
     Ok(app.engine.add_sound(sound).await?)
+}
+
+/// Dessine une scène animée et la pose sur la timeline.
+#[tauri::command]
+pub async fn create_scene(
+    app: State<'_, App>,
+    name: String,
+    order: SceneOrder,
+) -> Reply<SceneMade> {
+    Ok(app.engine.create_scene(&name, order, Origin::Ui).await?)
+}
+
+/// La même scène en petit, pour la voir bouger avant de l'ajouter.
+#[tauri::command]
+pub async fn scene_reel(app: State<'_, App>, order: SceneOrder) -> Reply<Response> {
+    Ok(Response::new(app.engine.scene_reel(&order).await?))
+}
+
+/// Noms des thèmes enregistrés.
+#[tauri::command]
+pub async fn scene_themes(app: State<'_, App>) -> Reply<Vec<String>> {
+    let themes = app.engine.scene_themes()?;
+    Ok(themes.into_iter().map(|theme| theme.name).collect())
 }
 
 /// Ajoute un enregistrement du micro.

@@ -19,6 +19,11 @@ const MAX_NAME: usize = 60;
 const SHEET_SIDE: u32 = 405;
 const SHEET_TIMES: usize = 6;
 
+/// Aperçu animé de l'interface : petit, pour suivre la frappe.
+const REEL_SIDE: u32 = 240;
+const REEL_FPS: u32 = 15;
+const REEL_FRAMES: f32 = 120.0;
+
 /// Thème enregistré, par son nom, ou décrit.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -27,12 +32,14 @@ pub enum ThemeChoice {
     Theme(Value),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct SceneOrder {
     pub scene: Value,
+    #[serde(default)]
     pub theme: Option<ThemeChoice>,
 
     /// Place de la scène sur la timeline.
+    #[serde(default)]
     pub start: Option<f64>,
 }
 
@@ -92,14 +99,7 @@ impl Engine {
             times
         };
 
-        let (width, height) = {
-            let editor = lock(&self.editor);
-            (editor.project.width, editor.project.height)
-        };
-        let scale = f64::from(SHEET_SIDE) / f64::from(width.min(height).max(1));
-        let side = |pixels: u32| (f64::from(pixels) * scale).round().clamp(1.0, 2000.0) as u32;
-        let size = (side(width), side(height));
-
+        let size = self.reduced(SHEET_SIDE);
         let shown = times.clone();
         let sheet = tokio::task::spawn_blocking(move || {
             scene::contact_sheet(&scene, size.0, size.1, &shown)
@@ -108,6 +108,49 @@ impl Engine {
         .map_err(|_| Error::invalid("le dessin de la scène a échoué"))??;
 
         Ok((sheet, times))
+    }
+
+    /// La scène en mouvement, en petit, sans rien ajouter au projet : largeur, hauteur,
+    /// images par seconde et nombre d'images (u32 petit-boutistes), puis les images RGBA.
+    pub async fn scene_reel(&self, order: &SceneOrder) -> Result<Vec<u8>> {
+        let (scene, _) = self.prepare_scene(order)?;
+        let (width, height) = self.reduced(REEL_SIDE);
+
+        // Une longue scène perd en fluidité plutôt que de peser trop lourd.
+        let fps = ((REEL_FRAMES / scene.length()) as u32).clamp(1, REEL_FPS);
+
+        let drawing = tokio::task::spawn_blocking(move || {
+            let mut frames = Vec::new();
+            let mut count = 0_u32;
+            scene::render_frames(&scene, width, height, fps, |frame| {
+                frames.extend_from_slice(frame);
+                count += 1;
+                true
+            })?;
+
+            let mut reel: Vec<u8> = [width, height, fps, count]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect();
+            reel.append(&mut frames);
+            Ok(reel)
+        });
+
+        drawing
+            .await
+            .map_err(|_| Error::invalid("le dessin de la scène a échoué"))?
+    }
+
+    /// Taille du projet ramenée à ce petit côté.
+    fn reduced(&self, short: u32) -> (u32, u32) {
+        let (width, height) = {
+            let editor = lock(&self.editor);
+            (editor.project.width, editor.project.height)
+        };
+        let scale = f64::from(short) / f64::from(width.min(height).max(1));
+        let side = |pixels: u32| (f64::from(pixels) * scale).round().clamp(1.0, 2000.0) as u32;
+
+        (side(width), side(height))
     }
 
     /// Lit la scène, trouve son thème et cale ses instants sur la voix.

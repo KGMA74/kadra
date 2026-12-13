@@ -138,6 +138,10 @@ Une scène est un arbre d'éléments décrit en JSON. Rien de propre à une marq
 - [x] Déclencheurs : `at` en secondes ou sur un mot de la voix, avec `offset`
 - [x] Outils MCP : `create_scene` avec `start` et `theme`, `list_primitives`, images de contrôle d'une scène
 
+### Interface
+- [x] Fenêtre « Scène » : six modèles à remplir, couleurs ou thème enregistré, mot déclencheur, aperçu animé
+- [ ] Modifier une scène déjà posée (garder sa description avec le média)
+
 ### 3D, niveau 1 : un élément plat mis en perspective (`transform3d`)
 - [x] Homographie, copie inverse bilinéaire, bords lissés, alpha prémultiplié
 - [x] Face arrière (`back`, `card_back`) lisible, ombre qui suit l'inclinaison

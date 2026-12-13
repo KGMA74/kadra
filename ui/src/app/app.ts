@@ -19,6 +19,7 @@ import { Layout } from './core/layout';
 import { Recorder } from './recorder';
 import { ProjectDialog } from './project-dialog';
 import { PublishDialog } from './publish-dialog';
+import { SceneDialog } from './scene-dialog';
 import { SoundDialog } from './sound-dialog';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
@@ -42,6 +43,7 @@ import { engineText, T } from './core/i18n';
     Preview,
     Splitter,
     Recorder,
+    SceneDialog,
     SoundDialog,
     ProjectDialog,
     PublishDialog,

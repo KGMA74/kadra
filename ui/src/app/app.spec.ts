@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { App } from './app';
 import { Backend, Events } from './core/backend';
-import { EditIntent, MediaItem, ProjectState } from './core/models';
+import { EditIntent, MediaItem, ProjectState, SceneOrder } from './core/models';
 import { EditorStore } from './core/store';
 
 function state(revision: number, start = 0): ProjectState {
@@ -88,6 +88,16 @@ class FakeBackend {
   };
   chatStop = () => Promise.resolve();
   listShorts = () => Promise.resolve({ shorts: [], parent: null });
+
+  readonly scenes: SceneOrder[] = [];
+  reelError: string | null = null;
+  sceneThemes = () => Promise.resolve(['Essai']);
+  sceneReel = () =>
+    this.reelError ? Promise.reject(this.reelError) : Promise.resolve(new ArrayBuffer(16));
+  createScene = (_: string, order: SceneOrder) => {
+    this.scenes.push(order);
+    return Promise.resolve({ media: {}, clip_id: 'c1' });
+  };
 
   readonly created: string[] = [];
   readonly savedTemplates: string[] = [];
@@ -534,5 +544,46 @@ describe('App', () => {
     const text = element.querySelector('k-mcp-dialog')?.textContent ?? '';
     expect(text).toContain('"KADRA_AUTH": "Bearer T"');
     expect(text).toContain('claude mcp add --transport http kadra http://127.0.0.1:7717/mcp');
+  });
+
+  it('pose une scène remplie dans la fenêtre', async () => {
+    const button = [...element.querySelectorAll<HTMLButtonElement>('k-timeline .btn')].find((b) =>
+      b.textContent?.includes('Scène'),
+    );
+    button?.click();
+    await settle();
+
+    const dialog = element.querySelector('k-scene-dialog') as HTMLElement;
+    const title = dialog.querySelector('textarea') as HTMLTextAreaElement;
+    title.value = 'Mon titre';
+    title.dispatchEvent(new Event('input'));
+
+    const theme = dialog.querySelector('select') as HTMLSelectElement;
+    expect([...theme.options].map((o) => o.value)).toEqual(['', 'Essai']);
+    theme.value = 'Essai';
+    theme.dispatchEvent(new Event('change'));
+    await settle();
+
+    (dialog.querySelector('.primary') as HTMLButtonElement).click();
+    await settle();
+
+    expect(JSON.stringify(backend.scenes[0].scene)).toContain('Mon titre');
+    expect(backend.scenes[0]).toMatchObject({ theme: 'Essai', start: 0 });
+    expect(store.selectedIds()).toEqual(['c1']);
+    expect(store.dialog()).toBeNull();
+  });
+
+  it("dit dans l'aperçu qu'un mot n'est pas prononcé", async () => {
+    backend.reelError = "« banque » n'est pas dit pendant la scène (voir get_transcript)";
+    store.dialog.set('scenes');
+    await settle();
+    await new Promise((done) => setTimeout(done, 350));
+    await settle();
+
+    const dialog = element.querySelector('k-scene-dialog') as HTMLElement;
+    const problem = dialog.querySelector('.problem')?.textContent;
+    expect(problem).toBe("« banque » n'est pas dit pendant la scène");
+    expect((dialog.querySelector('.primary') as HTMLButtonElement).disabled).toBe(true);
+    expect(store.toasts()).toEqual([]);
   });
 });

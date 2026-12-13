@@ -60,6 +60,13 @@
   >
     <k-icon name="note" />
   </button>
+  <button
+    class="btn ghost"
+    [title]="'Titre, liste, compteur, carte ou téléphone animé, à la tête de lecture' | t"
+    (click)="store.dialog.set('scenes')"
+  >
+    <k-icon name="scene" />{{ 'Scène' | t }}
+  </button>
 
   <button
     class="btn ghost icon"

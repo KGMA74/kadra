@@ -1,0 +1,117 @@
+dialog {
+  width: min(880px, calc(100vw - 48px));
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 200px 1fr 240px;
+  gap: 18px;
+  height: min(560px, calc(100vh - 190px));
+}
+
+.models,
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* Laisse voir le contour du champ ou du bouton actif. */
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.models {
+  gap: 6px;
+}
+
+.models button {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.models button:hover {
+  background: var(--hover);
+}
+
+.models .on {
+  border-color: var(--accent);
+}
+
+.models span {
+  font-size: 12px;
+}
+
+.form {
+  gap: 10px;
+  padding-right: 8px;
+}
+
+.form h3 {
+  margin-top: 8px;
+}
+
+.form label {
+  display: grid;
+  gap: 4px;
+}
+
+.form label > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+textarea {
+  flex: none;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.colors {
+  display: flex;
+  gap: 18px;
+}
+
+.form .colors label,
+.form .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Gris moyen : un texte blanc et une carte sombre s'y voient tous les deux. */
+.screen {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 240px;
+  min-height: 240px;
+  max-height: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: linear-gradient(#4a5160, #343945);
+}
+
+.screen k-scene-reel {
+  width: 100%;
+}
+
+.screen p {
+  padding: 16px;
+  text-align: center;
+}
+
+.problem {
+  color: var(--danger);
+  user-select: text;
+}

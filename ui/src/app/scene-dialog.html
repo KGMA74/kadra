@@ -1,0 +1,138 @@
+<dialog kModal aria-labelledby="scene-title" (cancel)="close()">
+  <header>
+    <h2 id="scene-title">{{ 'Scène animée' | t }}</h2>
+    <span class="muted">{{
+      'Posée sur la vidéo, à {time}. Pour une scène sur mesure, demandez-la à Claude.'
+        | t: { time: time(start) }
+    }}</span>
+  </header>
+
+  <div class="columns">
+    <div class="models" role="radiogroup" [attr.aria-label]="'Modèle de scène' | t">
+      @for (item of models; track item.id) {
+        <button
+          role="radio"
+          [attr.aria-checked]="model() === item"
+          [class.on]="model() === item"
+          (click)="model.set(item)"
+        >
+          <strong>{{ item.name | t }}</strong>
+          <span class="muted">{{ item.hint | t }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="form">
+      @for (field of model().fields; track model().id + field.key) {
+        <label>
+          <span>{{ field.label | t }}</span>
+          @if (field.long) {
+            <textarea
+              rows="3"
+              maxlength="400"
+              [value]="values()[field.key]"
+              (input)="write(field.key, $any($event.target).value)"
+            ></textarea>
+          } @else {
+            <input
+              type="text"
+              maxlength="60"
+              [value]="values()[field.key]"
+              (input)="write(field.key, $any($event.target).value)"
+            />
+          }
+        </label>
+      }
+
+      <label>
+        <span>{{ model().cue | t }}</span>
+        <input
+          type="text"
+          maxlength="60"
+          [placeholder]="'Un mot de la voix (facultatif)' | t"
+          [value]="word()"
+          (input)="word.set($any($event.target).value)"
+        />
+      </label>
+
+      <h3>{{ 'Apparence' | t }}</h3>
+
+      <label>
+        <span>{{ 'Thème' | t }}</span>
+        <select (change)="restyle({ theme: $any($event.target).value })">
+          <option value="" [selected]="look().theme === ''">{{ 'Mes couleurs' | t }}</option>
+          @for (name of themes(); track name) {
+            <option [value]="name" [selected]="look().theme === name">{{ name }}</option>
+          }
+        </select>
+      </label>
+
+      @if (look().theme === '') {
+        <div class="colors">
+          <label>
+            <input
+              type="color"
+              [value]="look().accent"
+              (input)="restyle({ accent: $any($event.target).value })"
+            />
+            {{ 'Couleur principale' | t }}
+          </label>
+          <label>
+            <input
+              type="color"
+              [value]="look().card"
+              (input)="restyle({ card: $any($event.target).value })"
+            />
+            {{ 'Carte' | t }}
+          </label>
+        </div>
+
+        <label>
+          <span>{{ 'Nom de la marque' | t }}</span>
+          <input
+            type="text"
+            maxlength="30"
+            [value]="look().brand"
+            (input)="restyle({ brand: $any($event.target).value })"
+          />
+        </label>
+
+        <label class="check">
+          <input
+            type="checkbox"
+            [disabled]="look().brand.trim() === ''"
+            [checked]="look().keep"
+            (change)="restyle({ keep: $any($event.target).checked })"
+          />
+          {{ 'Garder ce thème sous le nom de la marque' | t }}
+        </label>
+      }
+
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="look().background === 'theme'"
+          (change)="restyle({ background: $any($event.target).checked ? 'theme' : 'transparent' })"
+        />
+        {{ 'Cacher la vidéo derrière un fond' | t }}
+      </label>
+    </div>
+
+    <div class="screen">
+      @if (problem(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      } @else if (reel(); as film) {
+        <k-scene-reel [reel]="film" />
+      } @else {
+        <p class="muted">{{ "Dessin de l'aperçu…" | t }}</p>
+      }
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" (click)="close()">{{ 'Fermer' | t }}</button>
+    <button class="btn primary" [disabled]="busy() || problem() !== null" (click)="add()">
+      {{ (busy() ? 'Dessin de la scène…' : 'Ajouter au montage') | t }}
+    </button>
+  </div>
+</dialog>

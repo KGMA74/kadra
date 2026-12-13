@@ -174,6 +174,18 @@ export type Sound =
   | { type: 'effect'; effect: SoundEffect }
   | { type: 'music'; style: MusicStyle; duration: number; seed: number };
 
+/** Scène décrite au moteur, son thème (nom ou description) et sa place. */
+export interface SceneOrder {
+  scene: Record<string, unknown>;
+  theme: string | Record<string, unknown> | null;
+  start: number | null;
+}
+
+export interface SceneMade {
+  media: MediaItem;
+  clip_id?: string;
+}
+
 /** Short tiré d'une vidéo longue : un projet dans `shorts/`. */
 export interface ShortProject {
   name: string;

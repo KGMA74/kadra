@@ -15,6 +15,8 @@ import {
   JournalEntry,
   McpInfo,
   UpdateInfo,
+  SceneMade,
+  SceneOrder,
   Shorts,
   Sound,
   MediaItem,
@@ -71,6 +73,10 @@ export class Backend {
     invoke<MediaItem>('add_media', bytes, { headers: { name } });
   addRecording = (bytes: Uint8Array) => invoke<MediaItem>('add_recording', bytes);
   generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
+  createScene = (name: string, order: SceneOrder) =>
+    invoke<SceneMade>('create_scene', { name, order });
+  sceneReel = (order: SceneOrder) => invoke<ArrayBuffer>('scene_reel', { order });
+  sceneThemes = () => invoke<string[]>('scene_themes');
   listShorts = () => invoke<Shorts>('list_shorts');
   openShort = (folder: string) => invoke<void>('open_short', { folder });
   openParent = () => invoke<void>('open_parent');
