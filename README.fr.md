@@ -13,6 +13,7 @@ intégré donne à Claude les mêmes commandes qu'à vous, sur la même timeline
 
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-5b8def)](LICENSE)
 [![CI](https://github.com/KGMA74/kadra/actions/workflows/ci.yml/badge.svg)](https://github.com/KGMA74/kadra/actions/workflows/ci.yml)
+[![M8ven Score](https://m8ven.ai/badge/mcp/kgma74/kadra)](https://m8ven.ai/mcp/kgma74/kadra?s=readme)
 ![Windows · macOS · Linux](https://img.shields.io/badge/Windows_·_macOS_·_Linux-5b8def)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.95-b7410e?logo=rust&logoColor=white)](https://www.rust-lang.org)
