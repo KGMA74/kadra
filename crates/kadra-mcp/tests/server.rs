@@ -235,6 +235,34 @@ async fn lists_everything_from_the_spec() {
     assert!(h.client.read_resource(request).await.is_ok());
 }
 
+/// Les clients MCP s'en servent pour distinguer ce qui lit de ce qui écrase.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_tool_carries_its_four_hints() {
+    let Some(h) = start().await else { return };
+
+    for tool in h.client.list_all_tools().await.unwrap() {
+        let name = &tool.name;
+        let hints = tool
+            .annotations
+            .unwrap_or_else(|| panic!("{name} sans annotations"));
+        let all = [
+            hints.read_only_hint,
+            hints.destructive_hint,
+            hints.idempotent_hint,
+            hints.open_world_hint,
+        ];
+
+        assert!(
+            all.iter().all(Option::is_some),
+            "{name} : indication manquante"
+        );
+        assert!(
+            hints.read_only_hint != Some(true) || hints.destructive_hint == Some(false),
+            "{name} : en lecture seule et destructif"
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn cuts_a_silence_then_user_undoes_everything() {
     let Some(h) = start().await else { return };

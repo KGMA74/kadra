@@ -284,7 +284,12 @@ impl KadraServer {
                        The fps of the project is its own: 30 unless create_project, set_project \
                        or the user chose another. Importing a media never changes it; the fps \
                        of each media is that of its file.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_project(&self, Parameters(args): Parameters<ProjectArgs>) -> CallToolResult {
         let view = View {
@@ -305,7 +310,12 @@ impl KadraServer {
                        replace_range, get_frames or add_captions. revision is that of the \
                        project: edits sent at the same time as this call may not be in it yet, \
                        so wait for the answer of add_marker before reading the list.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_markers(&self) -> CallToolResult {
         let work = async {
@@ -333,7 +343,12 @@ impl KadraServer {
 
     #[tool(
         description = "Videos, sounds and images found in the project folder, imported or not.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_files(&self) -> CallToolResult {
         self.run("list_files", "", false, self.engine.list_files())
@@ -342,7 +357,12 @@ impl KadraServer {
 
     #[tool(
         description = "Imported media, with duration, dimensions and whether they have sound.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_media(&self) -> CallToolResult {
         let work = async {
@@ -358,7 +378,12 @@ impl KadraServer {
 
     #[tool(
         description = "Inspect a file of the project folder without importing it.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn probe_media(&self, Parameters(args): Parameters<PathArgs>) -> CallToolResult {
         let work = self.engine.probe(Path::new(&args.path));
@@ -369,7 +394,12 @@ impl KadraServer {
         description = "Contact sheet of an imported video: images spread over an interval, each \
                        stamped with its time in the source file. Use it to choose in and out \
                        points.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn preview_media(
         &self,
@@ -390,7 +420,12 @@ impl KadraServer {
 
     #[tool(
         description = "PNG image of the timeline at a given time, text included.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_frame(&self, Parameters(args): Parameters<FrameArgs>) -> CallToolResult {
         let image = self.frames(&[args.time]).await;
@@ -400,7 +435,12 @@ impl KadraServer {
     #[tool(
         description = "Several PNG images of the timeline (1 to 8), text included. Use it to \
                        check an edit.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_frames(&self, Parameters(args): Parameters<FramesArgs>) -> CallToolResult {
         let images = self.frames(&args.times).await;
@@ -412,7 +452,12 @@ impl KadraServer {
 
     #[tool(
         description = "Detect the silences of a media (file time) or of a clip (timeline time).",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn detect_silences(&self, Parameters(args): Parameters<SilenceArgs>) -> CallToolResult {
         let name = match (args.media_id, args.clip_id) {
@@ -428,7 +473,12 @@ impl KadraServer {
     #[tool(
         description = "Measure the perceived loudness of a media: integrated LUFS, range and \
                        peak. A short aims for about -14 LUFS.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn loudness(&self, Parameters(args): Parameters<MediaArgs>) -> CallToolResult {
         let name = self.media_name(args.media_id);
@@ -444,7 +494,12 @@ impl KadraServer {
                        how far the voice is above the music: 12 dB or more is comfortable. \
                        masked lists the passages under 8 dB, where the words get lost: lower \
                        the music there with set_audio, or use set_track duck_db.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn analyze_mix(&self, Parameters(args): Parameters<AnalyzeMixArgs>) -> CallToolResult {
         let work = async {
@@ -468,7 +523,13 @@ impl KadraServer {
                        into the project. The user may have to accept in the app, and always has \
                        to for a file outside the project folder; do not ask again if they \
                        refuse. To import several files, give them all in paths: the user is \
-                       asked only once, and each one gets its media or its error."
+                       asked only once, and each one gets its media or its error.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn import_media(&self, Parameters(args): Parameters<ImportArgs>) -> CallToolResult {
         let summary = match &args.path {
@@ -508,7 +569,13 @@ impl KadraServer {
                        or changed, or null. Two actions on the same clip therefore give the same \
                        identifier twice. track_ids lists the tracks created. If something is \
                        wrong, the error starts with the index of the action and nothing is \
-                       changed."
+                       changed.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn edit_batch(&self, Parameters(args): Parameters<BatchArgs>) -> CallToolResult {
         let summary = args
@@ -528,7 +595,13 @@ impl KadraServer {
         description = "Remove passages from the whole timeline and close the gaps: every track \
                        stays in sync. Music is not cut inside, it only fades out earlier if it \
                        ended with the edit. The best way to cut silences, \
-                       hesitations or bad takes."
+                       hesitations or bad takes.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn cut_ranges(&self, Parameters(args): Parameters<CutRangesArgs>) -> CallToolResult {
         let removed: f64 = args.ranges.iter().map(|r| r.end - r.start).sum();
@@ -536,7 +609,15 @@ impl KadraServer {
         self.edit("cut_ranges", summary, args).await
     }
 
-    #[tool(description = "Place a media on the timeline. Returns the clip identifier.")]
+    #[tool(
+        description = "Place a media on the timeline. Returns the clip identifier.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
     async fn add_clip(&self, Parameters(args): Parameters<AddClipArgs>) -> CallToolResult {
         let summary = self.media_name(args.media_id);
         self.edit("add_clip", summary, args).await
@@ -544,7 +625,13 @@ impl KadraServer {
 
     #[tool(
         description = "Change the source of one clip. It keeps its place, framing, volume, \
-                       effects and, when the new media is long enough, its duration."
+                       effects and, when the new media is long enough, its duration.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn replace_media(
         &self,
@@ -566,7 +653,13 @@ impl KadraServer {
                        number of clips only moved, and the sound effects kept under the new \
                        picture: check that they still match it. When the duration changes \
                        (ripple), call add_captions with start and end to redo the captions of \
-                       that part only."
+                       that part only.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn replace_range(
         &self,
@@ -580,7 +673,13 @@ impl KadraServer {
     #[tool(
         description = "Name a moment of the timeline, usually the start of a scene. Markers are \
                        shown to the user and follow cut_ranges and replace_range. Returns \
-                       marker_id."
+                       marker_id.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn add_marker(&self, Parameters(args): Parameters<AddMarkerArgs>) -> CallToolResult {
         let summary = format!(
@@ -591,7 +690,15 @@ impl KadraServer {
         self.edit("add_marker", summary, args).await
     }
 
-    #[tool(description = "Move or rename a marker. Missing values do not change.")]
+    #[tool(
+        description = "Move or rename a marker. Missing values do not change.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn update_marker(
         &self,
         Parameters(args): Parameters<UpdateMarkerArgs>,
@@ -600,25 +707,57 @@ impl KadraServer {
         self.edit("update_marker", summary, args).await
     }
 
-    #[tool(description = "Remove a marker. Clips do not change.")]
+    #[tool(
+        description = "Remove a marker. Clips do not change.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn remove_marker(&self, Parameters(args): Parameters<MarkerArgs>) -> CallToolResult {
         self.edit("remove_marker", String::new(), args).await
     }
 
-    #[tool(description = "Remove a clip from the timeline.")]
+    #[tool(
+        description = "Remove a clip from the timeline.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn remove_clip(&self, Parameters(args): Parameters<RemoveClipArgs>) -> CallToolResult {
         let suffix = if args.ripple { " en resserrant" } else { "" };
         let summary = format!("{}{suffix}", self.clip_name(args.clip_id));
         self.edit("remove_clip", summary, args).await
     }
 
-    #[tool(description = "Move a clip in time, or to another track of the same kind.")]
+    #[tool(
+        description = "Move a clip in time, or to another track of the same kind.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn move_clip(&self, Parameters(args): Parameters<MoveClipArgs>) -> CallToolResult {
         let summary = format!("{} à {:.2} s", self.clip_name(args.clip_id), args.start);
         self.edit("move_clip", summary, args).await
     }
 
-    #[tool(description = "Change the bounds of a clip.")]
+    #[tool(
+        description = "Change the bounds of a clip.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn trim_clip(&self, Parameters(args): Parameters<TrimClipArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
         self.edit("trim_clip", summary, args).await
@@ -626,14 +765,28 @@ impl KadraServer {
 
     #[tool(
         description = "Split a clip in two. The left part keeps its identifier; the one of the \
-                       right part is returned."
+                       right part is returned.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn split_clip(&self, Parameters(args): Parameters<SplitClipArgs>) -> CallToolResult {
         let summary = format!("{} à {:.2} s", self.clip_name(args.clip_id), args.at);
         self.edit("split_clip", summary, args).await
     }
 
-    #[tool(description = "Add a text (title, subtitle). Returns the clip identifier.")]
+    #[tool(
+        description = "Add a text (title, subtitle). Returns the clip identifier.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
     async fn add_text(&self, Parameters(args): Parameters<AddTextArgs>) -> CallToolResult {
         let content = args.content.replace('\n', " ");
         let summary = format!("« {content} » à {:.2} s", args.start);
@@ -643,14 +796,28 @@ impl KadraServer {
     #[tool(
         description = "Change a text. Missing values do not change. A caption whose words change \
                        stays in time with the voice; to correct what was misheard in many \
-                       captions, prefer fix_transcript. For timing, use move_clip and trim_clip."
+                       captions, prefer fix_transcript. For timing, use move_clip and trim_clip.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn update_text(&self, Parameters(args): Parameters<UpdateTextArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
         self.edit("update_text", summary, args).await
     }
 
-    #[tool(description = "Set the volume and fades of a clip.")]
+    #[tool(
+        description = "Set the volume and fades of a clip.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn set_audio(&self, Parameters(args): Parameters<SetAudioArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
         self.edit("set_audio", summary, args).await
@@ -658,7 +825,13 @@ impl KadraServer {
 
     #[tool(
         description = "Frame a video or an image in the vertical canvas: fit, zoom (fixed or \
-                       moving) and aim. Missing values do not change. Check with get_frame."
+                       moving) and aim. Missing values do not change. Check with get_frame.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_framing(&self, Parameters(args): Parameters<SetFramingArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
@@ -668,7 +841,13 @@ impl KadraServer {
     #[tool(
         description = "Place a video, image or text clip in the picture: position, size, \
                        rotation, opacity. Missing values do not change. For a movement, use \
-                       set_keyframes."
+                       set_keyframes.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_transform(
         &self,
@@ -680,7 +859,13 @@ impl KadraServer {
 
     #[tool(
         description = "Animate one property of a clip over time with keyframes: x, y, scale, \
-                       rotation, opacity or volume. Keep movements short (0.3 to 0.8 s)."
+                       rotation, opacity or volume. Keep movements short (0.3 to 0.8 s).",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_keyframes(
         &self,
@@ -692,7 +877,13 @@ impl KadraServer {
 
     #[tool(
         description = "Grade a video or image clip: brightness, contrast, colours, warmth, \
-                       blur. Missing values do not change. Keep it subtle."
+                       blur. Missing values do not change. Keep it subtle.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_effects(&self, Parameters(args): Parameters<SetEffectsArgs>) -> CallToolResult {
         let summary = self.clip_name(args.clip_id);
@@ -702,7 +893,13 @@ impl KadraServer {
     #[tool(
         description = "Set how a video or image clip comes in over the previous one, which \
                        stays visible underneath during the transition. Use sparingly: most \
-                       cuts need none."
+                       cuts need none.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_transition(
         &self,
@@ -714,14 +911,28 @@ impl KadraServer {
 
     #[tool(
         description = "Set the speed of a clip. Its duration on the timeline becomes \
-                       (out_point - in_point) / speed."
+                       (out_point - in_point) / speed.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_speed(&self, Parameters(args): Parameters<SetSpeedArgs>) -> CallToolResult {
         let summary = format!("{} ×{}", self.clip_name(args.clip_id), args.speed);
         self.edit("set_speed", summary, args).await
     }
 
-    #[tool(description = "Copy a clip with all its settings. Returns the identifier of the copy.")]
+    #[tool(
+        description = "Copy a clip with all its settings. Returns the identifier of the copy.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
     async fn duplicate_clip(
         &self,
         Parameters(args): Parameters<DuplicateClipArgs>,
@@ -734,7 +945,13 @@ impl KadraServer {
         description = "Take a media out of the project. Its file stays in the project folder, \
                        unless delete_file is true: it then goes to the trash of the computer, \
                        if the user accepts. Undoing brings the media back, not its file. Not \
-                       available in edit_batch."
+                       available in edit_batch.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn remove_media(&self, Parameters(args): Parameters<RemoveMediaArgs>) -> CallToolResult {
         let summary = self.media_name(args.media_id);
@@ -748,7 +965,13 @@ impl KadraServer {
 
     #[tool(
         description = "Mute, hide, lock or rename a track, change its role, or set how much a \
-                       music track gets quieter while someone speaks (duck_db)."
+                       music track gets quieter while someone speaks (duck_db).",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_track(&self, Parameters(args): Parameters<SetTrackArgs>) -> CallToolResult {
         let summary = self.track_name(args.track_id);
@@ -757,20 +980,42 @@ impl KadraServer {
 
     #[tool(
         description = "Add a track, for example one for sound effects or a second video track for \
-                       pictures shown over the main one. Returns its identifier in `track_id`."
+                       pictures shown over the main one. Returns its identifier in `track_id`.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn add_track(&self, Parameters(args): Parameters<AddTrackArgs>) -> CallToolResult {
         let summary = args.name.clone().unwrap_or_default();
         self.edit("add_track", summary, args).await
     }
 
-    #[tool(description = "Remove a track and its clips.")]
+    #[tool(
+        description = "Remove a track and its clips.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn remove_track(&self, Parameters(args): Parameters<TrackArgs>) -> CallToolResult {
         let summary = self.track_name(args.track_id);
         self.edit("remove_track", summary, args).await
     }
 
-    #[tool(description = "Change the order of the tracks.")]
+    #[tool(
+        description = "Change the order of the tracks.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn move_track(&self, Parameters(args): Parameters<MoveTrackArgs>) -> CallToolResult {
         let summary = self.track_name(args.track_id);
         self.edit("move_track", summary, args).await
@@ -781,7 +1026,13 @@ impl KadraServer {
                        project's media: a sound effect, or a background music in a style. \
                        Returns the media item; place it with add_clip (effects on their own \
                        audio track, music on the music track, usually around -18 dB under a \
-                       voice). Nothing is downloaded."
+                       voice). Nothing is downloaded.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn generate_sound(
         &self,
@@ -817,7 +1068,12 @@ impl KadraServer {
                        yourself (box, sphere, sweep along a path, extruded SVG, raw mesh…), \
                        their settings, animations, themes, saved themes. \
                        Read it once before composing a scene.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_primitives(&self) -> CallToolResult {
         let work = async {
@@ -844,7 +1100,13 @@ impl KadraServer {
                        start, it is placed there on a « Scènes » track and can follow the words \
                        of the voice; without, place the returned media with add_clip. Keep text \
                        large, and above the captions: the video is seen on a phone. To change a \
-                       scene already there, use update_scene."
+                       scene already there, use update_scene.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn create_scene(&self, Parameters(args): Parameters<CreateSceneArgs>) -> CallToolResult {
         let summary = match args.scene.start {
@@ -863,7 +1125,12 @@ impl KadraServer {
     #[tool(
         description = "The description of a scene made with create_scene, from its clip: name, \
                        scene and theme. Read it before update_scene.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_scene(&self, Parameters(args): Parameters<GetSceneArgs>) -> CallToolResult {
         let work = async {
@@ -883,7 +1150,13 @@ impl KadraServer {
         description = "Redraw a scene already on the timeline, for example to fix a word or a \
                        colour. Give the whole scene, changed from get_scene. Its clip keeps its \
                        place, size, effects and transition; the old video leaves the project and \
-                       undo brings it back."
+                       undo brings it back.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn update_scene(&self, Parameters(args): Parameters<UpdateSceneArgs>) -> CallToolResult {
         let (clip_id, name) = (args.clip_id, self.clip_name(args.clip_id));
@@ -899,7 +1172,12 @@ impl KadraServer {
         description = "Pictures of a scene side by side, without adding anything to the project: \
                        same scene, theme and start as create_scene. Cheap: use it to adjust the \
                        layout before create_scene.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn preview_scene(
         &self,
@@ -922,7 +1200,13 @@ impl KadraServer {
                        a project of its own, in the shorts folder of this project, holding only \
                        its excerpt, framed 9:16 on the video track. The open project is not \
                        changed. Pick the moments from get_transcript (see the long_to_shorts \
-                       prompt); the user opens them from Kadra's « Shorts » button."
+                       prompt); the user opens them from Kadra's « Shorts » button.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn make_shorts(&self, Parameters(args): Parameters<MakeShortsArgs>) -> CallToolResult {
         let names: Vec<&str> = args.shorts.iter().map(|s| s.name.as_str()).collect();
@@ -940,7 +1224,13 @@ impl KadraServer {
     #[tool(
         description = "Write the script the user reads on Kadra's teleprompter while recording \
                        their voice (Record button). Replaces the previous script; the project \
-                       shows it in get_project."
+                       shows it in get_project.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_script(&self, Parameters(args): Parameters<SetScriptArgs>) -> CallToolResult {
         let words = args.script.split_whitespace().count();
@@ -951,7 +1241,13 @@ impl KadraServer {
         description = "Write the title, description and hashtags used to publish the video on \
                        YouTube Shorts and TikTok. Kadra shows them next to the exported video, \
                        with copy buttons and checks; the user uploads it themselves. Fields left \
-                       out keep their value. Write them in the language of the video."
+                       out keep their value. Write them in the language of the video.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_publish(&self, Parameters(args): Parameters<SetPublishArgs>) -> CallToolResult {
         let summary = args.title.clone().unwrap_or_default();
@@ -960,7 +1256,13 @@ impl KadraServer {
 
     #[tool(
         description = "Change the name, frame rate (fps) or canvas size of the project. Missing \
-                         values do not change."
+                         values do not change.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
         self.edit("set_project", String::new(), args).await
@@ -968,14 +1270,28 @@ impl KadraServer {
 
     #[tool(
         description = "Undo your last edit. Fails if the last edit was made by the user: only \
-                       they can undo it."
+                       they can undo it.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn undo(&self) -> CallToolResult {
         let work = async { self.engine.undo_own().map(|label| Done { label }) };
         self.run("undo", "", true, work).await
     }
 
-    #[tool(description = "Redo the last undone edit.")]
+    #[tool(
+        description = "Redo the last undone edit.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
     async fn redo(&self) -> CallToolResult {
         let work = async { self.engine.redo().map(|label| Done { label }) };
         self.run("redo", "", true, work).await
@@ -986,7 +1302,13 @@ impl KadraServer {
     #[tool(
         description = "Render a quick 540p video, whole or between two times, to judge the pace \
                        and not only still images. Returns a job: once get_job says done, its \
-                       output is the absolute path of the MP4 file. Replaced by the next one."
+                       output is the absolute path of the MP4 file. Replaced by the next one.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn render_preview(
         &self,
@@ -1015,7 +1337,13 @@ impl KadraServer {
         description = "Export the final video to the project's exports folder. The user may \
                        have to accept in the app. Returns a job to follow with get_job. Read \
                        its warnings: they say when a track is muted and will be missing from \
-                       the video."
+                       the video.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn export(&self, Parameters(args): Parameters<ExportArgs>) -> CallToolResult {
         let (preset, label) = match args.preset {
@@ -1050,7 +1378,12 @@ impl KadraServer {
     #[tool(
         description = "Progress of a job: status, progress (0 to 1) and output file. Set \
                        wait_seconds instead of polling.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_job(&self, Parameters(args): Parameters<GetJobArgs>) -> CallToolResult {
         // Interrogé en boucle : seuls les échecs méritent le journal.
@@ -1062,14 +1395,27 @@ impl KadraServer {
 
     #[tool(
         description = "Every job of this session: imports, proxies, previews and exports.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_jobs(&self) -> CallToolResult {
         let work = async { Ok(self.engine.jobs().list()) };
         self.run("list_jobs", "", false, work).await
     }
 
-    #[tool(description = "Cancel a running preview, export or transcription.")]
+    #[tool(
+        description = "Cancel a running preview, export or transcription.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     async fn cancel_job(&self, Parameters(args): Parameters<JobArgs>) -> CallToolResult {
         let work = async {
             let job = self.engine.jobs().get(args.job_id)?;

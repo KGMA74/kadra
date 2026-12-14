@@ -15,7 +15,13 @@ impl KadraServer {
                        media that replaces the original in every clip (one undo step); it keeps \
                        the transcript of the original. Returns a job: wait for it with get_job, \
                        whose media_id is then the cleaned media. Tracks keep their settings. Not \
-                       for music."
+                       for music.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn clean_voice(&self, Parameters(args): Parameters<CleanVoiceArgs>) -> CallToolResult {
         let name = self.media_name(args.media_id);
@@ -32,7 +38,13 @@ impl KadraServer {
                        vocabulary (names, brands) to have them spelled right, or script when \
                        the person reads a known text: the words are then exactly those of the \
                        script. Returns a job: wait for it with get_job, read get_transcript, \
-                       then correct what is still wrong with fix_transcript."
+                       then correct what is still wrong with fix_transcript.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn transcribe(&self, Parameters(args): Parameters<TranscribeArgs>) -> CallToolResult {
         let name = self.media_name(args.media_id);
@@ -55,7 +67,12 @@ impl KadraServer {
                        start-end | text); count from it to get the index that fix_transcript \
                        expects. Ask for words only to cut inside a sentence. Transcribe the \
                        media first.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_transcript(&self, Parameters(args): Parameters<TranscriptArgs>) -> CallToolResult {
         let work = async {
@@ -101,7 +118,13 @@ impl KadraServer {
                        removes a stray question mark, and the next word loses its capital if it \
                        no longer starts a sentence. An edit with the same word without its \
                        punctuation does the same. Do this before add_captions, or \
-                       call add_captions again after."
+                       call add_captions again after.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn fix_transcript(
         &self,
@@ -136,7 +159,12 @@ impl KadraServer {
         description = "Fillers (um, euh), repeated words and long pauses in the transcribed \
                        edit, in timeline time, ready for cut_ranges. Some repetitions are \
                        intended: read the context before cutting.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn find_hesitations(&self) -> CallToolResult {
         let work = async { Ok(self.engine.find_hesitations()) };
@@ -147,7 +175,13 @@ impl KadraServer {
         description = "Generate captions from the transcripts, on their own track. Replaces \
                        every existing caption, manual corrections included. With start and end, \
                        only the captions of that part are redone and the others are kept: use \
-                       it after changing one scene."
+                       it after changing one scene.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn add_captions(&self, Parameters(args): Parameters<CaptionsArgs>) -> CallToolResult {
         let limits = CaptionLimits::default();
@@ -203,7 +237,13 @@ impl KadraServer {
     #[tool(
         description = "Keep the look of the current captions (font, colours, size, position, \
                        animation) under a name, to reuse it in any project with add_captions \
-                       saved_style or apply_caption_style."
+                       saved_style or apply_caption_style.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn save_caption_style(
         &self,
@@ -216,7 +256,12 @@ impl KadraServer {
 
     #[tool(
         description = "Caption looks saved with save_caption_style, in every project.",
-        annotations(read_only_hint = true)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_caption_styles(&self) -> CallToolResult {
         let work = async {
@@ -228,7 +273,13 @@ impl KadraServer {
 
     #[tool(
         description = "Change the look or the height of the captions already there, without \
-                       generating them again: their words, corrections and times stay."
+                       generating them again: their words, corrections and times stay.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn apply_caption_style(
         &self,
