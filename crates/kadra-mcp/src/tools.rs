@@ -524,6 +524,28 @@ impl KadraServer {
         self.run("analyze_mix", "", false, work).await
     }
 
+    #[tool(
+        description = "Check the edit before offering to export: scene animations, fonts, \
+                       colors, text size, safe zones, contrast, overlapping texts, pace (static \
+                       shots, slow hook, dead air), loudness, music over the voice and clicks. \
+                       Returns a score out of 100, errors and warnings, one line each with the \
+                       time range, the clip or scene, and the fix. Fix every error; fix each \
+                       warning or say why it is intentional. Never offer to export while there \
+                       are errors. Takes a few seconds: it renders some frames and measures the \
+                       sound.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn review_edit(&self) -> CallToolResult {
+        let work = async { Ok(compact::review(&self.engine.review_edit().await?)) };
+
+        self.run("review_edit", "", false, work).await
+    }
+
     // --- Édition ----------------------------------------------------------
 
     #[tool(

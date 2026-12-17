@@ -150,6 +150,7 @@ async fn lists_everything_from_the_spec() {
         "get_frames",
         "edit_batch",
         "analyze_mix",
+        "review_edit",
         "save_caption_style",
         "list_caption_styles",
         "apply_caption_style",
@@ -508,6 +509,25 @@ async fn text_frame_and_render() {
     let frames = h.call("get_frames", json!({"times": [0.6, 0.7]})).await;
     assert_eq!(frames.content.len(), 4);
     h.fails("get_frames", json!({"times": []})).await;
+
+    // Un texte jaune, contour noir, à 0,5 s : rien à redire. Trop petit, c'est une erreur.
+    let review = h.ok("review_edit", json!({})).await;
+    assert_eq!(review["score"], 100, "{review}");
+    h.ok(
+        "update_text",
+        json!({"clip_id": text["clip_id"], "size": 30}),
+    )
+    .await;
+    let review = h.ok("review_edit", json!({})).await;
+    assert!(review["score"].as_u64().unwrap() < 100, "{review}");
+    assert!(
+        review["errors"][0]
+            .as_str()
+            .unwrap()
+            .contains("text_too_small"),
+        "{review}"
+    );
+    h.ok("undo", json!({})).await;
 
     let job = h.ok("render_preview", json!({})).await;
     let state = h

@@ -869,7 +869,7 @@ impl Shape {
         }
     }
 
-    fn texts(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn texts(&self) -> impl Iterator<Item = &str> {
         let texts: Vec<&str> = match self {
             Self::Text { text, .. }
             | Self::Chip { text, .. }

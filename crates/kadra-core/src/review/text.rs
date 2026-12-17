@@ -1,0 +1,524 @@
+//! Textes : polices, couleurs, taille, place à l'écran, contraste et chevauchements.
+//!
+//! Les textes de la timeline sont mesurés d'après leur style. Dans une scène, seuls les
+//! éléments qui donnent leur taille ou leur hauteur sont jugés : le reste est placé par
+//! les piles et les grilles, dans les règles du thème.
+
+use std::collections::BTreeSet;
+
+use super::*;
+use crate::model::{Clip, TextStyle, TrackKind, TrackRole};
+
+/// Plus petit texte lisible sur un téléphone, en pixels pour 1080 de large.
+const MIN_SIZE: f64 = 42.0;
+
+/// L'interface des applications couvre le bas et la droite de l'image.
+const SAFE_BOTTOM: f64 = 0.80;
+const SAFE_RIGHT: f64 = 0.88;
+
+/// WCAG 2.2, SC 1.4.3 : 4,5:1, et 3:1 pour un grand texte.
+const CONTRAST: f64 = 4.5;
+const CONTRAST_LARGE: f64 = 3.0;
+const LARGE: f64 = 96.0;
+
+/// Au-delà, les familles se mélangent ; au-delà, les couleurs se disputent le regard.
+const MAX_FAMILIES: usize = 2;
+const MAX_ACCENTS: usize = 2;
+
+pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
+    let unit = unit(inputs.project);
+    let texts = timeline_texts(inputs.project);
+    let mut issues = Vec::new();
+
+    issues.extend(fonts(inputs, &texts));
+    issues.extend(accents(inputs, &texts));
+
+    for (clip, style, role) in &texts {
+        let span = (clip.start, clip.end());
+        let at = |issue: Issue| issue.during(span.0, span.1).on(clip.id.to_string());
+        let what = quoted(&style.content);
+
+        if style.size < MIN_SIZE * unit {
+            issues.push(at(Issue::new(
+                IssueCode::TextTooSmall,
+                format!(
+                    "Text {what} is {:.0} px: under {:.0} px it is hard to read on a phone. \
+                     Raise its size (update_text size).",
+                    style.size,
+                    MIN_SIZE * unit
+                ),
+            )));
+        }
+
+        let place = Place::of(inputs.project, style);
+        if place.bottom > SAFE_BOTTOM || place.right > SAFE_RIGHT {
+            let side = if place.bottom > SAFE_BOTTOM {
+                "bottom 20%"
+            } else {
+                "right 12%"
+            };
+            issues.push(at(Issue::new(
+                IssueCode::OutsideSafeZone,
+                format!(
+                    "Text {what} reaches the {side} of the picture, under the Shorts, TikTok \
+                     and Reels buttons. Move it (update_text y, x){}.",
+                    if *role == TrackRole::Captions {
+                        " or restyle the captions higher, y 0.62 to 0.72"
+                    } else {
+                        ""
+                    }
+                ),
+            )));
+        }
+
+        if let Some((ratio, against)) = contrast(inputs, clip, style, unit) {
+            let needed = if style.size >= LARGE * unit {
+                CONTRAST_LARGE
+            } else {
+                CONTRAST
+            };
+            if ratio < needed {
+                issues.push(at(Issue::new(
+                    IssueCode::LowContrast,
+                    format!(
+                        "Text {what} has a contrast of {ratio:.1}:1 against {against} (at least \
+                         {needed}:1). Add an outline or a background box, or change its color."
+                    ),
+                )));
+            }
+        }
+    }
+
+    issues.extend(overlaps(inputs, &texts));
+    issues.extend(scene_texts(inputs));
+    issues
+}
+
+/// Pixels du projet pour un pixel en 1080 de large.
+fn unit(project: &Project) -> f64 {
+    f64::from(project.width.min(project.height)) / 1080.0
+}
+
+type Text<'a> = (&'a Clip, &'a TextStyle, TrackRole);
+
+/// Textes affichés : pistes de texte visibles.
+fn timeline_texts(project: &Project) -> Vec<Text<'_>> {
+    project
+        .tracks
+        .iter()
+        .filter(|t| t.kind == TrackKind::Text && !t.muted)
+        .flat_map(|t| {
+            t.clips
+                .iter()
+                .filter_map(move |c| Some((c, c.text.as_ref()?, t.role)))
+        })
+        .filter(|(_, style, _)| !style.content.trim().is_empty())
+        .collect()
+}
+
+fn quoted(content: &str) -> String {
+    let flat: String = content.replace(['\n', '*'], " ");
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = flat.chars().take(40).collect();
+    if short.len() < flat.len() {
+        format!("\"{short}…\"")
+    } else {
+        format!("\"{short}\"")
+    }
+}
+
+/// Boîte approchée d'un texte, en fractions de l'image.
+pub(super) struct Place {
+    pub(super) left: f64,
+    pub(super) right: f64,
+    pub(super) top: f64,
+    pub(super) bottom: f64,
+}
+
+impl Place {
+    pub(super) fn of(project: &Project, style: &TextStyle) -> Self {
+        let (w, h) = (f64::from(project.width), f64::from(project.height));
+        let lines: Vec<&str> = style.content.lines().collect();
+        let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
+
+        // Une ligne trop longue passe à la ligne : 90 % de la largeur au plus.
+        let width = (longest * style.size * 0.55).min(w * 0.9);
+        let wrapped = (longest * style.size * 0.55 / (w * 0.9)).ceil().max(1.0);
+        let height = lines.len().max(1) as f64 * wrapped * style.size * 1.25;
+
+        Self {
+            left: style.x - width / w / 2.0,
+            right: style.x + width / w / 2.0,
+            top: style.y - height / h / 2.0,
+            bottom: style.y + height / h / 2.0,
+        }
+    }
+
+    fn meets(&self, other: &Self) -> bool {
+        self.left < other.right
+            && other.left < self.right
+            && self.top < other.bottom
+            && other.top < self.bottom
+    }
+}
+
+/// Contraste du texte et ce contre quoi il est mesuré.
+fn contrast(
+    inputs: &Inputs,
+    clip: &Clip,
+    style: &TextStyle,
+    unit: f64,
+) -> Option<(f64, &'static str)> {
+    let ink = luminance(&style.color)?;
+
+    if style.outline >= 2.0 * unit {
+        return Some((ratio(ink, luminance(&style.outline_color)?), "its outline"));
+    }
+
+    let box_color = style.background.as_deref().filter(|b| opacity(b) >= 0.6);
+    if let Some(background) = box_color {
+        return Some((ratio(ink, luminance(background)?), "its background box"));
+    }
+
+    let behind = inputs.measures.behind.get(&clip.id)?;
+    Some((ratio(ink, *behind), "the picture behind it"))
+}
+
+fn fonts(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
+    let mut families = BTreeSet::new();
+    families.extend(texts.iter().map(|(_, style, _)| family(&style.font)));
+
+    for placed in inputs.scenes {
+        let fonts = &placed.scene.theme.fonts;
+        families.insert(family(&fonts.bold));
+        families.insert(family(&fonts.medium));
+        walk(&placed.value, &mut |object| {
+            if let Some(Value::String(font)) = object.get("font") {
+                families.insert(family(font));
+            }
+        });
+    }
+
+    if families.len() <= MAX_FAMILIES {
+        return Vec::new();
+    }
+
+    let list: Vec<&str> = families.iter().map(String::as_str).collect();
+    vec![Issue::new(
+        IssueCode::TooManyFonts,
+        format!(
+            "The video uses {} type families ({}). Keep two at most, captions included: \
+             set the same font on texts and captions, and on the scene theme.",
+            families.len(),
+            list.join(", ")
+        ),
+    )]
+}
+
+/// Famille d'une police : « Poppins-Bold » et « Poppins-Medium » sont la même.
+pub(super) fn family(font: &str) -> String {
+    let name = font.split('-').next().unwrap_or(font).trim().to_lowercase();
+    let weights = [
+        " bold",
+        " medium",
+        " black",
+        " light",
+        " regular",
+        " semibold",
+    ];
+
+    weights.iter().fold(name, |name, weight| {
+        name.trim_end_matches(weight).to_string()
+    })
+}
+
+fn accents(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
+    let theme: Vec<[u8; 3]> = inputs
+        .scenes
+        .iter()
+        .flat_map(|p| p.scene.theme.colors.values())
+        .filter_map(|c| rgb(c))
+        .collect();
+
+    let mut used: Vec<[u8; 3]> = Vec::new();
+    let mut add = |color: &str| {
+        let Some(color) = rgb(color) else {
+            return;
+        };
+
+        let known = |c: &[u8; 3]| distance(*c, color) < 40.0;
+        if saturated(color) && !theme.iter().any(known) && !used.iter().any(known) {
+            used.push(color);
+        }
+    };
+
+    for (_, style, _) in texts {
+        add(&style.color);
+        let highlighted =
+            style.content.contains('*') || style.animation == crate::model::Animation::Highlight;
+        if highlighted {
+            add(&style.highlight_color);
+        }
+    }
+
+    for placed in inputs.scenes {
+        walk(&placed.value, &mut |object| {
+            for (key, value) in object {
+                if let (true, Value::String(color)) = (key.contains("color"), value) {
+                    add(color);
+                }
+            }
+        });
+    }
+
+    if used.len() <= MAX_ACCENTS {
+        return Vec::new();
+    }
+
+    let list: Vec<String> = used
+        .iter()
+        .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+        .collect();
+    vec![Issue::new(
+        IssueCode::TooManyAccents,
+        format!(
+            "{} saturated colors outside the theme ({}). Keep one accent color, for the most \
+             important word, and use the theme's named colors.",
+            used.len(),
+            list.join(", ")
+        ),
+    )]
+}
+
+fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
+    let mut issues = Vec::new();
+
+    for (i, (a, style_a, _)) in texts.iter().enumerate() {
+        for (b, style_b, _) in &texts[i + 1..] {
+            let (start, end) = (a.start.max(b.start), a.end().min(b.end()));
+            if end - start < 0.1 {
+                continue;
+            }
+
+            if Place::of(inputs.project, style_a).meets(&Place::of(inputs.project, style_b)) {
+                issues.push(
+                    Issue::new(
+                        IssueCode::TextOverlap,
+                        format!(
+                            "Texts {} and {} are on screen at the same place. Move one \
+                             (update_text y) or shorten it.",
+                            quoted(&style_a.content),
+                            quoted(&style_b.content)
+                        ),
+                    )
+                    .during(start, end)
+                    .on(a.id.to_string()),
+                );
+            }
+        }
+
+        // Un sous-titre ne passe pas sur un texte de scène placé au même endroit.
+        for placed in inputs.scenes {
+            let (start, end) = (a.start.max(placed.start), a.end().min(placed.end));
+            if end - start < 0.1 {
+                continue;
+            }
+
+            let place = Place::of(inputs.project, style_a);
+            let mut hit = None;
+            walk(&placed.value, &mut |object| {
+                let y = object.get("y").and_then(Value::as_f64);
+                if let (Some(y), Some(text)) = (y, text_of(object)) {
+                    if y > place.top - 0.03 && y < place.bottom + 0.03 && hit.is_none() {
+                        hit = Some(text);
+                    }
+                }
+            });
+
+            if let Some(text) = hit {
+                issues.push(
+                    Issue::new(
+                        IssueCode::TextOverlap,
+                        format!(
+                            "Text {} covers \"{text}\" in scene \"{}\". Move the caption \
+                             (add_captions avoid_overlap, or a style with another y) or hide \
+                             captions during the scene.",
+                            quoted(&style_a.content),
+                            placed.name
+                        ),
+                    )
+                    .during(start, end)
+                    .on(a.id.to_string()),
+                );
+            }
+        }
+    }
+
+    issues
+}
+
+/// Textes de scène trop petits ou sous l'interface des applications.
+fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
+    let mut issues = Vec::new();
+
+    for placed in inputs.scenes {
+        let mut small = Vec::new();
+        let mut low = Vec::new();
+
+        walk(&placed.value, &mut |object| {
+            let Some(text) = text_of(object) else {
+                return;
+            };
+
+            if let Some(size) = object.get("size").and_then(Value::as_f64) {
+                if size < MIN_SIZE {
+                    small.push(format!("\"{text}\" ({size:.0} px)"));
+                }
+            }
+
+            if object
+                .get("y")
+                .and_then(Value::as_f64)
+                .is_some_and(|y| y > SAFE_BOTTOM)
+            {
+                low.push(format!("\"{text}\""));
+            }
+        });
+
+        let during = |issue: Issue| issue.during(placed.start, placed.end).on(&placed.name);
+        if !small.is_empty() {
+            issues.push(during(Issue::new(
+                IssueCode::TextTooSmall,
+                format!(
+                    "In scene \"{}\", {} under {MIN_SIZE:.0} px: raise the size with \
+                     update_scene.",
+                    placed.name,
+                    small.join(", ")
+                ),
+            )));
+        }
+        if !low.is_empty() {
+            issues.push(during(Issue::new(
+                IssueCode::OutsideSafeZone,
+                format!(
+                    "In scene \"{}\", {} sit in the bottom 20%, under the app buttons: \
+                     move them above y 0.8.",
+                    placed.name,
+                    low.join(", ")
+                ),
+            )));
+        }
+
+        if let Some(ratio) = theme_contrast(&placed.scene) {
+            if ratio < CONTRAST {
+                issues.push(during(Issue::new(
+                    IssueCode::LowContrast,
+                    format!(
+                        "Scene \"{}\": the theme's text color has a contrast of {ratio:.1}:1 \
+                         against its background (at least {CONTRAST}:1). Change the theme \
+                         colors.",
+                        placed.name
+                    ),
+                )));
+            }
+        }
+    }
+
+    issues
+}
+
+/// Contraste du texte du thème sur le fond de la scène, si elle en a un.
+fn theme_contrast(scene: &Scene) -> Option<f64> {
+    if scene.is_transparent() {
+        return None;
+    }
+
+    let text = scene.theme.color("text").ok()?;
+    let pixels = scene.background.pixels(&scene.theme, 9, 16).ok()??;
+    let count = (pixels.len() / 4).max(1) as f64;
+    let behind = pixels
+        .chunks_exact(4)
+        .map(|p| channels_luminance(p[0], p[1], p[2]))
+        .sum::<f64>()
+        / count;
+
+    Some(ratio(channels_luminance(text[0], text[1], text[2]), behind))
+}
+
+/// Texte affiché par un objet d'une scène.
+fn text_of(object: &serde_json::Map<String, Value>) -> Option<String> {
+    ["text", "label", "title", "name"]
+        .iter()
+        .find_map(|key| object.get(*key)?.as_str())
+        .filter(|t| !t.trim().is_empty())
+        .map(|t| t.replace('\n', " "))
+}
+
+/// Tous les objets d'une description JSON.
+pub(super) fn walk(value: &Value, visit: &mut impl FnMut(&serde_json::Map<String, Value>)) {
+    match value {
+        Value::Object(object) => {
+            visit(object);
+            object.values().for_each(|v| walk(v, visit));
+        }
+        Value::Array(items) => items.iter().for_each(|v| walk(v, visit)),
+        _ => {}
+    }
+}
+
+/// `#RRGGBB` ou `#RRGGBBAA`.
+pub(super) fn rgb(color: &str) -> Option<[u8; 3]> {
+    let hex = color.strip_prefix('#')?;
+    if hex.len() != 6 && hex.len() != 8 {
+        return None;
+    }
+
+    let channel = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+fn opacity(color: &str) -> f64 {
+    let hex = color.trim_start_matches('#');
+    hex.get(6..8)
+        .and_then(|a| u8::from_str_radix(a, 16).ok())
+        .map_or(1.0, |a| f64::from(a) / 255.0)
+}
+
+fn saturated([r, g, b]: [u8; 3]) -> bool {
+    let max = f64::from(r.max(g).max(b));
+    let min = f64::from(r.min(g).min(b));
+    max > 90.0 && (max - min) / max > 0.45
+}
+
+fn distance(a: [u8; 3], b: [u8; 3]) -> f64 {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (f64::from(*x) - f64::from(y)).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// Luminance relative WCAG d'une couleur `#RRGGBB`.
+pub(super) fn luminance(color: &str) -> Option<f64> {
+    let [r, g, b] = rgb(color)?;
+    Some(channels_luminance(r, g, b))
+}
+
+pub(super) fn channels_luminance(r: u8, g: u8, b: u8) -> f64 {
+    let linear = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/// Rapport de contraste WCAG entre deux luminances.
+pub(super) fn ratio(a: f64, b: f64) -> f64 {
+    let (light, dark) = if a > b { (a, b) } else { (b, a) };
+    (light + 0.05) / (dark + 0.05)
+}

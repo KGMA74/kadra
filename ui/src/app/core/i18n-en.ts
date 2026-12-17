@@ -366,6 +366,27 @@ export const EN: Record<string, string> = {
 
   // --- Export -------------------------------------------------------------------
   'Exporter la vidéo': 'Export video',
+  'Vérification du montage': 'Edit check',
+  'Vérifier le montage': 'Check the edit',
+  'Vérification…': 'Checking…',
+  'Note : {score}/100': 'Score: {score}/100',
+  'rien à redire': 'nothing to fix',
+  'Un élément de scène entre avec plusieurs animations':
+    'A scene element enters with several animations',
+  "Plusieurs éléments d'une scène attirent l'attention":
+    'Several elements of a scene call for attention',
+  'Plus de deux polices dans la vidéo': 'More than two fonts in the video',
+  'Trop de couleurs vives hors du thème': 'Too many bright colors outside the theme',
+  'Texte trop petit pour un téléphone': 'Text too small for a phone',
+  'Texte sous les boutons des applications': "Text under the apps' buttons",
+  'Texte peu lisible sur son fond': 'Text hard to read on its background',
+  'Deux textes au même endroit': 'Two texts at the same place',
+  'Plus de 3 s sans que rien ne change': 'More than 3 s without any change',
+  'Rien qui accroche dans la première seconde et demie':
+    'Nothing catches the eye in the first second and a half',
+  'Un silence de la voix où rien ne se passe': 'A pause in the voice where nothing happens',
+  "Volume de l'export hors de la cible": 'Export loudness off target',
+  'Son coupé net, sans fondu': 'Sound cut without a fade',
   'Nom du fichier': 'File name',
   '1080×1920': '1080×1920',
   YouTube: 'YouTube',

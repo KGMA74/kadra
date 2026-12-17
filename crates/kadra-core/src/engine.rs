@@ -10,6 +10,7 @@ mod pictures;
 mod projects;
 mod proofread;
 mod requests;
+mod review;
 mod scenes;
 mod shorts;
 mod visuals;

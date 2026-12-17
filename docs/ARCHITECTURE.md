@@ -91,6 +91,12 @@
   (`standard`, `reference`, `heuristic`), contrôlés par des tests. Un fichier
   `skills/<nom>/SKILL.md` du dossier de données remplace la version embarquée, relu à chaque
   lecture : on affine les règles sans republier l'application. `get_project` le signale.
+- **Vérification** (`review.rs`, `engine/review.rs`) : `review_edit` juge le montage sur ce que
+  les skills demandent et que du code peut contrôler. Les contrôles sont purs ; le moteur
+  leur fournit les scènes relues depuis leur description, les mots de la voix, le mixage, le
+  volume mesuré avant sa mise au niveau de l'export, et la luminance de l'image sous chaque
+  texte sans contour (textes cachés, 8 images au plus). Une erreur coûte 12 points, un
+  avertissement 4, trois fois au plus par code.
 - **Modèles** (`template.rs`) : trois livrés dans le code, ceux de l'utilisateur dans le
   dossier de l'application ; un modèle garde pistes et textes, jamais les médias.
 - **Publication** : titre, description et hashtags sont dans le projet (`Project.publish`),

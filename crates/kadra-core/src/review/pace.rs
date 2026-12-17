@@ -1,0 +1,198 @@
+//! Rythme : quelque chose change à l'écran assez souvent, dès le début et pendant les
+//! silences de la voix.
+
+use super::*;
+use crate::{
+    model::{TrackKind, TrackRole},
+    scene::{AnimKind, At},
+};
+
+/// Plan figé au-delà.
+const STATIC: f64 = 3.0;
+/// L'accroche arrive avant.
+const HOOK: f64 = 1.5;
+/// Silence de la voix au-delà duquel il faut une action à l'écran.
+const DEAD: f64 = 0.6;
+
+/// Animations qui bougent tant que l'élément est là.
+const ONGOING: [AnimKind; 5] = [
+    AnimKind::Float,
+    AnimKind::Orbit,
+    AnimKind::Tilt,
+    AnimKind::FollowPointer,
+    AnimKind::Pulse,
+];
+
+pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
+    let duration = inputs.project.duration();
+    if duration <= 0.0 {
+        return Vec::new();
+    }
+
+    let screen = Screen::of(inputs);
+    let mut issues = Vec::new();
+
+    if !screen.hooked(HOOK) {
+        issues.push(
+            Issue::new(
+                IssueCode::SlowHook,
+                format!(
+                    "Nothing catches the eye before {HOOK} s: no text, scene or movement. \
+                     Put the hook on screen at once (text, scene or punch-in at 0 s)."
+                ),
+            )
+            .during(0.0, HOOK.min(duration)),
+        );
+    }
+
+    for (start, end) in screen.still(duration, STATIC) {
+        issues.push(
+            Issue::new(
+                IssueCode::StaticShot,
+                format!(
+                    "{:.1} s without a cut, scene, keyframe or zoom. Cut, add a slow push-in \
+                     (set_framing zoom_end) or a scene.",
+                    end - start
+                ),
+            )
+            .during(start, end),
+        );
+    }
+
+    for pair in inputs.words.windows(2) {
+        let (gap_start, gap_end) = (pair[0].end, pair[1].start);
+        if gap_end - gap_start > DEAD && !screen.acts(gap_start, gap_end) {
+            issues.push(
+                Issue::new(
+                    IssueCode::DeadTime,
+                    format!(
+                        "The voice pauses {:.1} s after \"{}\" with nothing happening on \
+                         screen. Cut the pause (cut_ranges) or show something there.",
+                        gap_end - gap_start,
+                        pair[0].text.trim()
+                    ),
+                )
+                .during(gap_start, gap_end),
+            );
+        }
+    }
+
+    issues
+}
+
+/// Ce qui change à l'écran : des instants et des passages en mouvement.
+struct Screen {
+    /// Coupes, entrées de scènes, d'éléments et de textes.
+    moments: Vec<f64>,
+    /// Zoom progressif, images clés, animations continues.
+    moving: Vec<(f64, f64)>,
+    /// Le premier texte ou la première scène.
+    first_shown: Option<f64>,
+}
+
+impl Screen {
+    fn of(inputs: &Inputs) -> Self {
+        let mut screen = Self {
+            moments: Vec::new(),
+            moving: Vec::new(),
+            first_shown: None,
+        };
+
+        let shown = |t: f64, first: &mut Option<f64>| {
+            *first = Some(first.map_or(t, |f: f64| f.min(t)));
+        };
+
+        for track in &inputs.project.tracks {
+            for clip in &track.clips {
+                match track.kind {
+                    TrackKind::Video if !track.hidden => {
+                        screen.moments.extend([clip.start, clip.end()]);
+
+                        if clip.framing.is_animated() {
+                            screen.moving.push((clip.start, clip.end()));
+                        }
+
+                        let keys = clip
+                            .keyframes
+                            .iter()
+                            .map(|k| clip.start + k.time / clip.speed);
+                        let (first, last) =
+                            keys.fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(t), b.max(t)));
+                        if last > first {
+                            screen.moving.push((first, last));
+                        }
+                    }
+
+                    TrackKind::Text if !track.muted => {
+                        shown(clip.start, &mut screen.first_shown);
+                        if track.role != TrackRole::Captions {
+                            screen.moments.push(clip.start);
+                        }
+                    }
+
+                    _ => {}
+                }
+            }
+        }
+
+        for placed in inputs.scenes {
+            shown(placed.start, &mut screen.first_shown);
+            screen.moments.push(placed.start);
+
+            for element in placed.scene.root.tree() {
+                let at = element.at.as_ref().map_or(0.0, At::seconds) + element.delay;
+                if at > 0.0 {
+                    screen.moments.push(placed.start + f64::from(at));
+                }
+
+                if element.anim.iter().any(|a| ONGOING.contains(&a.kind)) {
+                    screen.moving.push((placed.start, placed.end));
+                }
+            }
+        }
+
+        screen.moments.sort_by(f64::total_cmp);
+        screen
+    }
+
+    fn hooked(&self, limit: f64) -> bool {
+        self.first_shown.is_some_and(|t| t < limit)
+            || self.moving.iter().any(|(start, _)| *start < limit)
+    }
+
+    /// Quelque chose se passe entre deux instants.
+    fn acts(&self, start: f64, end: f64) -> bool {
+        self.moments.iter().any(|t| *t > start && *t < end)
+            || self.moving.iter().any(|(a, b)| *a < end && *b > start)
+    }
+
+    /// Passages de plus de `limit` secondes où rien ne change.
+    fn still(&self, duration: f64, limit: f64) -> Vec<(f64, f64)> {
+        let mut marks: Vec<f64> = self
+            .moments
+            .iter()
+            .copied()
+            .filter(|t| *t > 0.0 && *t < duration)
+            .collect();
+
+        // Un passage en mouvement compte comme un changement par seconde.
+        for (start, end) in &self.moving {
+            let mut t = start.max(0.0);
+            while t < end.min(duration) {
+                marks.push(t);
+                t += 1.0;
+            }
+            marks.push(end.min(duration));
+        }
+
+        marks.extend([0.0, duration]);
+        marks.sort_by(f64::total_cmp);
+        marks.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+
+        marks
+            .windows(2)
+            .filter(|pair| pair[1] - pair[0] > limit)
+            .map(|pair| (pair[0], pair[1]))
+            .collect()
+    }
+}

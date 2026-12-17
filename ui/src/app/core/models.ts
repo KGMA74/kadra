@@ -345,6 +345,37 @@ export interface MixReport {
   masked: { start: number; end: number; margin_db: number }[];
 }
 
+/** Problème relevé par la vérification du montage. Le message est en anglais, pour Claude. */
+export interface ReviewIssue {
+  code: ReviewCode;
+  at?: [number, number];
+  target?: string;
+  message: string;
+}
+
+export type ReviewCode =
+  | 'too_many_entrances'
+  | 'too_many_emphasis'
+  | 'too_many_fonts'
+  | 'too_many_accents'
+  | 'text_too_small'
+  | 'outside_safe_zone'
+  | 'low_contrast'
+  | 'text_overlap'
+  | 'static_shot'
+  | 'slow_hook'
+  | 'dead_time'
+  | 'loudness_off'
+  | 'voice_masked'
+  | 'abrupt_cut';
+
+/** Rapport de `review_edit` : 100 sans rien à redire. */
+export interface ReviewReport {
+  score: number;
+  errors: ReviewIssue[];
+  warnings: ReviewIssue[];
+}
+
 /** Style de sous-titres gardé d'un projet à l'autre. */
 export interface SavedStyle {
   name: string;

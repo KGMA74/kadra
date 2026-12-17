@@ -6,6 +6,7 @@
 use kadra_core::{
     engine::SceneMade,
     model::{Clip, Effects, Framing, Project, TextStyle, TrackKind, Transform},
+    review::{Issue, Report},
     transcribe::Word,
 };
 use std::ops::Range;
@@ -157,6 +158,34 @@ fn captions_text(project: &Project, view: &View) -> Value {
 pub fn line(start: f64, end: f64, text: &str) -> String {
     let text: Vec<&str> = text.split_whitespace().collect();
     format!("{start:.2}-{end:.2} | {}", text.join(" "))
+}
+
+/// Rapport de vérification : une ligne par problème, « 1.20-3.40 | code (cible) : message ».
+pub fn review(report: &Report) -> Value {
+    let lines = |issues: &[Issue]| -> Vec<String> {
+        issues
+            .iter()
+            .map(|issue| {
+                let code = serde_json::to_value(issue.code).unwrap_or_default();
+                let code = code.as_str().unwrap_or_default();
+                let head = match &issue.target {
+                    Some(target) => format!("{code} ({target}): {}", issue.message),
+                    None => format!("{code}: {}", issue.message),
+                };
+
+                match issue.at {
+                    Some((start, end)) => line(start, end, &head),
+                    None => head,
+                }
+            })
+            .collect()
+    };
+
+    json!({
+        "score": report.score,
+        "errors": lines(&report.errors),
+        "warnings": lines(&report.warnings),
+    })
 }
 
 /// Paroles par phrases, coupées aussi aux pauses et tous les douze mots. Avec `numbered`,

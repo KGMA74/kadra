@@ -121,6 +121,7 @@ fn main() {
             commands::reword,
             commands::delete_media,
             commands::analyze_mix,
+            commands::review_edit,
             commands::redo_captions,
             commands::caption_styles,
             commands::save_caption_style,

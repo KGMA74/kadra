@@ -219,6 +219,15 @@ class FakeBackend {
   mix: MixReport = { step: 1, masked: [] };
   analyzeMix = () => Promise.resolve(this.mix);
 
+  reviewEdit = () =>
+    Promise.resolve({
+      score: 84,
+      errors: [
+        { code: 'text_too_small' as const, at: [2, 4] as [number, number], message: 'Raise it.' },
+      ],
+      warnings: [{ code: 'abrupt_cut' as const, message: 'Fade it.' }],
+    });
+
   readonly exports: ExportOptions[] = [];
   export = (options: ExportOptions) => {
     this.exports.push(options);
@@ -586,6 +595,24 @@ describe('App', () => {
 
     expect(backend.exports[0].bitrate_mbps).toBeUndefined();
     expect(backend.exports[1].bitrate_mbps).toBe(8);
+  });
+
+  it('vérifie le montage avant l’export et mène au passage en cause', async () => {
+    store.dialog.set('export');
+    await settle();
+
+    const dialog = element.querySelector('k-export-dialog') as HTMLElement;
+    const check = [...dialog.querySelectorAll<HTMLButtonElement>('.review .btn')][0];
+    check.click();
+    await settle();
+
+    expect(dialog.querySelector('.score')?.textContent).toContain('84/100');
+    const issues = dialog.querySelectorAll<HTMLButtonElement>('.issue .link');
+    expect(issues.length).toBe(2);
+    expect(issues[0].textContent).toContain('Texte trop petit');
+
+    issues[0].click();
+    expect(TestBed.inject(Playback).playhead()).toBe(2);
   });
 
   it('garde une allure de sous-titres et la donne à tous', async () => {

@@ -435,7 +435,7 @@ impl Engine {
     }
 
     /// Thème d'une scène. Décrit avec un nom, il est enregistré pour les suivantes.
-    fn scene_theme(&self, choice: ThemeChoice) -> Result<Theme> {
+    pub(super) fn scene_theme(&self, choice: ThemeChoice) -> Result<Theme> {
         let name = match choice {
             ThemeChoice::Theme(value) => {
                 let theme = scene::read_theme(value)?;

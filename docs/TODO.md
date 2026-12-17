@@ -195,7 +195,9 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [ ] `propose_skill_change`, onglet « Skills », banc d'essai, acceptation versionnée, export des surcharges
 
 ### `review_edit`
-- [ ] Linter de montage : score, erreurs et avertissements, bouton « Vérifier »
+- [x] `review_edit` : 14 contrôles (scènes, polices, couleurs, taille, zones sûres, contraste mesuré sur l'image, chevauchements, rythme, volume, voix couverte, clics), note sur 100, erreurs et avertissements
+- [x] Bouton « Vérifier le montage » dans la fenêtre d'export : un clic sur un problème mène au passage
+- [ ] Places des éléments de scène rangés par une pile ou une grille : seuls ceux qui donnent `y` sont jugés pour les zones sûres et les chevauchements
 
 ### Mouvement
 - [ ] Courbes `expo_out`, `spring`, Bézier, `emphasized_decelerate` par défaut

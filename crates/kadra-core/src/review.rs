@@ -1,0 +1,228 @@
+//! Vérification d'un montage avant l'export : ce que les skills demandent et que du code
+//! peut contrôler.
+//!
+//! Les contrôles sont purs : ils lisent le projet, ses scènes, les mots de la voix et des
+//! mesures faites à part (`Measures`). Le moteur rassemble le tout (`Engine::review_edit`).
+//! Les messages sont lus par Claude : en anglais, avec la correction à faire.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::{
+    analysis::Loudness, model::Project, render::mix::MixReport, scene::Scene, transcribe::Word,
+};
+
+mod pace;
+mod scenes;
+mod sound;
+mod text;
+
+/// Une erreur bloque l'export proposé par Claude ; un avertissement se corrige ou se
+/// justifie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueCode {
+    /// Plus d'une animation d'entrée sur un élément de scène.
+    TooManyEntrances,
+    /// Plus d'une emphase (shake, float, stamp, pulse) dans une scène.
+    TooManyEmphasis,
+    /// Plus de deux familles de polices, sous-titres compris.
+    TooManyFonts,
+    /// Plus de deux couleurs saturées hors thème.
+    TooManyAccents,
+    /// Texte de moins de 42 px en 1080×1920, à l'échelle sinon.
+    TextTooSmall,
+    /// Texte sous l'interface des applications (bas et droite de l'image).
+    OutsideSafeZone,
+    /// Contraste du texte sous 4,5:1.
+    LowContrast,
+    /// Deux textes au même endroit en même temps.
+    TextOverlap,
+    /// Plus de 3 s sans coupe, scène, image clé ni zoom.
+    StaticShot,
+    /// Rien qui accroche avant 1,5 s.
+    SlowHook,
+    /// Silence de la voix de plus de 0,6 s sans rien qui bouge.
+    DeadTime,
+    /// Son de l'export hors de −14 ± 1 LUFS, ou crêtes au-dessus de −1 dBTP.
+    LoudnessOff,
+    /// La musique couvre la voix (marge sous 8 dB).
+    VoiceMasked,
+    /// Son coupé net, sans fondu : un clic.
+    AbruptCut,
+}
+
+impl IssueCode {
+    pub fn severity(self) -> Severity {
+        match self {
+            Self::TooManyEntrances
+            | Self::TooManyFonts
+            | Self::TextTooSmall
+            | Self::OutsideSafeZone
+            | Self::LowContrast
+            | Self::TextOverlap
+            | Self::LoudnessOff
+            | Self::VoiceMasked => Severity::Error,
+
+            Self::TooManyEmphasis
+            | Self::TooManyAccents
+            | Self::StaticShot
+            | Self::SlowHook
+            | Self::DeadTime
+            | Self::AbruptCut => Severity::Warning,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Issue {
+    #[serde(skip)]
+    pub severity: Severity,
+    pub code: IssueCode,
+
+    /// Plage concernée sur la timeline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<(f64, f64)>,
+
+    /// Clip, scène ou élément concerné.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+
+    pub message: String,
+}
+
+impl Issue {
+    fn new(code: IssueCode, message: impl Into<String>) -> Self {
+        Self {
+            severity: code.severity(),
+            code,
+            at: None,
+            target: None,
+            message: message.into(),
+        }
+    }
+
+    fn during(mut self, start: f64, end: f64) -> Self {
+        let round = |t: f64| (t * 100.0).round() / 100.0;
+        self.at = Some((round(start), round(end)));
+        self
+    }
+
+    fn on(mut self, target: impl Into<String>) -> Self {
+        self.target = Some(target.into());
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Report {
+    /// 100 sans rien à redire.
+    pub score: u32,
+    pub errors: Vec<Issue>,
+    pub warnings: Vec<Issue>,
+}
+
+impl Report {
+    pub fn new(issues: Vec<Issue>) -> Self {
+        let (errors, warnings): (Vec<Issue>, Vec<Issue>) = issues
+            .into_iter()
+            .partition(|issue| issue.severity == Severity::Error);
+
+        Self {
+            score: score(&errors, &warnings),
+            errors,
+            warnings,
+        }
+    }
+}
+
+/// Une scène posée sur la timeline, relue depuis sa description.
+pub struct PlacedScene {
+    pub clip_id: Uuid,
+    pub start: f64,
+    pub end: f64,
+    pub name: String,
+
+    /// Calée sur la voix.
+    pub scene: Scene,
+
+    /// Description telle que Claude l'a écrite.
+    pub value: Value,
+}
+
+/// Ce qui se mesure en rendant le montage.
+#[derive(Default)]
+pub struct Measures {
+    pub mix: Option<MixReport>,
+
+    /// Son du montage avant la mise au volume de l'export.
+    pub loudness: Option<Loudness>,
+
+    /// Luminance relative (0 à 1) de l'image sous chaque texte, par clip.
+    pub behind: HashMap<Uuid, f64>,
+}
+
+pub struct Inputs<'a> {
+    pub project: &'a Project,
+    pub scenes: &'a [PlacedScene],
+
+    /// Mots de la voix, en temps de la timeline.
+    pub words: &'a [Word],
+    pub measures: &'a Measures,
+}
+
+/// Tous les contrôles, dans l'ordre où Claude les corrige le mieux.
+pub fn check(inputs: &Inputs) -> Report {
+    let mut issues = Vec::new();
+    issues.extend(scenes::check(inputs));
+    issues.extend(text::check(inputs));
+    issues.extend(pace::check(inputs));
+    issues.extend(sound::check(inputs));
+
+    Report::new(issues)
+}
+
+/// Boîte approchée d'un texte, en fractions de l'image : gauche, haut, droite, bas.
+pub fn text_box(project: &Project, style: &crate::model::TextStyle) -> [f64; 4] {
+    let place = text::Place::of(project, style);
+    [place.left, place.top, place.right, place.bottom]
+}
+
+/// Le contraste d'un texte sans contour ni fond se mesure sur l'image.
+pub fn needs_backdrop(project: &Project, style: &crate::model::TextStyle) -> bool {
+    let unit = f64::from(project.width.min(project.height)) / 1080.0;
+    style.outline < 2.0 * unit && !style.content.trim().is_empty()
+}
+
+/// Luminance relative WCAG d'un pixel.
+pub fn luminance_of(r: u8, g: u8, b: u8) -> f64 {
+    text::channels_luminance(r, g, b)
+}
+
+/// Une erreur coûte 12 points, un avertissement 4. Un même problème répété ne compte que
+/// trois fois : un seul réglage le corrige souvent partout.
+fn score(errors: &[Issue], warnings: &[Issue]) -> u32 {
+    let weighed = |issues: &[Issue], weight: u32| -> u32 {
+        let mut counts: HashMap<IssueCode, u32> = HashMap::new();
+        for issue in issues {
+            *counts.entry(issue.code).or_default() += 1;
+        }
+
+        counts.values().map(|n| n.min(&3) * weight).sum()
+    };
+
+    100u32.saturating_sub(weighed(errors, 12) + weighed(warnings, 4))
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,350 @@
+use serde_json::json;
+
+use super::*;
+use crate::{
+    model::{
+        tests::{clip, media, text_clip},
+        Clip, TrackKind, TrackRole,
+    },
+    render::mix::Masked,
+    scene::Voice,
+};
+
+/// Un montage sans reproche : accroche à 0,2 s, coupes toutes les 2,5 s, fondus courts.
+fn clean() -> Project {
+    let mut p = Project::new("Propre");
+    let video = media("rush.mp4", 30.0, true);
+
+    let mut hook = text_clip("Le secret", 0.2, 2.5);
+    if let Some(style) = hook.text.as_mut() {
+        style.y = 0.3;
+    }
+    p.tracks[0].clips = vec![hook];
+
+    p.tracks[1].clips = (0..3)
+        .map(|i| {
+            let i = f64::from(i);
+            let mut c = clip(video.id, i * 2.5, i * 5.0, i * 5.0 + 2.5);
+            c.fade_in = 0.02;
+            c.fade_out = 0.02;
+            c
+        })
+        .collect();
+
+    p.media = vec![video];
+    p
+}
+
+fn review(p: &Project, scenes: &[PlacedScene], words: &[Word], measures: &Measures) -> Report {
+    check(&Inputs {
+        project: p,
+        scenes,
+        words,
+        measures,
+    })
+}
+
+fn codes(p: &Project) -> Vec<IssueCode> {
+    codes_of(&review(p, &[], &[], &Measures::default()))
+}
+
+fn codes_of(report: &Report) -> Vec<IssueCode> {
+    report
+        .errors
+        .iter()
+        .chain(&report.warnings)
+        .map(|i| i.code)
+        .collect()
+}
+
+fn placed(value: serde_json::Value, start: f64, end: f64) -> PlacedScene {
+    let mut scene = Scene::with_theme(value.clone(), None).unwrap();
+    scene
+        .settle(Voice {
+            words: &[],
+            start: Some(start),
+        })
+        .unwrap();
+
+    PlacedScene {
+        clip_id: Uuid::new_v4(),
+        start,
+        end,
+        name: "test".into(),
+        scene,
+        value,
+    }
+}
+
+fn style(p: &mut Project) -> &mut crate::model::TextStyle {
+    p.tracks[0].clips[0].text.as_mut().unwrap()
+}
+
+#[test]
+fn a_clean_edit_scores_100() {
+    let report = review(&clean(), &[], &[], &Measures::default());
+    assert_eq!(codes_of(&report), []);
+    assert_eq!(report.score, 100);
+}
+
+#[test]
+fn entrances_and_emphasis() {
+    let p = clean();
+    let calm = placed(
+        json!({ "children": [
+            { "type": "text", "text": "Un", "size": 80, "anim": "pop" },
+            { "type": "text", "text": "Deux", "size": 80, "anim": ["fade_in", "pulse"] }
+        ]}),
+        0.0,
+        2.0,
+    );
+    let busy = placed(
+        json!({ "children": [
+            { "type": "text", "text": "Un", "size": 80, "anim": ["pop", "rotate_in", "float"] },
+            { "type": "stamp", "text": "NON", "anim": "stamp" }
+        ]}),
+        0.0,
+        2.0,
+    );
+
+    let codes = |s: PlacedScene| codes_of(&review(&p, &[s], &[], &Measures::default()));
+    assert_eq!(codes(calm), []);
+    let busy = codes(busy);
+    assert!(busy.contains(&IssueCode::TooManyEntrances), "{busy:?}");
+    assert!(busy.contains(&IssueCode::TooManyEmphasis), "{busy:?}");
+}
+
+#[test]
+fn fonts_and_accents() {
+    let mut p = clean();
+    p.tracks[0].clips.push(text_clip("Deux", 3.0, 1.0));
+    p.tracks[0].clips[1].text.as_mut().unwrap().y = 0.3;
+    assert_eq!(codes(&p), []);
+
+    p.tracks[0].clips[0].text.as_mut().unwrap().font = "Poppins-Bold".into();
+    p.tracks[0].clips[1].text.as_mut().unwrap().font = "Montserrat-Black".into();
+    assert!(!codes(&p).contains(&IssueCode::TooManyFonts));
+    let mut third = text_clip("Trois", 4.5, 1.0);
+    third.text.as_mut().unwrap().y = 0.3;
+    p.tracks[0].clips.push(third);
+    assert!(codes(&p).contains(&IssueCode::TooManyFonts));
+
+    let mut p = clean();
+    for (i, color) in ["#FF0000", "#00C000", "#2050FF"].iter().enumerate() {
+        let mut text = text_clip("Mot", 3.0 + i as f64, 1.0);
+        let s = text.text.as_mut().unwrap();
+        s.color = (*color).into();
+        s.y = 0.3;
+        p.tracks[0].clips.push(text);
+    }
+    assert!(codes(&p).contains(&IssueCode::TooManyAccents));
+    p.tracks[0].clips.pop();
+    assert!(!codes(&p).contains(&IssueCode::TooManyAccents));
+}
+
+#[test]
+fn small_or_low_text() {
+    let mut p = clean();
+    style(&mut p).size = 36.0;
+    assert_eq!(codes(&p), [IssueCode::TextTooSmall]);
+
+    let mut p = clean();
+    style(&mut p).y = 0.88;
+    assert_eq!(codes(&p), [IssueCode::OutsideSafeZone]);
+
+    let scene = placed(
+        json!({ "children": [
+            { "type": "text", "text": "Lien", "size": 30, "y": 0.9, "anim": "fade_in" }
+        ]}),
+        0.0,
+        2.0,
+    );
+    let found = codes_of(&review(&clean(), &[scene], &[], &Measures::default()));
+    assert!(found.contains(&IssueCode::TextTooSmall), "{found:?}");
+    assert!(found.contains(&IssueCode::OutsideSafeZone), "{found:?}");
+}
+
+#[test]
+fn contrast_against_the_picture() {
+    let mut p = clean();
+    style(&mut p).outline = 0.0;
+    let id = p.tracks[0].clips[0].id;
+
+    let measures = |luminance: f64| Measures {
+        behind: HashMap::from([(id, luminance)]),
+        ..Measures::default()
+    };
+
+    let bright = review(&p, &[], &[], &measures(0.85));
+    assert_eq!(codes_of(&bright), [IssueCode::LowContrast]);
+    assert_eq!(codes_of(&review(&p, &[], &[], &measures(0.02))), []);
+
+    // Un contour noir suffit, quel que soit le fond.
+    style(&mut p).outline = 6.0;
+    assert_eq!(codes_of(&review(&p, &[], &[], &measures(0.85))), []);
+}
+
+#[test]
+fn texts_on_top_of_each_other() {
+    let mut p = clean();
+    p.tracks.insert(
+        0,
+        crate::model::Track::new(TrackKind::Text, TrackRole::Captions, "Sous-titres"),
+    );
+    let mut caption = text_clip("Au même endroit", 1.0, 1.0);
+    caption.text.as_mut().unwrap().y = 0.3;
+    p.tracks[0].clips = vec![caption];
+    assert!(codes(&p).contains(&IssueCode::TextOverlap));
+
+    p.tracks[0].clips[0].text.as_mut().unwrap().y = 0.65;
+    assert!(!codes(&p).contains(&IssueCode::TextOverlap));
+
+    let scene = placed(
+        json!({ "children": [{ "type": "text", "text": "Titre", "y": 0.66, "anim": "pop" }] }),
+        0.5,
+        2.0,
+    );
+    let found = codes_of(&review(&p, &[scene], &[], &Measures::default()));
+    assert!(found.contains(&IssueCode::TextOverlap), "{found:?}");
+}
+
+#[test]
+fn pace_of_the_edit() {
+    // Un seul plan de 7,5 s.
+    let mut p = clean();
+    let mut long = p.tracks[1].clips[0].clone();
+    long.out_point = long.in_point + 7.5;
+    p.tracks[1].clips = vec![long];
+    assert!(codes(&p).contains(&IssueCode::StaticShot));
+
+    // Un zoom lent l'anime.
+    p.tracks[1].clips[0].framing.zoom_end = 1.04;
+    assert!(!codes(&p).contains(&IssueCode::StaticShot));
+
+    let mut p = clean();
+    p.tracks[0].clips[0].start = 2.0;
+    assert_eq!(codes(&p), [IssueCode::SlowHook]);
+}
+
+#[test]
+fn dead_time_in_the_voice() {
+    let p = clean();
+    let word = |text: &str, start: f64, end: f64| Word {
+        start,
+        end,
+        text: text.into(),
+    };
+
+    // La pause tombe sur la coupe de 2,5 s : quelque chose se passe.
+    let covered = [word("un", 1.0, 1.5), word("deux", 2.6, 3.0)];
+    assert_eq!(
+        codes_of(&review(&p, &[], &covered, &Measures::default())),
+        []
+    );
+
+    let empty = [word("un", 3.0, 3.2), word("deux", 4.2, 4.5)];
+    let found = codes_of(&review(&p, &[], &empty, &Measures::default()));
+    assert_eq!(found, [IssueCode::DeadTime]);
+}
+
+#[test]
+fn loudness_of_the_export() {
+    let p = clean();
+    let measured = |lufs: f64, peak: f64| Measures {
+        loudness: Some(Loudness {
+            integrated_lufs: lufs,
+            range_lu: 5.0,
+            true_peak_db: peak,
+        }),
+        ..Measures::default()
+    };
+
+    let found = |m: Measures| codes_of(&review(&p, &[], &[], &m));
+    assert_eq!(found(measured(-20.0, -8.0)), []);
+    assert_eq!(found(measured(-50.0, -30.0)), [IssueCode::LoudnessOff]);
+    assert_eq!(found(measured(-20.0, -1.0)), [IssueCode::LoudnessOff]);
+}
+
+#[test]
+fn music_over_the_voice() {
+    let p = clean();
+    let mix = |masked: Vec<Masked>| Measures {
+        mix: Some(MixReport {
+            step: 0.5,
+            voice_db: Vec::new(),
+            music_db: Vec::new(),
+            effects_db: Vec::new(),
+            while_speaking: None,
+            masked,
+        }),
+        ..Measures::default()
+    };
+
+    assert_eq!(codes_of(&review(&p, &[], &[], &mix(Vec::new()))), []);
+    let masked = Masked {
+        start: 1.0,
+        end: 2.0,
+        margin_db: 4.0,
+    };
+    let report = review(&p, &[], &[], &mix(vec![masked]));
+    assert_eq!(codes_of(&report), [IssueCode::VoiceMasked]);
+    assert_eq!(report.errors[0].at, Some((1.0, 2.0)));
+}
+
+#[test]
+fn cuts_without_fades() {
+    let mut p = clean();
+    p.tracks[1].clips[1].fade_in = 0.0;
+    let report = review(&p, &[], &[], &Measures::default());
+    assert_eq!(codes_of(&report), [IssueCode::AbruptCut]);
+    assert_eq!(report.score, 96);
+
+    // Le clip suivant reprend la source là où le précédent s'arrête : pas de coupure.
+    let mut p = clean();
+    let first: &Clip = &p.tracks[1].clips[0];
+    let mut next = first.clone();
+    next.id = Uuid::new_v4();
+    next.start = first.end();
+    next.in_point = first.out_point;
+    next.out_point = first.out_point + 2.0;
+    next.fade_in = 0.0;
+    p.tracks[1].clips[0].fade_out = 0.0;
+    p.tracks[1].clips[1] = next;
+    p.tracks[1].clips.truncate(2);
+    assert!(!codes(&p).contains(&IssueCode::AbruptCut));
+}
+
+#[test]
+fn the_score_counts_a_repeated_issue_three_times() {
+    let issue = || Issue::new(IssueCode::TextTooSmall, "");
+    let report = Report::new(vec![issue(), issue(), issue(), issue(), issue()]);
+    assert_eq!(report.score, 100 - 36);
+    assert_eq!(report.errors.len(), 5);
+}
+
+#[test]
+fn colors_and_contrast() {
+    use text::{family, luminance, ratio};
+
+    assert_eq!(family("Poppins-Bold"), family("Poppins-Medium"));
+    assert_ne!(family("Poppins-Bold"), family("Arial"));
+
+    let white = luminance("#FFFFFF").unwrap();
+    let black = luminance("#000000").unwrap();
+    assert!((ratio(white, black) - 21.0).abs() < 0.01);
+    assert!((ratio(luminance("#767676").unwrap(), white) - 4.54).abs() < 0.01);
+}
+
+/// Le projet des tests : texte, deux plans coupés net, voix et musique.
+#[test]
+fn report_of_the_sample_project() {
+    let p = crate::model::tests::sample();
+    let mut report = review(&p, &[], &[], &Measures::default());
+
+    // Les identifiants changent à chaque essai.
+    for issue in report.errors.iter_mut().chain(&mut report.warnings) {
+        issue.target = issue.target.take().map(|_| "clip".into());
+    }
+
+    insta::assert_snapshot!(serde_json::to_string_pretty(&report).unwrap());
+}

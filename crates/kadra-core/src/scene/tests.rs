@@ -370,6 +370,11 @@ fn the_example_scenes_can_be_drawn() {
 
         let emphasis: usize = elements.iter().map(|e| count(e, AnimRole::Emphasis)).sum();
         assert!(emphasis <= 1, "{name} : {emphasis} emphases");
+
+        // Rien sous 42 px : lisible sur un téléphone.
+        let mut sizes = Vec::new();
+        collect_sizes(example, &mut sizes);
+        assert!(sizes.iter().all(|s| *s >= 42.0), "{name} : {sizes:?}");
     }
 }
 
@@ -701,4 +706,18 @@ fn parts_move_with_their_object() {
     };
     assert_eq!(seen(0), [(true, false), (false, true)]);
     assert_eq!(seen(180), [(false, true), (true, false)]);
+}
+
+/// Tailles de texte données dans une description.
+fn collect_sizes(value: &Value, sizes: &mut Vec<f64>) {
+    match value {
+        Value::Object(object) => {
+            if let Some(size) = object.get("size").and_then(Value::as_f64) {
+                sizes.push(size);
+            }
+            object.values().for_each(|v| collect_sizes(v, sizes));
+        }
+        Value::Array(items) => items.iter().for_each(|v| collect_sizes(v, sizes)),
+        _ => {}
+    }
 }

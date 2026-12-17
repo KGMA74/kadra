@@ -97,6 +97,40 @@
       />
     </label>
 
+    <section class="review" [attr.aria-label]="'Vérification du montage' | t">
+      <button class="btn" [disabled]="reviewing()" (click)="check()">
+        {{ (reviewing() ? 'Vérification…' : 'Vérifier le montage') | t }}
+      </button>
+
+      @if (review(); as r) {
+        <p class="score" [class.ok]="r.errors.length === 0">
+          {{ 'Note : {score}/100' | t: { score: r.score } }}
+          @if (r.errors.length === 0 && r.warnings.length === 0) {
+            · {{ 'rien à redire' | t }}
+          }
+        </p>
+
+        <ul class="issues">
+          @for (issue of r.errors; track $index) {
+            <li class="issue error-issue">
+              <button class="link" [title]="issue.message" (click)="show(issue)">
+                {{ labels[issue.code] | t }}
+              </button>
+              <span class="muted num">{{ span(issue) }}</span>
+            </li>
+          }
+          @for (issue of r.warnings; track $index) {
+            <li class="issue">
+              <button class="link" [title]="issue.message" (click)="show(issue)">
+                {{ labels[issue.code] | t }}
+              </button>
+              <span class="muted num">{{ span(issue) }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
     <div class="actions">
       <button class="btn ghost publish" (click)="store.dialog.set('publish')">
         {{ 'Titre, description et hashtags…' | t }}

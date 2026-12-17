@@ -12,6 +12,7 @@ use kadra_core::{
     jobs::Job,
     model::{MediaItem, TextStyle},
     render::{mix::MixReport, room::Room, ExportOptions, Quality},
+    review::Report,
     speech::CaptionLimits,
     synth::Sound,
     template::{self, Lang, TemplateInfo},
@@ -112,6 +113,12 @@ pub async fn delete_media(app: State<'_, App>, id: Uuid) -> Reply<EditOutcome> {
 #[tauri::command]
 pub async fn analyze_mix(app: State<'_, App>) -> Reply<MixReport> {
     Ok(app.engine.analyze_mix().await?)
+}
+
+/// Vérification du montage avant l'export.
+#[tauri::command]
+pub async fn review_edit(app: State<'_, App>) -> Reply<Report> {
+    Ok(app.engine.review_edit().await?)
 }
 
 /// Message pour Claude ; la réponse arrive en événements `chat-event`.

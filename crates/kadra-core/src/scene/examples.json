@@ -54,14 +54,14 @@
    { "id": "uses", "children": [
      { "type": "card", "size": "large", "scale": 0.7, "y": 0.22 },
      { "layout": "grid", "cols": 2, "gap": 150, "y": 0.43, "children": [
-       { "type": "chip", "text": "Netflix", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Netflix", "offset": -0.1 } },
-       { "type": "chip", "text": "Spotify", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Spotify", "offset": -0.1 } },
-       { "type": "chip", "text": "AliExpress", "ok": true, "size": 38, "anim": "pop", "at": { "word": "AliExpress", "offset": -0.1 } },
-       { "type": "chip", "text": "Amazon", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Amazon", "offset": -0.1 } },
-       { "type": "chip", "text": "Canva", "ok": true, "size": 38, "anim": "pop", "at": { "word": "Canva", "offset": -0.1 } },
-       { "type": "chip", "text": "ChatGPT", "ok": true, "size": 38, "anim": "pop", "at": { "word": "ChatGPT", "offset": -0.1 } }
+       { "type": "chip", "text": "Netflix", "ok": true, "size": 42, "anim": "pop", "at": { "word": "Netflix", "offset": -0.1 } },
+       { "type": "chip", "text": "Spotify", "ok": true, "size": 42, "anim": "pop", "at": { "word": "Spotify", "offset": -0.1 } },
+       { "type": "chip", "text": "AliExpress", "ok": true, "size": 42, "anim": "pop", "at": { "word": "AliExpress", "offset": -0.1 } },
+       { "type": "chip", "text": "Amazon", "ok": true, "size": 42, "anim": "pop", "at": { "word": "Amazon", "offset": -0.1 } },
+       { "type": "chip", "text": "Canva", "ok": true, "size": 42, "anim": "pop", "at": { "word": "Canva", "offset": -0.1 } },
+       { "type": "chip", "text": "ChatGPT", "ok": true, "size": 42, "anim": "pop", "at": { "word": "ChatGPT", "offset": -0.1 } }
      ]},
-     { "type": "chip", "text": "Pubs Facebook", "ok": true, "size": 38, "anim": "pop", "y": 0.66, "at": { "word": "pubs", "offset": -0.1 } }
+     { "type": "chip", "text": "Pubs Facebook", "ok": true, "size": 42, "anim": "pop", "y": 0.66, "at": { "word": "pubs", "offset": -0.1 } }
    ]},
    { "id": "control", "children": [
      { "type": "phone", "y": 0.42, "scale": 0.9, "screens": [ { "content": [

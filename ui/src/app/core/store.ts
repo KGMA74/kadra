@@ -492,6 +492,10 @@ export class EditorStore {
     return this.attempt(() => this.backend.analyzeMix());
   }
 
+  reviewEdit() {
+    return this.attempt(() => this.backend.reviewEdit());
+  }
+
   async lowerMusic(db: number): Promise<void> {
     await this.editAll(lowerMusic(this.tracks(), db), t('Baisser la musique de {db} dB', { db }));
   }

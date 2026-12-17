@@ -290,12 +290,13 @@ fn video_args(project: &Project, project_dir: &Path, plan: &Plan) -> Result<Vec<
     Ok(args)
 }
 
-/// Gain, en dB, qui amène le montage au volume visé. Absent s'il est silencieux.
-async fn measure_gain(
+/// Son du montage tel que l'export le mélange, avant sa mise au volume. Absent s'il est
+/// muet.
+pub async fn measure_loudness(
     ffmpeg: &Ffmpeg,
     project: &Project,
     project_dir: &Path,
-) -> Result<Option<f64>> {
+) -> Result<Option<analysis::Loudness>> {
     let Some(plan) = graph::sound(project)? else {
         return Ok(None);
     };
@@ -307,7 +308,17 @@ async fn measure_gain(
     args.extend(["-map", "[aout]", "-f", "null", "-"].map(OsString::from));
 
     let log = ffmpeg.run(args).await?;
-    let measured = analysis::parse_loudness(&log)
+    Ok(analysis::parse_loudness(&log))
+}
+
+/// Gain, en dB, qui amène le montage au volume visé. Absent s'il est silencieux.
+async fn measure_gain(
+    ffmpeg: &Ffmpeg,
+    project: &Project,
+    project_dir: &Path,
+) -> Result<Option<f64>> {
+    let measured = measure_loudness(ffmpeg, project, project_dir)
+        .await?
         .map(|l| l.integrated_lufs)
         .filter(|lufs| *lufs > SILENCE_LUFS);
 

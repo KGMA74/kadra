@@ -37,3 +37,51 @@ progress {
 .actions .publish {
   margin-right: auto;
 }
+
+.review {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+
+.score {
+  margin-top: 8px;
+  color: var(--danger);
+}
+
+.score.ok {
+  color: var(--text);
+}
+
+.issues {
+  max-height: 160px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.issue {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.issue .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue .link:hover {
+  text-decoration: underline;
+}
+
+.error-issue .link::before {
+  content: '● ';
+  color: var(--danger);
+}
