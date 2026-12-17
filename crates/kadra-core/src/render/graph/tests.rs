@@ -48,9 +48,10 @@ fn sound_alone_is_measured_then_amplified() {
     assert!(plan.graph.ends_with("loudnorm=print_format=json[aout]"));
 
     let plan = timeline_with_gain(&sample(), (1080, 1920), Some(3.5)).unwrap();
-    assert!(plan
-        .graph
-        .contains("volume=3.50dB,alimiter=limit=0.89:level=false[aout]"));
+    // Limité suréchantillonné, pour tenir la crête vraie sous −1 dBTP.
+    assert!(plan.graph.contains(
+        "volume=3.50dB,aresample=192000,alimiter=limit=0.75:level=false,aresample=48000[aout]"
+    ));
 
     let mut silent = sample();
     silent.tracks.iter_mut().for_each(|t| t.muted = true);

@@ -107,7 +107,10 @@ impl Screen {
                     TrackKind::Video if !track.hidden => {
                         screen.moments.extend([clip.start, clip.end()]);
 
-                        if clip.framing.is_animated() {
+                        let main = track.role == TrackRole::Main;
+                        let pushed = inputs.project.finish.as_ref();
+                        let pushed = pushed.is_some_and(|f| f.pushes(inputs.project, main, clip));
+                        if clip.framing.is_animated() || pushed {
                             screen.moving.push((clip.start, clip.end()));
                         }
 

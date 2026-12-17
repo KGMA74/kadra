@@ -5,8 +5,8 @@ use std::f64::consts::PI;
 
 use super::Builder;
 use crate::model::{
-    finish::{PUNCH, PUNCH_DOWN, PUNCH_UP, PUSH_IN, PUSH_MIN},
-    Clip, Property,
+    finish::{PUNCH, PUNCH_DOWN, PUNCH_UP, PUSH_IN},
+    Clip,
 };
 
 impl Builder<'_> {
@@ -20,11 +20,7 @@ impl Builder<'_> {
         }
 
         let length = clip.end() - clip.start;
-        let moved = clip
-            .keyframes
-            .iter()
-            .any(|k| k.property != Property::Volume);
-        let push = finish.push_in && length > PUSH_MIN && !moved;
+        let push = finish.pushes(self.project, self.main, clip);
 
         if let Some(local) = at {
             let push = if push { PUSH_IN * local / length } else { 0.0 };

@@ -8,6 +8,12 @@ use crate::{
 
 const SAMPLE_RATE: u64 = 48_000;
 
+/// Fréquence du limiteur d'export : 4 fois, pour voir les crêtes entre deux échantillons.
+const OVERSAMPLED: u64 = SAMPLE_RATE * 4;
+
+/// −2,5 dBFS : l'AAC ajoute jusqu'à 1 dB entre les échantillons (mesuré sur 8 projets).
+const TRUE_PEAK_CEILING: f64 = 0.75;
+
 /// Ce que le compresseur laisse de la musique sous une voix normale.
 const SQUASHED: f64 = 0.08;
 
@@ -199,7 +205,15 @@ impl Builder<'_> {
             .gain
             .map_or(String::new(), |gain| format!("volume={gain:.2}dB,"));
 
-        let limit = if self.gain.is_some() { 0.89 } else { 0.95 };
+        // À l'export, la crête vraie (entre les échantillons, puis après l'AAC) doit rester sous
+        // −1 dBTP : on limite à −2,5 dBFS sur un signal suréchantillonné 4 fois.
+        let limiter = match self.gain {
+            Some(_) => format!(
+                "aresample={OVERSAMPLED},alimiter=limit={TRUE_PEAK_CEILING}:level=false,\
+                 aresample={SAMPLE_RATE}"
+            ),
+            None => "alimiter=limit=0.95:level=false".to_owned(),
+        };
         let measure = if self.measure {
             ",loudnorm=print_format=json"
         } else {
@@ -207,9 +221,8 @@ impl Builder<'_> {
         };
 
         let mix = amix(&buses);
-        self.chains.push(format!(
-            "{mix}{gain}alimiter=limit={limit}:level=false{measure}[aout]"
-        ));
+        self.chains
+            .push(format!("{mix}{gain}{limiter}{measure}[aout]"));
     }
 
     /// Mixe des clips, complétés par du silence jusqu'à la fin.

@@ -1008,6 +1008,7 @@ async fn the_finish_adds_whooshes_well_under_the_voice() {
     assert_eq!(sfx.clips.len(), 1);
     assert!((sfx.clips[0].start - 0.1).abs() < 1e-9);
     assert_eq!(sfx.clips[0].volume_db, -20.0);
+    assert_eq!(sfx.clips[0].fade_in, 0.0, "pas rogné : pas de fondu");
 
     // Refaire ne double pas les whooshs ; l'enlever les retire.
     h.ok("set_project", json!({ "finish": true })).await;

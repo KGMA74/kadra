@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Project, TrackKind};
+use super::{Clip, Project, Property, TrackKind};
 use crate::{Error, Result};
 
 /// Grossissement d'un plan long au fil du plan.
@@ -26,6 +26,9 @@ pub const WHOOSH_DB: f64 = -20.0;
 
 /// Le whoosh de `synth` dure 1 s et culmine à mi-course : il part 0,5 s avant la coupe.
 pub const WHOOSH_LEAD: f64 = 0.5;
+
+/// Fondu d'un whoosh rogné au début de la vidéo.
+pub const WHOOSH_FADE: f64 = 0.05;
 
 /// Nom de la piste des whooshs, refaite à chaque fois.
 pub const SFX_TRACK: &str = "SFX";
@@ -85,6 +88,25 @@ impl Finish {
         }
 
         Ok(())
+    }
+
+    /// Le clip grossit au fil du plan : un plan long d'une piste principale (`main`), sans
+    /// images clés de cadre, qui n'est ni une scène ni posé par-dessus.
+    pub fn pushes(&self, project: &Project, main: bool, clip: &Clip) -> bool {
+        let Some(media) = clip.media_id.and_then(|id| project.media(id).ok()) else {
+            return false;
+        };
+        let moved = clip
+            .keyframes
+            .iter()
+            .any(|k| k.property != Property::Volume);
+
+        self.push_in
+            && main
+            && media.scene.is_none()
+            && !clip.is_floating()
+            && !moved
+            && clip.end() - clip.start > PUSH_MIN
     }
 
     /// Grossissement dû aux coups de zoom, `time` secondes après le début de la timeline.

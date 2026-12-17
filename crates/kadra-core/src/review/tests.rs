@@ -230,6 +230,14 @@ fn pace_of_the_edit() {
     p.tracks[1].clips[0].framing.zoom_end = 1.04;
     assert!(!codes(&p).contains(&IssueCode::StaticShot));
 
+    // Le push-in de la finition aussi, sur une piste principale.
+    p.tracks[1].clips[0].framing.zoom_end = 1.0;
+    p.finish = Some(crate::model::Finish::default());
+    assert_eq!(p.tracks[1].role, crate::model::TrackRole::Main);
+    assert!(!codes(&p).contains(&IssueCode::StaticShot));
+    p.finish.as_mut().unwrap().push_in = false;
+    assert!(codes(&p).contains(&IssueCode::StaticShot));
+
     let mut p = clean();
     p.tracks[0].clips[0].start = 2.0;
     assert_eq!(codes(&p), [IssueCode::SlowHook]);

@@ -220,6 +220,14 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Whooshs à −20 dB sur une piste « SFX », à chaque transition et entrée de scène, refaits à chaque `set_project finish` ; la voix reste au moins 12 dB au-dessus (`analyze_mix`)
 - [ ] Réglage de la finition dans l'interface (aujourd'hui : `set_project` seulement)
 - [ ] Refaire les whooshs tout seuls quand les coupes changent
+- [x] `review_edit` compte le push-in de la finition comme du mouvement ; un whoosh rogné au début a un fondu
+- [ ] Le grain et le vignettage passent aussi sur les textes : un texte sombre en bas de l'image perd du contraste
+
+### Acceptation
+- [x] Crête vraie sous −1 dBTP : limiteur d'export suréchantillonné 4 fois, à −2,5 dBFS (l'AAC ajoute jusqu'à 1 dB entre les échantillons)
+- [x] Banc `tests/acceptance.rs` (ignoré, `KADRA_ACCEPT`) : 8 projets réels exportés à −14,1 … −14,8 LUFS et −1,2 … −2,3 dBTP, avec ou sans finition
+- [ ] 0 erreur de `review_edit` sur ces projets : les erreurs restantes viennent de leur montage (sous-titres sous les boutons, musique trop forte sous la voix)
+- [ ] warilink-25s : trois scènes de 3,6 à 14 s jugées « plans fixes » par `review_edit` ; à examiner (scènes animées, ou juste trop longues ?)
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

@@ -6,7 +6,7 @@ use super::*;
 use crate::{
     intent::EditIntent,
     model::{
-        finish::{whoosh_times, SFX_TRACK, WHOOSH_DB, WHOOSH_LEAD},
+        finish::{whoosh_times, SFX_TRACK, WHOOSH_DB, WHOOSH_FADE, WHOOSH_LEAD},
         Clip, MediaItem, Track, TrackKind,
     },
     synth::{Effect, Sound},
@@ -71,6 +71,10 @@ impl Engine {
                 let skipped = start - (time - WHOOSH_LEAD);
                 let mut clip = Clip::of_media(media.id, start, skipped, media.duration);
                 clip.volume_db = WHOOSH_DB;
+                // Rogné, il démarre au milieu du son : un fondu évite le clic.
+                if skipped > 0.0 {
+                    clip.fade_in = WHOOSH_FADE;
+                }
 
                 actions.push(json!({ "type": "insert_clip", "clip": clip,
                                      "track_id": track_id, "start": start }));
