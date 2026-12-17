@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 
 use super::{
     catalogue::{ANIMS, COMMON, PRIMITIVES, SCENE, SOLIDS},
+    presets::{self, PRESETS},
     Anim, Background, Element, Files, Scene, Theme, FADE_OUT, MAX_DEPTH,
 };
 use crate::{Error, Result};
@@ -171,6 +172,17 @@ fn tidy(value: &mut Value, depth: usize) -> Result<()> {
             )))
         }
     };
+
+    // Un gabarit devient un groupe d'éléments simples, lu ensuite comme les autres.
+    if let Some((_, _, settings)) = PRESETS.iter().find(|(name, ..)| *name == kind) {
+        let known = |key: &str| key == "type" || is_listed(settings, key) || is_listed(COMMON, key);
+        check_keys(fields, &kind, known, || {
+            format!("{}, {}", names(settings), names(COMMON))
+        })?;
+        presets::unfold(&kind, fields)?;
+        return tidy(value, depth);
+    }
+
     let Some((_, _, settings)) = PRIMITIVES.iter().find(|(name, ..)| *name == kind) else {
         return Err(Error::invalid(format!(
             "type d'élément inconnu : {kind} (possibles : {})",
@@ -475,7 +487,11 @@ fn names(list: &[(&str, &str)]) -> String {
 }
 
 fn kinds() -> String {
-    let names: Vec<&str> = PRIMITIVES.iter().map(|(name, ..)| *name).collect();
+    let names: Vec<&str> = PRIMITIVES
+        .iter()
+        .chain(PRESETS)
+        .map(|(name, ..)| *name)
+        .collect();
     names.join(", ")
 }
 

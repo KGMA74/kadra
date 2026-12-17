@@ -73,7 +73,7 @@ fn placed(value: serde_json::Value, start: f64, end: f64) -> PlacedScene {
         end,
         name: "test".into(),
         scene,
-        value,
+        value: crate::scene::unfolded(&value),
     }
 }
 
@@ -356,4 +356,32 @@ fn report_of_the_sample_project() {
     }
 
     insta::assert_snapshot!(serde_json::to_string_pretty(&report).unwrap());
+}
+
+#[test]
+fn a_project_made_of_presets_has_no_errors() {
+    let presets = [
+        json!({ "type": "title_reveal", "title": "Three habits", "subtitle": "Learned the hard way" }),
+        json!({ "type": "lower_third", "name": "Awa Traoré", "role": "Motion designer" }),
+        json!({ "type": "stat_counter", "value": 87, "suffix": " %", "label": "watch to the end" }),
+        json!({ "type": "list_build", "title": "Before you post", "items": ["Cut", "Check"] }),
+        json!({ "type": "quote_card", "quote": "Less, but better.", "author": "Dieter Rams" }),
+        json!({ "type": "compare", "left": { "title": "Before", "items": ["12 h"] },
+                "right": { "title": "After", "items": ["2 h"] } }),
+        json!({ "type": "cta_end", "text": "Follow for more", "button": "Follow" }),
+    ];
+    let scenes: Vec<PlacedScene> = presets
+        .into_iter()
+        .enumerate()
+        .map(|(i, preset)| {
+            let start = 3.0 * i as f64;
+            placed(json!({ "children": [preset] }), start, start + 3.0)
+        })
+        .collect();
+
+    // Jugés dépliés : leurs textes ont une taille, et aucune n'est sous 42 px.
+    assert!(scenes[0].value["children"][0]["children"][0]["size"].is_number());
+
+    let report = review(&clean(), &scenes, &[], &Measures::default());
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
 }

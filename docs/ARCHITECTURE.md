@@ -102,6 +102,9 @@
   de leurs éléments (`stagger`). Le flou de mouvement mesure ce qui bouge pendant la pose et ne
   mélange plusieurs instants que si ça se voit (plus de 3 px) ; les objets en volume gardent leur
   propre flou.
+- **Gabarits** (`scene/presets.rs`) : un gabarit se déplie en groupe d'éléments simples à la
+  lecture de la scène ; les réglages de tout élément restent sur le groupe. `review_edit` juge
+  la scène dépliée (`scene::unfolded`), donc avec les vraies tailles de texte.
 - **Vérification** (`review.rs`, `engine/review.rs`) : `review_edit` juge le montage sur ce que
   les skills demandent et que du code peut contrôler. Les contrôles sont purs ; le moteur
   leur fournit les scènes relues depuis leur description, les mots de la voix, le mixage, le

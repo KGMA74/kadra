@@ -1140,7 +1140,9 @@ impl KadraServer {
         description = "What create_scene can draw: elements (text, card, phone, chip, button, \
                        counter, chart bars, pictures…), 3D shapes to assemble or compute \
                        yourself (box, sphere, sweep along a path, extruded SVG, raw mesh…), \
-                       their settings, animations, themes, saved themes. \
+                       their settings, animations, themes, saved themes, and presets: \
+                       ready-made title_reveal, lower_third, stat_counter, list_build, \
+                       quote_card, compare and cta_end, sized and timed by the skills. \
                        Read it once before composing a scene.",
         annotations(
             read_only_hint = true,

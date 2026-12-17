@@ -4,6 +4,8 @@
 
 use serde_json::{json, Map, Value};
 
+use super::presets::PRESETS;
+
 /// Éléments en volume, les seuls que contiennent `scene3d` et `object`.
 pub(super) const SOLIDS: [&str; 15] = [
     "card3d",
@@ -95,7 +97,7 @@ pub(super) const COMMON: &[(&str, &str)] = &[
     (
         "animate",
         "keyframes: [{property: x|y|scale|rotation|opacity|progress, keyframes: [{time, \
-         value, easing: linear|ease|hold}]}]",
+         value, easing: linear|ease|hold|expo_out|{cubic_bezier: [x1, y1, x2, y2]}}]}]",
     ),
     (
         "transform3d",
@@ -651,6 +653,15 @@ pub fn catalogue() -> Value {
         })
         .collect();
 
+    let presets: Map<String, Value> = PRESETS
+        .iter()
+        .map(|(name, role, settings)| {
+            let mut entry = json!({ "role": role });
+            entry["settings"] = list(settings);
+            (name.to_string(), entry)
+        })
+        .collect();
+
     json!({
         "sizes": "2 or less: fraction of the frame width; above: pixels of a frame whose short \
                   side is 1080",
@@ -659,6 +670,7 @@ pub fn catalogue() -> Value {
         "anims": list(ANIMS),
         "anim_settings": ANIM_SETTINGS,
         "primitives": primitives,
+        "presets": presets,
         "theme": {
             "name": "saves the theme: give just this name next time",
             "brand": "written on cards and phones, default: name",

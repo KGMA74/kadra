@@ -212,7 +212,8 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Glissé de 100 px par défaut, comme le veut le skill motion (40 à 120)
 
 ### Presets
-- [ ] `title_reveal`, `lower_third`, `stat_counter`, `list_build`, `quote_card`, `compare`, `cta_end`
+- [x] Gabarits `title_reveal`, `lower_third`, `stat_counter`, `list_build`, `quote_card`, `compare`, `cta_end`, listés par `list_primitives` sous `presets`
+- [x] Chacun tient dans les zones sûres en 9:16 et en 16:9 (tracé en instantané) ; un montage fait de gabarits n'a aucune erreur de `review_edit`, qui les juge dépliés
 
 ### Finition
 - [ ] Push-in, punch-in, grain, vignettage, whooshs sur une piste « SFX »

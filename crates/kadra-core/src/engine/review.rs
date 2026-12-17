@@ -126,7 +126,7 @@ impl Engine {
                     end: clip.end(),
                     name: recipe.name,
                     scene,
-                    value: recipe.scene,
+                    value: crate::scene::unfolded(&recipe.scene),
                 })
             })
             .collect()
