@@ -25,6 +25,7 @@ import { SoundDialog } from './sound-dialog';
 import { Timeline } from './timeline';
 import { TopBar } from './top-bar';
 import { ChatPanel } from './chat-panel';
+import { SkillsPanel } from './skills-panel';
 import { TranscribeDialog } from './transcribe-dialog';
 import { TranscriptPanel } from './transcript-panel';
 import { engineText, T } from './core/i18n';
@@ -55,6 +56,7 @@ import { engineText, T } from './core/i18n';
     TranscribeDialog,
     TranscriptPanel,
     ChatPanel,
+    SkillsPanel,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -77,7 +79,7 @@ export class App {
   protected readonly fileName = fileName;
 
   /** Panneau affiché à côté des médias. */
-  protected readonly panel = signal<'clip' | 'text' | 'mcp' | 'chat'>('clip');
+  protected readonly panel = signal<'clip' | 'text' | 'mcp' | 'skills' | 'chat'>('clip');
 
   protected readonly ratio = computed(() => {
     const p = this.store.project();

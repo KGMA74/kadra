@@ -6,6 +6,7 @@ mod commands;
 mod events;
 mod mcp;
 mod settings;
+mod skills;
 mod splash;
 mod update;
 
@@ -122,6 +123,12 @@ fn main() {
             commands::delete_media,
             commands::analyze_mix,
             commands::review_edit,
+            skills::skill_proposals,
+            skills::measure_skill_proposal,
+            skills::accept_skill_proposal,
+            skills::refuse_skill_proposal,
+            skills::export_skills,
+            skills::open_bench,
             commands::redo_captions,
             commands::caption_styles,
             commands::save_caption_style,

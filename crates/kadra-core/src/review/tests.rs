@@ -38,6 +38,7 @@ fn clean() -> Project {
 fn review(p: &Project, scenes: &[PlacedScene], words: &[Word], measures: &Measures) -> Report {
     check(&Inputs {
         project: p,
+        limits: &Limits::default(),
         scenes,
         words,
         measures,

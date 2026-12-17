@@ -2,42 +2,11 @@ use super::*;
 
 const LEVELS: [&str; 3] = ["standard", "reference", "heuristic"];
 
-/// Identifiants du tableau de SOURCES.md, avec leur niveau maximal.
-fn sources() -> Vec<(String, String)> {
-    SOURCES
-        .lines()
-        .filter_map(|line| {
-            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-            let id = cells.get(1)?.strip_prefix('`')?.strip_suffix('`')?;
-            let level = cells.get(cells.len().checked_sub(2)?)?;
-            Some((id.to_string(), level.to_string()))
-        })
-        .filter(|(_, level)| LEVELS.contains(&level.as_str()))
-        .collect()
-}
-
 fn rank(level: &str) -> usize {
     LEVELS
         .iter()
         .position(|l| *l == level)
         .unwrap_or(usize::MAX)
-}
-
-/// Lignes de règle de la section « Rules » : puces ou étapes numérotées.
-fn rules(text: &str) -> Vec<&str> {
-    let section = text.split("## Rules").nth(1).unwrap_or_default();
-    let section = section.split("\n## ").next().unwrap_or_default();
-
-    section
-        .lines()
-        .map(str::trim)
-        .filter(|line| {
-            line.starts_with("- ")
-                || line
-                    .split_once(". ")
-                    .is_some_and(|(n, _)| n.parse::<u32>().is_ok())
-        })
-        .collect()
 }
 
 #[test]
@@ -55,7 +24,7 @@ fn every_skill_has_a_header() {
 
 #[test]
 fn every_cited_source_exists() {
-    let known = sources();
+    let known = sources_table();
     assert!(known.len() >= 14, "{known:?}");
 
     for (name, text) in SKILLS {
@@ -70,7 +39,7 @@ fn every_cited_source_exists() {
             assert!(known.iter().any(|(k, _)| k == id), "{name} : {id}");
         }
 
-        for rule in rules(text) {
+        for rule in rules_of(text) {
             let tag = rule
                 .rsplit_once('[')
                 .and_then(|(_, tag)| tag.strip_suffix(']'))
@@ -89,7 +58,7 @@ fn every_cited_source_exists() {
 #[test]
 fn every_skill_has_rules() {
     for (name, text) in SKILLS {
-        assert!(rules(text).len() >= 5, "{name}");
+        assert!(rules_of(text).len() >= 5, "{name}");
     }
 }
 

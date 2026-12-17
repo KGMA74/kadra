@@ -376,6 +376,37 @@ export interface ReviewReport {
   warnings: ReviewIssue[];
 }
 
+/** Changement d'un skill proposé par Claude. Les règles sont en anglais, comme les skills. */
+export interface SkillProposal {
+  id: number;
+  date: string;
+  skill: string;
+  /** Vide : une règle ajoutée. */
+  rule: string;
+  /** Vide : la règle est retirée. */
+  change: string;
+  reason: string;
+  evidence: string;
+  limit?: string;
+  status: 'pending' | 'accepted' | 'refused' | 'exported';
+  decision: string;
+}
+
+/** Note d'un projet du banc d'essai. */
+export interface BenchScore {
+  name: string;
+  score: number;
+  errors: number;
+  warnings: number;
+}
+
+export interface Bench {
+  before: BenchScore[];
+  after: BenchScore[];
+  /** La proposition change un seuil de la vérification. */
+  changes_limits: boolean;
+}
+
 /** Style de sous-titres gardé d'un projet à l'autre. */
 export interface SavedStyle {
   name: string;

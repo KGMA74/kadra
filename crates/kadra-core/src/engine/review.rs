@@ -8,6 +8,22 @@ use crate::{
     scene::{Scene, Voice},
 };
 
+/// Projets de référence, dans le dossier de données : on y mesure une règle avant de la
+/// changer.
+pub const BENCH_DIR: &str = "bench";
+
+/// Seuils affinés par l'utilisateur, à côté des skills qu'il a surchargés.
+pub const LIMITS_FILE: &str = "skills/limits.json";
+
+/// Note d'un projet du banc d'essai.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BenchScore {
+    pub name: String,
+    pub score: u32,
+    pub errors: usize,
+    pub warnings: usize,
+}
+
 /// Images rendues pour mesurer le fond des textes : au-delà, la vérification traîne.
 const MAX_BACKDROPS: usize = 8;
 
@@ -34,10 +50,59 @@ impl Engine {
 
         Ok(review::check(&review::Inputs {
             project: &project,
+            limits: &self.review_limits(),
             scenes: &scenes,
             words: &words,
             measures: &measures,
         }))
+    }
+
+    /// Seuils en vigueur : ceux de l'utilisateur, sinon ceux des skills livrés.
+    pub fn review_limits(&self) -> review::Limits {
+        let file = self.data_dir().map(|dir| dir.join(LIMITS_FILE));
+        let json = file.and_then(|file| std::fs::read(file).ok());
+
+        json.and_then(|json| serde_json::from_slice(&json).ok())
+            .unwrap_or_default()
+    }
+
+    /// Note chaque projet du banc d'essai avec ces seuils, sans rien rendre : scènes, textes et
+    /// rythme seulement. Un dossier illisible est passé.
+    pub fn bench(&self, limits: &review::Limits) -> Result<Vec<BenchScore>> {
+        let Some(dir) = self.data_dir().map(|dir| dir.join(BENCH_DIR)) else {
+            return Ok(Vec::new());
+        };
+
+        let mut folders: Vec<PathBuf> = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries.flatten().map(|e| e.path()).collect(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        folders.sort();
+
+        let scores = folders.iter().filter_map(|folder| {
+            let project = storage::load(folder).ok()?;
+            let words = speech::timeline_words(&project, |id| {
+                super::words::transcript_of(folder, &project, id)
+            });
+            let scenes = self.placed_scenes(&project, &words);
+            let report = review::check(&review::Inputs {
+                project: &project,
+                limits,
+                scenes: &scenes,
+                words: &words,
+                measures: &Measures::default(),
+            });
+
+            Some(BenchScore {
+                name: file_name(folder),
+                score: report.score,
+                errors: report.errors.len(),
+                warnings: report.warnings.len(),
+            })
+        });
+
+        Ok(scores.collect())
     }
 
     /// Scènes posées dont Kadra a gardé la description, calées sur la voix comme au dessin.

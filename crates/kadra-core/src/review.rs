@@ -160,6 +160,43 @@ pub struct PlacedScene {
     pub value: Value,
 }
 
+/// Seuils des contrôles qu'un skill peut affiner : chacun vient d'une règle et de sa source.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    /// Plus petit texte, en pixels pour 1080 de large (typo-color).
+    pub min_text_px: f64,
+    /// Bas de la zone sûre, en fraction de la hauteur (typo-color).
+    pub safe_bottom: f64,
+    /// Droite de la zone sûre, en fraction de la largeur (typo-color).
+    pub safe_right: f64,
+    /// Familles de polices dans la vidéo (typo-color).
+    pub max_families: usize,
+    /// Couleurs saturées hors thème (typo-color).
+    pub max_accents: usize,
+    /// Plan figé au-delà, en secondes (direction).
+    pub static_shot_s: f64,
+    /// L'accroche arrive avant, en secondes (direction).
+    pub hook_s: f64,
+    /// Silence de la voix sans action au-delà, en secondes (direction).
+    pub dead_time_s: f64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            min_text_px: 42.0,
+            safe_bottom: 0.80,
+            safe_right: 0.88,
+            max_families: 2,
+            max_accents: 2,
+            static_shot_s: 3.0,
+            hook_s: 1.5,
+            dead_time_s: 0.6,
+        }
+    }
+}
+
 /// Ce qui se mesure en rendant le montage.
 #[derive(Default)]
 pub struct Measures {
@@ -174,6 +211,7 @@ pub struct Measures {
 
 pub struct Inputs<'a> {
     pub project: &'a Project,
+    pub limits: &'a Limits,
     pub scenes: &'a [PlacedScene],
 
     /// Mots de la voix, en temps de la timeline.

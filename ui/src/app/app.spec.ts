@@ -219,6 +219,33 @@ class FakeBackend {
   mix: MixReport = { step: 1, masked: [] };
   analyzeMix = () => Promise.resolve(this.mix);
 
+  readonly accepted: [number, string][] = [];
+  skillProposals = () =>
+    Promise.resolve([
+      {
+        id: 1,
+        date: '2026-12-17',
+        skill: 'typo-color',
+        rule: 'Nothing under 42 px',
+        change: 'Nothing under 48 px. [BRINGHURST · heuristic]',
+        reason: 'Labels too small',
+        evidence: '',
+        limit: 'min_text_px=48',
+        status: 'pending' as const,
+        decision: '',
+      },
+    ]);
+  measureSkillProposal = () =>
+    Promise.resolve({
+      before: [{ name: 'démo', score: 92, errors: 0, warnings: 2 }],
+      after: [{ name: 'démo', score: 80, errors: 1, warnings: 2 }],
+      changes_limits: true,
+    });
+  acceptSkillProposal = (id: number, bench: string) => {
+    this.accepted.push([id, bench]);
+    return this.skillProposals().then((list) => list[0]);
+  };
+
   reviewEdit = () =>
     Promise.resolve({
       score: 84,
@@ -595,6 +622,27 @@ describe('App', () => {
 
     expect(backend.exports[0].bitrate_mbps).toBeUndefined();
     expect(backend.exports[1].bitrate_mbps).toBe(8);
+  });
+
+  it('mesure une règle proposée par Claude sur le banc d’essai avant de l’accepter', async () => {
+    const tab = [...element.querySelectorAll<HTMLButtonElement>('[role=tab]')].find((b) =>
+      b.textContent?.includes('Skills'),
+    );
+    tab?.click();
+    await settle();
+
+    const panel = element.querySelector('k-skills-panel') as HTMLElement;
+    expect(panel.textContent).toContain('Nothing under 48 px');
+    const accept = panel.querySelector<HTMLButtonElement>('.actions .primary');
+    expect(accept?.disabled).toBe(true);
+
+    panel.querySelector<HTMLButtonElement>('.actions .btn')?.click();
+    await settle();
+    expect(panel.querySelector('.bench')?.textContent).toContain('80');
+
+    accept?.click();
+    await settle();
+    expect(backend.accepted).toEqual([[1, 'démo 92 → 80']]);
   });
 
   it('vérifie le montage avant l’export et mène au passage en cause', async () => {

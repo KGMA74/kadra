@@ -17,6 +17,8 @@ import {
   McpInfo,
   MixReport,
   ReviewReport,
+  SkillProposal,
+  Bench,
   UpdateInfo,
   Rewording,
   SavedStyle,
@@ -82,6 +84,14 @@ export class Backend {
   deleteMedia = (id: string) => invoke<EditOutcome>('delete_media', { id });
   analyzeMix = () => invoke<MixReport>('analyze_mix');
   reviewEdit = () => invoke<ReviewReport>('review_edit');
+  skillProposals = () => invoke<SkillProposal[]>('skill_proposals');
+  measureSkillProposal = (id: number) => invoke<Bench>('measure_skill_proposal', { id });
+  acceptSkillProposal = (id: number, bench: string) =>
+    invoke<SkillProposal>('accept_skill_proposal', { id, bench });
+  refuseSkillProposal = (id: number, reason: string) =>
+    invoke<SkillProposal>('refuse_skill_proposal', { id, reason });
+  exportSkills = () => invoke<string>('export_skills');
+  openBench = () => invoke<void>('open_bench');
   generateSound = (sound: Sound) => invoke<MediaItem>('generate_sound', { sound });
   createScene = (name: string, order: SceneOrder) =>
     invoke<SceneMade>('create_scene', { name, order });

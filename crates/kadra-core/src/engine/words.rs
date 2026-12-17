@@ -304,7 +304,7 @@ fn transcript_file(dir: &Path, media_id: Uuid) -> PathBuf {
 }
 
 /// Paroles d'un média ; à défaut, celles du média dont il est la copie nettoyée.
-fn transcript_of(dir: &Path, project: &Project, media_id: Uuid) -> Option<Transcript> {
+pub(super) fn transcript_of(dir: &Path, project: &Project, media_id: Uuid) -> Option<Transcript> {
     read_transcript(dir, media_id).or_else(|| {
         let original = project.media(media_id).ok()?.cleaned_from?;
         read_transcript(dir, original)

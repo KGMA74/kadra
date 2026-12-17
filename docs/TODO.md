@@ -192,7 +192,11 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Exemples de scènes : une entrée par élément, une emphase par scène
 
 ### Affiner les skills
-- [ ] `propose_skill_change`, onglet « Skills », banc d'essai, acceptation versionnée, export des surcharges
+- [x] `propose_skill_change` : n'écrit que `PROPOSALS.md` ; refuse une règle `standard`, une source inconnue ou un niveau trop haut, et ce que l'utilisateur a déjà refusé
+- [x] Onglet « Skills » : mesure sur le banc d'essai (`<données>/bench/`), avant et après, puis Accepter ou Refuser avec la raison
+- [x] Acceptée : surcharge du skill, version semver, `CHANGELOG.md` avec les notes du banc, seuil de `review_edit` dans `limits.json`
+- [x] Trois changements au plus avant « Exporter mes skills », qui écrit un patch à reverser dans le dépôt
+- [ ] Statistiques de rétention saisies dans `set_publish`, pour faire passer une règle `heuristic` en `reference`
 
 ### `review_edit`
 - [x] `review_edit` : 14 contrôles (scènes, polices, couleurs, taille, zones sûres, contraste mesuré sur l'image, chevauchements, rythme, volume, voix couverte, clics), note sur 100, erreurs et avertissements

@@ -7,13 +7,6 @@ use crate::{
     scene::{AnimKind, At},
 };
 
-/// Plan figé au-delà.
-const STATIC: f64 = 3.0;
-/// L'accroche arrive avant.
-const HOOK: f64 = 1.5;
-/// Silence de la voix au-delà duquel il faut une action à l'écran.
-const DEAD: f64 = 0.6;
-
 /// Animations qui bougent tant que l'élément est là.
 const ONGOING: [AnimKind; 5] = [
     AnimKind::Float,
@@ -30,22 +23,28 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
     }
 
     let screen = Screen::of(inputs);
+    let Limits {
+        static_shot_s,
+        hook_s,
+        dead_time_s,
+        ..
+    } = *inputs.limits;
     let mut issues = Vec::new();
 
-    if !screen.hooked(HOOK) {
+    if !screen.hooked(hook_s) {
         issues.push(
             Issue::new(
                 IssueCode::SlowHook,
                 format!(
-                    "Nothing catches the eye before {HOOK} s: no text, scene or movement. \
+                    "Nothing catches the eye before {hook_s} s: no text, scene or movement. \
                      Put the hook on screen at once (text, scene or punch-in at 0 s)."
                 ),
             )
-            .during(0.0, HOOK.min(duration)),
+            .during(0.0, hook_s.min(duration)),
         );
     }
 
-    for (start, end) in screen.still(duration, STATIC) {
+    for (start, end) in screen.still(duration, static_shot_s) {
         issues.push(
             Issue::new(
                 IssueCode::StaticShot,
@@ -61,7 +60,7 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
 
     for pair in inputs.words.windows(2) {
         let (gap_start, gap_end) = (pair[0].end, pair[1].start);
-        if gap_end - gap_start > DEAD && !screen.acts(gap_start, gap_end) {
+        if gap_end - gap_start > dead_time_s && !screen.acts(gap_start, gap_end) {
             issues.push(
                 Issue::new(
                     IssueCode::DeadTime,

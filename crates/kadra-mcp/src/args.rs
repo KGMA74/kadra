@@ -1098,3 +1098,31 @@ pub struct GetJobArgs {
     /// Wait up to this many seconds for the job to finish, 0 to 25 (default 0).
     pub wait_seconds: Option<f64>,
 }
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProposeSkillChangeArgs {
+    /// direction, motion, typo-color, captions, audio or review.
+    pub skill: String,
+
+    /// The current rule, or enough of its text to find it. Leave empty to add a rule.
+    #[serde(default)]
+    pub rule: String,
+
+    /// The new rule, ending with its source and level from SOURCES.md, e.g.
+    /// "… [CREATOR · heuristic]". Leave empty to remove the rule.
+    #[serde(default)]
+    pub change: String,
+
+    /// What the user rejected or corrected, in their words if possible.
+    pub reason: String,
+
+    /// What shows it: the video, the frame, the user's message, retention figures.
+    #[serde(default)]
+    pub evidence: String,
+
+    /// review_edit threshold changed with the rule, as name=value: min_text_px, safe_bottom,
+    /// safe_right, max_families, max_accents, static_shot_s, hook_s or dead_time_s.
+    #[serde(default)]
+    pub limit: Option<String>,
+}

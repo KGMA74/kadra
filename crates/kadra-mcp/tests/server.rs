@@ -151,6 +151,7 @@ async fn lists_everything_from_the_spec() {
         "edit_batch",
         "analyze_mix",
         "review_edit",
+        "propose_skill_change",
         "save_caption_style",
         "list_caption_styles",
         "apply_caption_style",
@@ -942,4 +943,35 @@ async fn scenes_are_previewed_then_placed() {
     let unknown = json!({ "name": "a", "scene": scene, "themes": "x" });
     let error = h.fails("create_scene", unknown).await;
     assert!(error.contains("themes"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn proposes_a_skill_change_without_touching_the_skill() {
+    let Some(h) = start().await else { return };
+    let data = tempfile::tempdir().unwrap();
+    h.engine
+        .set_styles_file(data.path().join("caption-styles.json"));
+
+    let change = "Titles max 3 lines. [BRINGHURST · reference]";
+    let done = h
+        .ok(
+            "propose_skill_change",
+            json!({"skill": "typo-color", "rule": "Titles max 2 lines", "change": change,
+                   "reason": "The user wanted longer titles"}),
+        )
+        .await;
+    assert_eq!(done["proposal"], 1);
+
+    let proposals = std::fs::read_to_string(data.path().join("skills/PROPOSALS.md")).unwrap();
+    assert!(proposals.contains(change));
+    assert!(!data.path().join("skills/typo-color").exists());
+
+    let refused = h
+        .fails(
+            "propose_skill_change",
+            json!({"skill": "typo-color", "rule": "Text contrast", "change": change,
+                   "reason": "Too strict"}),
+        )
+        .await;
+    assert!(refused.contains("standard"), "{refused}");
 }

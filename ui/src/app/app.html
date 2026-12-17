@@ -46,6 +46,15 @@
 
         <button
           role="tab"
+          [class.active]="panel() === 'skills'"
+          [attr.aria-selected]="panel() === 'skills'"
+          (click)="panel.set('skills')"
+        >
+          {{ 'Skills' | t }}
+        </button>
+
+        <button
+          role="tab"
           [class.active]="panel() === 'chat'"
           [attr.aria-selected]="panel() === 'chat'"
           (click)="panel.set('chat')"
@@ -60,6 +69,8 @@
         <k-transcript />
       } @else if (panel() === 'mcp') {
         <k-mcp-journal />
+      } @else if (panel() === 'skills') {
+        <k-skills-panel />
       } @else {
         <k-chat />
       }

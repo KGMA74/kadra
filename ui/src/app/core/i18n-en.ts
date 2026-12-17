@@ -367,6 +367,34 @@ export const EN: Record<string, string> = {
   // --- Export -------------------------------------------------------------------
   'Exporter la vidéo': 'Export video',
   'Vérification du montage': 'Edit check',
+  Skills: 'Skills',
+  'Règles de goût que Claude propose de changer': 'Taste rules Claude suggests changing',
+  'Copiez-y des projets de référence : chaque proposition y est mesurée':
+    'Copy reference projects there: each proposal is measured on them',
+  "Banc d'essai": 'Bench',
+  'Écrit un patch des règles acceptées, à reverser dans le dépôt':
+    'Writes a patch of the accepted rules, to bring back into the repository',
+  'Exporter mes skills': 'Export my skills',
+  'En attente': 'Pending',
+  Acceptée: 'Accepted',
+  Refusée: 'Refused',
+  Exportée: 'Exported',
+  Raison: 'Reason',
+  Preuve: 'Evidence',
+  'Seuil de la vérification': 'Check threshold',
+  "Le banc d'essai est vide : copiez-y quelques projets de référence.":
+    'The bench is empty: copy a few reference projects into it.',
+  Avant: 'Before',
+  Après: 'After',
+  'Cette règle ne change aucun seuil de la vérification : les notes restent.':
+    'This rule changes no check threshold: the scores stay the same.',
+  'Pourquoi ? Claude ne la reproposera pas.': 'Why? Claude will not suggest it again.',
+  'Mesure…': 'Measuring…',
+  'Mesurer sur le banc': 'Measure on the bench',
+  'Refuser…': 'Refuse…',
+  "Mesurez d'abord sur le banc d'essai": 'Measure on the bench first',
+  'Quand vous refusez ou corrigez ce que Claude a fait, il peut proposer ici de changer une de ses règles.':
+    'When you refuse or correct what Claude did, it can suggest changing one of its rules here.',
   'Vérifier le montage': 'Check the edit',
   'Vérification…': 'Checking…',
   'Note : {score}/100': 'Score: {score}/100',

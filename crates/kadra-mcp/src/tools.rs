@@ -42,7 +42,8 @@ use uuid::Uuid;
 use crate::{
     args::*,
     compact::{self, scene_made, View},
-    prompts, skills,
+    prompts,
+    skills::{self, proposals},
 };
 
 mod projects;
@@ -544,6 +545,48 @@ impl KadraServer {
         let work = async { Ok(compact::review(&self.engine.review_edit().await?)) };
 
         self.run("review_edit", "", false, work).await
+    }
+
+    #[tool(
+        description = "Propose a change to a Kadra skill after the user rejected or corrected \
+                       something a rule allowed. Writes nothing in the skills: the proposal \
+                       waits in the app, where the user measures it on their reference projects \
+                       and accepts or refuses it. Standard rules cannot be changed; a change the \
+                       user already refused is rejected with their reason.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn propose_skill_change(
+        &self,
+        Parameters(args): Parameters<ProposeSkillChangeArgs>,
+    ) -> CallToolResult {
+        let summary = format!("skill {}", args.skill);
+        let work = async {
+            let dir = self
+                .engine
+                .data_dir()
+                .ok_or_else(|| Error::invalid("Kadra n'a pas de dossier de données"))?;
+            let draft = proposals::Draft {
+                skill: args.skill,
+                rule: args.rule,
+                change: args.change,
+                reason: args.reason,
+                evidence: args.evidence,
+                limit: args.limit,
+            };
+
+            let proposal = proposals::propose(&dir, draft).map_err(Error::invalid)?;
+            Ok(json!({
+                "proposal": proposal.id,
+                "status": "waiting for the user in Kadra (Skills)",
+            }))
+        };
+
+        self.run("propose_skill_change", summary, false, work).await
     }
 
     // --- Édition ----------------------------------------------------------

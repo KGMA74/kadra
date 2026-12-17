@@ -9,21 +9,10 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::model::{Clip, TextStyle, TrackKind, TrackRole};
 
-/// Plus petit texte lisible sur un téléphone, en pixels pour 1080 de large.
-const MIN_SIZE: f64 = 42.0;
-
-/// L'interface des applications couvre le bas et la droite de l'image.
-const SAFE_BOTTOM: f64 = 0.80;
-const SAFE_RIGHT: f64 = 0.88;
-
 /// WCAG 2.2, SC 1.4.3 : 4,5:1, et 3:1 pour un grand texte.
 const CONTRAST: f64 = 4.5;
 const CONTRAST_LARGE: f64 = 3.0;
 const LARGE: f64 = 96.0;
-
-/// Au-delà, les familles se mélangent ; au-delà, les couleurs se disputent le regard.
-const MAX_FAMILIES: usize = 2;
-const MAX_ACCENTS: usize = 2;
 
 pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
     let unit = unit(inputs.project);
@@ -38,21 +27,21 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
         let at = |issue: Issue| issue.during(span.0, span.1).on(clip.id.to_string());
         let what = quoted(&style.content);
 
-        if style.size < MIN_SIZE * unit {
+        if style.size < inputs.limits.min_text_px * unit {
             issues.push(at(Issue::new(
                 IssueCode::TextTooSmall,
                 format!(
                     "Text {what} is {:.0} px: under {:.0} px it is hard to read on a phone. \
                      Raise its size (update_text size).",
                     style.size,
-                    MIN_SIZE * unit
+                    inputs.limits.min_text_px * unit
                 ),
             )));
         }
 
         let place = Place::of(inputs.project, style);
-        if place.bottom > SAFE_BOTTOM || place.right > SAFE_RIGHT {
-            let side = if place.bottom > SAFE_BOTTOM {
+        if place.bottom > inputs.limits.safe_bottom || place.right > inputs.limits.safe_right {
+            let side = if place.bottom > inputs.limits.safe_bottom {
                 "bottom 20%"
             } else {
                 "right 12%"
@@ -199,7 +188,7 @@ fn fonts(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
         });
     }
 
-    if families.len() <= MAX_FAMILIES {
+    if families.len() <= inputs.limits.max_families {
         return Vec::new();
     }
 
@@ -271,7 +260,7 @@ fn accents(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
         });
     }
 
-    if used.len() <= MAX_ACCENTS {
+    if used.len() <= inputs.limits.max_accents {
         return Vec::new();
     }
 
@@ -359,6 +348,11 @@ fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
 
 /// Textes de scène trop petits ou sous l'interface des applications.
 fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
+    let Limits {
+        min_text_px: min,
+        safe_bottom,
+        ..
+    } = *inputs.limits;
     let mut issues = Vec::new();
 
     for placed in inputs.scenes {
@@ -371,7 +365,7 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             };
 
             if let Some(size) = object.get("size").and_then(Value::as_f64) {
-                if size < MIN_SIZE {
+                if size < min {
                     small.push(format!("\"{text}\" ({size:.0} px)"));
                 }
             }
@@ -379,7 +373,7 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             if object
                 .get("y")
                 .and_then(Value::as_f64)
-                .is_some_and(|y| y > SAFE_BOTTOM)
+                .is_some_and(|y| y > safe_bottom)
             {
                 low.push(format!("\"{text}\""));
             }
@@ -390,7 +384,7 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             issues.push(during(Issue::new(
                 IssueCode::TextTooSmall,
                 format!(
-                    "In scene \"{}\", {} under {MIN_SIZE:.0} px: raise the size with \
+                    "In scene \"{}\", {} under {min:.0} px: raise the size with \
                      update_scene.",
                     placed.name,
                     small.join(", ")

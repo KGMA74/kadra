@@ -1,0 +1,126 @@
+<header>
+  <span class="muted">{{ 'Règles de goût que Claude propose de changer' | t }}</span>
+
+  <div class="tools">
+    <button
+      class="btn"
+      [title]="'Copiez-y des projets de référence : chaque proposition y est mesurée' | t"
+      (click)="store.openBench()"
+    >
+      {{ "Banc d'essai" | t }}
+    </button>
+    <button
+      class="btn"
+      [title]="'Écrit un patch des règles acceptées, à reverser dans le dépôt' | t"
+      (click)="exportSkills()"
+    >
+      {{ 'Exporter mes skills' | t }}
+    </button>
+  </div>
+</header>
+
+<ol>
+  @for (p of proposals(); track p.id) {
+    <li class="proposal" [class.pending]="p.status === 'pending'">
+      <div class="head">
+        <strong>{{ p.skill }}</strong>
+        <span class="status muted">{{ label(p.status) }} · {{ p.date }}</span>
+      </div>
+
+      @if (p.rule) {
+        <p class="rule old" [class.removed]="!p.change">{{ p.rule }}</p>
+      }
+      @if (p.change) {
+        <p class="rule new">{{ p.change }}</p>
+      }
+
+      <p>
+        <span class="muted">{{ 'Raison' | t }} :</span> {{ p.reason }}
+      </p>
+      @if (p.evidence) {
+        <p>
+          <span class="muted">{{ 'Preuve' | t }} :</span> {{ p.evidence }}
+        </p>
+      }
+      @if (p.limit) {
+        <p>
+          <span class="muted">{{ 'Seuil de la vérification' | t }} :</span>
+          <code>{{ p.limit }}</code>
+        </p>
+      }
+      @if (p.decision) {
+        <p class="muted">{{ p.decision }}</p>
+      }
+
+      @if (p.status === 'pending') {
+        @if (benches()[p.id]; as bench) {
+          @if (bench.before.length === 0) {
+            <p class="muted">
+              {{ "Le banc d'essai est vide : copiez-y quelques projets de référence." | t }}
+            </p>
+          } @else {
+            <table class="bench">
+              <tr>
+                <th>{{ 'Projet' | t }}</th>
+                <th>{{ 'Avant' | t }}</th>
+                <th>{{ 'Après' | t }}</th>
+              </tr>
+              @for (score of bench.before; track score.name) {
+                <tr>
+                  <td>{{ score.name }}</td>
+                  <td class="num">{{ score.score }}</td>
+                  <td class="num">{{ after(bench, score.name) }}</td>
+                </tr>
+              }
+            </table>
+            @if (!bench.changes_limits) {
+              <p class="muted">
+                {{
+                  'Cette règle ne change aucun seuil de la vérification : les notes restent.' | t
+                }}
+              </p>
+            }
+          }
+        }
+
+        @if (refusing() === p.id) {
+          <div class="refuse">
+            <input
+              type="text"
+              maxlength="300"
+              [placeholder]="'Pourquoi ? Claude ne la reproposera pas.' | t"
+              [value]="reason()"
+              (input)="reason.set($any($event.target).value)"
+              (keydown.enter)="refuse(p)"
+            />
+            <button class="btn" [disabled]="!reason().trim()" (click)="refuse(p)">
+              {{ 'Refuser' | t }}
+            </button>
+          </div>
+        } @else {
+          <div class="actions">
+            <button class="btn" [disabled]="measuring() === p.id" (click)="measure(p.id)">
+              {{ (measuring() === p.id ? 'Mesure…' : 'Mesurer sur le banc') | t }}
+            </button>
+            <button class="btn" (click)="refusing.set(p.id)">{{ 'Refuser…' | t }}</button>
+            <button
+              class="btn primary"
+              [disabled]="!benches()[p.id]"
+              [title]="'Mesurez d\'abord sur le banc d\'essai' | t"
+              (click)="accept(p)"
+            >
+              {{ 'Accepter' | t }}
+            </button>
+          </div>
+        }
+      }
+    </li>
+  } @empty {
+    <li class="empty muted">
+      {{
+        'Quand vous refusez ou corrigez ce que Claude a fait, il peut proposer ici de changer une de ses règles.'
+          | t
+      }}
+    </li>
+  }
+</ol>

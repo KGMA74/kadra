@@ -91,6 +91,11 @@
   (`standard`, `reference`, `heuristic`), contrôlés par des tests. Un fichier
   `skills/<nom>/SKILL.md` du dossier de données remplace la version embarquée, relu à chaque
   lecture : on affine les règles sans republier l'application. `get_project` le signale.
+- **Affiner les skills** (`kadra-mcp/src/skills/proposals.rs`, onglet « Skills ») : Claude propose
+  (`propose_skill_change`), l'utilisateur mesure la proposition sur le banc d'essai (projets
+  de référence relus sans rendu, `Engine::bench`) puis décide. Les seuils de `review_edit`
+  (`review::Limits`) qu'une règle change vont dans `skills/limits.json`. Tout est dans
+  `PROPOSALS.md`, lisible à la main ; trois changements au plus entre deux exports.
 - **Vérification** (`review.rs`, `engine/review.rs`) : `review_edit` juge le montage sur ce que
   les skills demandent et que du code peut contrôler. Les contrôles sont purs ; le moteur
   leur fournit les scènes relues depuis leur description, les mots de la voix, le mixage, le

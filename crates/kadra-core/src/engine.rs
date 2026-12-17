@@ -56,6 +56,7 @@ pub use looks::SavedStyle;
 pub use media::EXTENSIONS;
 pub use projects::{NewProject, ProjectInfo};
 pub use proofread::{Reworded, Rewording};
+pub use review::{BenchScore, BENCH_DIR, LIMITS_FILE};
 pub use scenes::{SceneChange, SceneMade, SceneOrder, ThemeChoice};
 pub use shorts::{ShortProject, ShortSpec, SHORTS_DIR};
 pub use visuals::Filmstrip;

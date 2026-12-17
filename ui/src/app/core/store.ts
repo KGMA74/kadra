@@ -496,6 +496,30 @@ export class EditorStore {
     return this.attempt(() => this.backend.reviewEdit());
   }
 
+  skillProposals() {
+    return this.attempt(() => this.backend.skillProposals());
+  }
+
+  measureSkillProposal(id: number) {
+    return this.attempt(() => this.backend.measureSkillProposal(id));
+  }
+
+  acceptSkillProposal(id: number, bench: string) {
+    return this.attempt(() => this.backend.acceptSkillProposal(id, bench));
+  }
+
+  refuseSkillProposal(id: number, reason: string) {
+    return this.attempt(() => this.backend.refuseSkillProposal(id, reason));
+  }
+
+  exportSkills() {
+    return this.attempt(() => this.backend.exportSkills());
+  }
+
+  openBench() {
+    return this.attempt(() => this.backend.openBench());
+  }
+
   async lowerMusic(db: number): Promise<void> {
     await this.editAll(lowerMusic(this.tracks(), db), t('Baisser la musique de {db} dB', { db }));
   }

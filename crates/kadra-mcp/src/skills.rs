@@ -21,6 +21,8 @@ pub const SKILLS: [(&str, &str); 6] = [
 
 pub const SOURCES: &str = include_str!("../skills/SOURCES.md");
 
+pub mod proposals;
+
 /// Une ressource servie : adresse, nom et description.
 pub struct Entry {
     pub uri: String,
@@ -77,6 +79,47 @@ fn local(name: &str, data_dir: Option<&Path>) -> Option<String> {
 
     // Un fichier vide ou sans en-tête ne remplace rien : mieux vaut la règle embarquée.
     text.starts_with("---").then_some(text)
+}
+
+/// Texte livré d'un skill.
+pub fn embedded(name: &str) -> Option<&'static str> {
+    SKILLS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, text)| *text)
+}
+
+/// Lignes de règle de la section « Rules » : puces ou étapes numérotées.
+pub fn rules_of(text: &str) -> Vec<&str> {
+    let section = text.split("## Rules").nth(1).unwrap_or_default();
+    let section = section.split("\n## ").next().unwrap_or_default();
+
+    section
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            line.starts_with("- ")
+                || line
+                    .split_once(". ")
+                    .is_some_and(|(n, _)| n.parse::<u32>().is_ok())
+        })
+        .collect()
+}
+
+/// Identifiants du tableau de SOURCES.md, avec leur niveau maximal.
+pub fn sources_table() -> Vec<(String, String)> {
+    const LEVELS: [&str; 3] = ["standard", "reference", "heuristic"];
+
+    SOURCES
+        .lines()
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let id = cells.get(1)?.strip_prefix('`')?.strip_suffix('`')?;
+            let level = cells.get(cells.len().checked_sub(2)?)?;
+            Some((id.to_string(), level.to_string()))
+        })
+        .filter(|(_, level)| LEVELS.contains(&level.as_str()))
+        .collect()
 }
 
 /// Valeur d'un champ de l'en-tête YAML (une ligne `clé: valeur`).
