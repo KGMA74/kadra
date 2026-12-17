@@ -42,7 +42,7 @@ use uuid::Uuid;
 use crate::{
     args::*,
     compact::{self, scene_made, View},
-    prompts,
+    prompts, skills,
 };
 
 mod projects;
@@ -139,6 +139,11 @@ impl KadraServer {
             "folder": state.dir,
             "project": compact::project(&state.project, view),
         });
+
+        let overridden = skills::overridden(self.engine.data_dir().as_deref());
+        if !overridden.is_empty() {
+            value["skills_overridden"] = json!(overridden);
+        }
 
         let warnings = self.warnings();
         if !warnings.is_empty() {
@@ -1523,6 +1528,11 @@ impl ServerHandler for KadraServer {
                 Resource::new(format!("kadra://media/{}", m.id), m.file_name())
                     .with_mime_type("application/json")
             }))
+            .chain(skills::entries().into_iter().map(|skill| {
+                Resource::new(skill.uri, skill.name)
+                    .with_description(skill.description)
+                    .with_mime_type("text/markdown")
+            }))
             .collect();
 
         Ok(ListResourcesResult::with_all_items(resources))
@@ -1546,6 +1556,15 @@ impl ServerHandler for KadraServer {
         _context: RequestContext<RoleServer>,
     ) -> std::result::Result<ReadResourceResponse, ErrorData> {
         let unknown = || ErrorData::resource_not_found("unknown resource", None);
+        if request.uri.starts_with(skills::SCHEME) {
+            let text = skills::read(&request.uri, self.engine.data_dir().as_deref())
+                .ok_or_else(unknown)?;
+            let contents =
+                ResourceContents::text(text, request.uri).with_mime_type("text/markdown");
+
+            return Ok(ReadResourceResult::new(vec![contents]).into());
+        }
+
         let value = match request.uri.strip_prefix("kadra://") {
             Some("project") => self
                 .project(&View::default())

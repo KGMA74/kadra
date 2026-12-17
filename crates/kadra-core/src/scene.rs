@@ -25,7 +25,7 @@ mod widgets;
 
 pub use catalogue::catalogue;
 pub use draw::{contact_sheet, render_frames};
-pub use motion::{Anim, AnimKind, Animation, Key, Motion, Pose, Prop, Side};
+pub use motion::{Anim, AnimKind, AnimRole, Animation, Key, Motion, Pose, Prop, Side};
 pub use photo::{Files, Photo};
 pub(crate) use read::read_theme;
 pub use solid::{Body, Camera, Form, Ground, Material, Move, MoveKind, MAX_DRAWING};
@@ -734,6 +734,16 @@ impl Element {
 
         self.children()
             .try_for_each(|child| child.validate(theme, count, depth + 1))
+    }
+
+    /// L'élément et tous ceux qu'il contient, écrans de téléphone et faces compris.
+    pub fn tree(&self) -> Vec<&Element> {
+        let mut all = vec![self];
+        for child in self.children() {
+            all.extend(child.tree());
+        }
+
+        all
     }
 
     fn children(&self) -> impl Iterator<Item = &Element> {

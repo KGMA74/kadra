@@ -82,6 +82,15 @@
   fichier d'un disque local, copié dans le projet après un accord demandé à chaque fois, même
   avec « Accepter sans demander ». ffmpeg ne lit que des fichiers locaux
   (`-protocol_whitelist`).
+- **Pistes vidéo masquées** (`Track.hidden`) : le bouton œil retire les images de l'aperçu et
+  de l'export, le son reste. `muted` garde son sens (le son, ou les textes d'une piste de
+  texte), pour que les anciens projets se relisent sans changement.
+- **Skills** (`crates/kadra-mcp/skills/`) : les règles de goût lues par Claude (direction,
+  mouvement, typo et couleurs, sous-titres, son, vérification), servies comme ressources
+  `skill://kadra/<nom>/SKILL.md`. Chaque règle cite une source de `SOURCES.md` et un niveau
+  (`standard`, `reference`, `heuristic`), contrôlés par des tests. Un fichier
+  `skills/<nom>/SKILL.md` du dossier de données remplace la version embarquée, relu à chaque
+  lecture : on affine les règles sans republier l'application. `get_project` le signale.
 - **Modèles** (`template.rs`) : trois livrés dans le code, ceux de l'utilisateur dans le
   dossier de l'application ; un modèle garde pistes et textes, jamais les médias.
 - **Publication** : titre, description et hashtags sont dans le projet (`Project.publish`),

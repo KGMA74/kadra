@@ -14,17 +14,17 @@
   },
   "scenes": [
    { "id": "hook", "children": [
-     { "type": "card", "size": "large", "anim": ["pop", "rotate_in"], "rotation": -5, "y": 0.42, "shake": { "t0": 1.35 } },
+     { "type": "card", "size": "large", "anim": "pop", "rotation": -5, "y": 0.42 },
      { "type": "stamp", "text": "PAIEMENT\nREFUSÉ", "color": "bad", "anim": "stamp", "at": 0.9, "rotation": 10, "y": 0.42 }
    ]},
    { "id": "problem", "layout": "stack", "gap": 40, "y": 0.2, "children": [
      { "type": "text", "text": "Payer en ligne\ndepuis le Burkina", "size": 64, "anim": "fade_in" },
-     { "type": "chip", "text": "Cartes refusées", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 250 } }, "at": { "word": "cartes", "offset": -0.15 } },
-     { "type": "chip", "text": "Frais cachés", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 250 } }, "at": { "word": "frais", "offset": -0.15 } },
-     { "type": "chip", "text": "Attente à la banque", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 250 } }, "at": { "word": "jours", "offset": -0.15 } }
+     { "type": "chip", "text": "Cartes refusées", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 100 } }, "at": { "word": "cartes", "offset": -0.15 } },
+     { "type": "chip", "text": "Frais cachés", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 100 } }, "at": { "word": "frais", "offset": -0.15 } },
+     { "type": "chip", "text": "Attente à la banque", "ok": false, "size": 46, "anim": { "slide_in": { "from": "left", "distance": 100 } }, "at": { "word": "jours", "offset": -0.15 } }
    ]},
    { "id": "card", "children": [
-     { "type": "card", "size": "large", "anim": ["pop", "float", "rotate_in"], "y": 0.375 },
+     { "type": "card", "size": "large", "anim": "pop", "y": 0.375 },
      { "type": "text", "text": "Ta carte en dollars\ndepuis ton téléphone", "size": 60, "y": 0.59, "anim": "fade_in", "at": 0.9 }
    ]},
    { "id": "steps", "children": [

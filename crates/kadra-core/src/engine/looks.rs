@@ -23,6 +23,11 @@ impl Engine {
         let _ = self.styles_file.set(file);
     }
 
+    /// Dossier des données de Kadra (styles, thèmes, skills), s'il est connu.
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        Some(self.styles_file.get()?.parent()?.to_path_buf())
+    }
+
     pub fn caption_styles(&self) -> Result<Vec<SavedStyle>> {
         let Some(file) = self.styles_file.get() else {
             return Ok(Vec::new());

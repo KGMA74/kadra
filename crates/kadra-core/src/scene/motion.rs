@@ -222,6 +222,38 @@ impl AnimKind {
                 | Self::PushIn
         )
     }
+
+    /// Ce que fait l'animation pour le regard : faire entrer l'élément, ou attirer
+    /// l'attention sur lui une fois là.
+    pub fn role(self) -> AnimRole {
+        match self {
+            Self::FadeIn
+            | Self::Pop
+            | Self::SlideIn
+            | Self::RotateIn
+            | Self::DrawLine
+            | Self::TypeFill
+            | Self::DrawAlong
+            | Self::SwingIn => AnimRole::Entrance,
+
+            Self::Shake | Self::Float | Self::Pulse | Self::Stamp => AnimRole::Emphasis,
+
+            Self::FollowPath
+            | Self::Flip
+            | Self::Tilt
+            | Self::Orbit
+            | Self::FollowPointer
+            | Self::PushIn => AnimRole::Move,
+        }
+    }
+}
+
+/// Rôle d'une animation : une seule entrée par élément, une seule emphase par scène.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimRole {
+    Entrance,
+    Emphasis,
+    Move,
 }
 
 impl Anim {

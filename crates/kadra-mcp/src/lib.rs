@@ -4,6 +4,7 @@ mod args;
 mod compact;
 mod http;
 mod prompts;
+mod skills;
 mod tools;
 
 pub use http::{generate_token, serve, ServerHandle};

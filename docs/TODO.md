@@ -181,5 +181,33 @@ Ce que seul Claude pouvait faire par le MCP.
 - [x] Vérifier le mixage : niveaux, passages où la musique couvre la voix
 - [x] Débit de l'export
 
+## 22. Qualité pro
+Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa source.
+
+### Skills servis par le serveur MCP
+- [x] Six skills (direction, mouvement, typo et couleurs, sous-titres, son, vérification), `SOURCES.md` et `CHANGELOG.md`, servis en `skill://kadra/…`
+- [x] Chiffres vérifiés dans les sources le 17 décembre (durées M3 corrigées) ; restent à lire : la vitesse de lecture du guide Netflix français (page hors ligne) et le −1 dBTP
+- [x] Surcharge locale dans le dossier de données, signalée par `get_project`
+- [x] Consigne du serveur et `make_short` : lire les skills, finir par la vérification
+- [x] Exemples de scènes : une entrée par élément, une emphase par scène
+
+### Affiner les skills
+- [ ] `propose_skill_change`, onglet « Skills », banc d'essai, acceptation versionnée, export des surcharges
+
+### `review_edit`
+- [ ] Linter de montage : score, erreurs et avertissements, bouton « Vérifier »
+
+### Mouvement
+- [ ] Courbes `expo_out`, `spring`, Bézier, `emphasized_decelerate` par défaut
+- [ ] Décalage automatique dans les piles et les grilles
+- [ ] Sorties nommées
+- [ ] Flou de mouvement 2D
+
+### Presets
+- [ ] `title_reveal`, `lower_third`, `stat_counter`, `list_build`, `quote_card`, `compare`, `cta_end`
+
+### Finition
+- [ ] Push-in, punch-in, grain, vignettage, whooshs sur une piste « SFX »
+
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

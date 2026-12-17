@@ -360,6 +360,16 @@ fn the_example_scenes_can_be_drawn() {
         let times = [0.2, scene.length() - 0.5];
         let canvas = contact_sheet(&scene, 108, 192, &times).unwrap();
         assert!(canvas.len() > 1000, "{name}");
+
+        // Claude les prend pour modèles : une entrée par élément, une emphase par scène.
+        let elements = scene.root.tree();
+        let count = |e: &Element, role| e.anim.iter().filter(|a| a.kind.role() == role).count();
+        for element in &elements {
+            assert!(count(element, AnimRole::Entrance) <= 1, "{name}");
+        }
+
+        let emphasis: usize = elements.iter().map(|e| count(e, AnimRole::Emphasis)).sum();
+        assert!(emphasis <= 1, "{name} : {emphasis} emphases");
     }
 }
 

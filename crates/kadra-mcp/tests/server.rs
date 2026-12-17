@@ -10,6 +10,7 @@ use kadra_mcp::{generate_token, serve, ServerHandle};
 use rmcp::{
     model::{
         CallToolRequestParams, CallToolResult, GetPromptRequestParams, ReadResourceRequestParams,
+        ResourceContents,
     },
     service::RunningService,
     transport::{
@@ -233,6 +234,35 @@ async fn lists_everything_from_the_spec() {
 
     let request = ReadResourceRequestParams::new("kadra://project");
     assert!(h.client.read_resource(request).await.is_ok());
+
+    // Les règles de goût, servies à tout client sans rien installer.
+    let skills: Vec<&str> = resources
+        .iter()
+        .map(|r| r.uri.as_str())
+        .filter(|uri| uri.starts_with("skill://kadra/"))
+        .collect();
+    assert_eq!(skills.len(), 7, "{skills:?}");
+    assert!(skills.contains(&"skill://kadra/SOURCES.md"));
+
+    for uri in skills {
+        let request = ReadResourceRequestParams::new(uri);
+        let result = h.client.read_resource(request).await.unwrap();
+        let Some(ResourceContents::TextResourceContents {
+            text, mime_type, ..
+        }) = result.contents.first()
+        else {
+            panic!("{uri}");
+        };
+
+        assert_eq!(mime_type.as_deref(), Some("text/markdown"));
+        assert!(
+            text.starts_with("---") || text.starts_with("# Sources"),
+            "{uri}"
+        );
+    }
+
+    let request = ReadResourceRequestParams::new("skill://kadra/nope/SKILL.md");
+    assert!(h.client.read_resource(request).await.is_err());
 }
 
 /// Les clients MCP s'en servent pour distinguer ce qui lit de ce qui écrase.

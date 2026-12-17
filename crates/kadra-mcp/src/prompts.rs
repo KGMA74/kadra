@@ -3,6 +3,17 @@
 pub const INSTRUCTIONS: &str = "\
 Kadra is a vertical video editor (1080×1920, about 60 s). You edit the timeline open on the \
 user's screen; they see every change and can undo it.
+Quality rules live in skills served by this server. Read them before acting:
+- skill://kadra/direction/SKILL.md before planning or cutting an edit;
+- skill://kadra/motion/SKILL.md and skill://kadra/typo-color/SKILL.md before create_scene or \
+update_scene;
+- skill://kadra/captions/SKILL.md before add_captions;
+- skill://kadra/audio/SKILL.md before set_audio or adding music;
+- skill://kadra/review/SKILL.md before offering to export. Never offer export while \
+review_edit reports errors.
+Rules tagged \"standard\" are hard limits. Rules tagged \"heuristic\" are defaults: follow them \
+unless the user's style says otherwise.
+Tool rules:
 - Answer, and write on-screen text, in the user's language.
 - All times are in seconds. `start` is the position on the timeline; `in_point` and \
 `out_point` are the bounds within the source file.
@@ -66,6 +77,8 @@ Finish with the time saved. Answer in my language.";
 
 pub const MAKE_SHORT: &str = "\
 Turn my raw footage into a finished vertical short.
+0. Read skill://kadra/direction/SKILL.md, and the other skills before the steps they \
+cover.
 1. Read the project (get_project) and list the folder (list_files). Import what is missing.
 2. Look at every video with preview_media before deciding anything.
 3. Tell me your plan in a few lines: hook, order of the scenes, target duration under 60 s.
@@ -77,7 +90,8 @@ and name each scene with add_marker.
 7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
 someone speaks, transcribe the voice, correct it with fix_transcript, and call add_captions, \
 last of all.
-8. Check the result with get_frames at each cut, and the sound with analyze_mix, and fix what \
-is wrong.
-9. Write a title, a description and hashtags with set_publish.
-Finish with a short summary, and offer to export. Answer in my language.";
+8. Write a title, a description and hashtags with set_publish.
+9. Follow skill://kadra/review/SKILL.md step by step: review_edit, get_frames, analyze_mix, \
+and fix what is wrong.
+Finish with a short summary (review score, what you fixed), and offer to export only at 0 \
+review errors. Answer in my language.";
