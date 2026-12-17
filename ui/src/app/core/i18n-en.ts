@@ -265,6 +265,8 @@ export const EN: Record<string, string> = {
   Opacité: 'Opacity',
   Allure: 'Easing',
   'Allure du mouvement': 'Motion easing',
+  'Vive, puis douce': 'Fast, then gentle',
+  'Sur mesure': 'Custom',
   'En douceur': 'Smooth',
   Régulière: 'Linear',
   'Par sauts': 'Hold',

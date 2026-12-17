@@ -1,5 +1,5 @@
 import { Clip } from './models';
-import { contains, NO_EFFECTS, NO_TRANSFORM, placeOf, valueAt, withKey } from './motion';
+import { contains, eased, NO_EFFECTS, NO_TRANSFORM, placeOf, valueAt, withKey } from './motion';
 
 const clip: Clip = {
   id: 'c',
@@ -36,6 +36,15 @@ describe('images clés', () => {
     expect(times(2)).toEqual([1, 2, 3, 5]);
     expect(times(3.01)).toEqual([1, 3, 5]);
     expect(withKey(clip, 'x', -0.5, 0.1)).toEqual([{ time: 0, value: 0.1, easing: 'ease' }]);
+  });
+});
+
+describe('allures', () => {
+  it('suit les mêmes courbes que le moteur', () => {
+    expect(eased('expo_out', 0.5)).toBeCloseTo(0.96875, 5);
+    expect(eased({ cubic_bezier: [0.25, 0.1, 0.25, 1] }, 0.5)).toBeCloseTo(0.8024, 3);
+    expect(eased({ cubic_bezier: [0, 0, 1, 1] }, 0.3)).toBeCloseTo(0.3, 5);
+    expect(eased('hold', 0.9)).toBe(0);
   });
 });
 

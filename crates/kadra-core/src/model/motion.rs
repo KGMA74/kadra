@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Clip, Fit, EPSILON, VOLUME_RANGE};
-use crate::{Error, Result};
+use crate::{easing, Error, Result};
 
 pub const MAX_KEYFRAMES: usize = 60;
 
@@ -62,7 +62,7 @@ impl Property {
 }
 
 /// Façon d'aller d'une image clé à la suivante.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Easing {
     Linear,
@@ -73,6 +73,26 @@ pub enum Easing {
 
     /// Saute d'un coup à la valeur suivante.
     Hold,
+
+    /// Départ très vif, longue arrivée.
+    ExpoOut,
+
+    /// Courbe de Bézier comme en CSS : x1, y1, x2, y2.
+    #[serde(rename = "cubic_bezier", alias = "bezier")]
+    Bezier([f32; 4]),
+}
+
+impl Easing {
+    /// Part du chemin faite quand `x` du temps est passé.
+    pub fn apply(self, x: f64) -> f64 {
+        match self {
+            Self::Linear => x,
+            Self::Ease => easing::smooth(x),
+            Self::Hold => 0.0,
+            Self::ExpoOut => easing::expo_out(x),
+            Self::Bezier(points) => easing::cubic_bezier(points, x),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -155,13 +175,7 @@ fn interpolate(keys: &[Keyframe], time: f64) -> Option<f64> {
             let (a, b) = (keys[index - 1], keys[index]);
             let progress = (time - a.time) / (b.time - a.time);
 
-            let eased = match a.easing {
-                Easing::Linear => progress,
-                Easing::Ease => progress * progress * (3.0 - 2.0 * progress),
-                Easing::Hold => 0.0,
-            };
-
-            Some(a.value + (b.value - a.value) * eased)
+            Some(a.value + (b.value - a.value) * a.easing.apply(progress))
         }
     }
 }
@@ -388,6 +402,33 @@ mod tests {
         // 0,104 aux trois quarts du départ en douceur, et non 0,2.
         assert_eq!(at(2.5), 0.325);
         assert_eq!((at(5.9), at(6.0), at(7.0), at(9.0)), (1.0, 0.0, 0.4, 0.8));
+    }
+
+    #[test]
+    fn keyframes_follow_the_new_curves() {
+        let mut c = clip(uuid::Uuid::nil(), 10.0, 0.0, 8.0);
+        let curve = Easing::Bezier(crate::easing::EMPHASIZED_DECELERATE);
+        c.set_keys(
+            Property::X,
+            vec![key(0.0, 0.0, curve), key(2.0, 1.0, curve)],
+        );
+        c.set_keys(
+            Property::Y,
+            vec![
+                key(0.0, 0.0, Easing::ExpoOut),
+                key(1.0, 1.0, Easing::Linear),
+            ],
+        );
+
+        assert!(c.value(Property::X, 1.0) > 0.9);
+        assert!((c.value(Property::Y, 0.5) - 0.96875).abs() < 1e-6);
+
+        let json = serde_json::to_value(c.keyframes[0]).unwrap();
+        assert_eq!(json["easing"]["cubic_bezier"][1], serde_json::json!(0.7f32));
+        let read: Keyframe = serde_json::from_value(serde_json::json!({ "property": "x",
+            "time": 0, "value": 0, "easing": { "bezier": [0, 0, 1, 1] } }))
+        .unwrap();
+        assert_eq!(read.easing, Easing::Bezier([0.0, 0.0, 1.0, 1.0]));
     }
 
     #[test]

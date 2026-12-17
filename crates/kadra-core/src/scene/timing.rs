@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Element, Layout, Scene, Shape, MAX_DURATION};
+use super::{AnimRole, Element, Layout, Scene, Shape, MAX_DURATION};
 use crate::{speech::normalize, transcribe::Word, Error, Result};
 
 /// Un mot commence rarement pile au début de la scène.
@@ -13,6 +13,9 @@ const REST: f32 = 2.5;
 
 /// Écart entre deux champs d'un formulaire qui se remplit.
 const FIELD_STEP: f32 = 0.5;
+
+/// Écart entre les entrées de deux éléments voisins d'une pile ou d'une grille.
+const STAGGER: f32 = 0.08;
 
 /// Instant de la scène. Un mot devient des secondes dans `Scene::settle`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -187,11 +190,16 @@ impl Clock<'_> {
 
         match &mut element.shape {
             Shape::Group {
-                layout, children, ..
+                layout,
+                children,
+                stagger,
+                ..
             } => {
-                self.children(children, start)?;
                 if *layout == Layout::Free {
+                    self.children(children, start)?;
                     replace_badges(children);
+                } else {
+                    self.staggered(children, start, stagger.unwrap_or(STAGGER))?;
                 }
             }
 
@@ -267,6 +275,30 @@ impl Clock<'_> {
             element.at = Some(At::Seconds(self.last + FIELD_STEP));
         }
         self.last = self.last.max(before);
+        Ok(())
+    }
+
+    /// Dans une pile ou une grille, les éléments qui entrent sans instant à eux entrent l'un
+    /// après l'autre, `step` secondes d'écart : l'œil suit l'ordre de lecture.
+    fn staggered(&mut self, children: &mut [Element], base: f32, step: f32) -> Result<()> {
+        let step = step.clamp(0.0, 1.0);
+        let mut turn = 0.0;
+
+        for child in children.iter_mut() {
+            let enters = child.enter.is_some()
+                || child
+                    .anim
+                    .iter()
+                    .any(|a| a.kind.role() == AnimRole::Entrance);
+            if enters && child.at.is_none() {
+                self.element(child, base + turn * step)?;
+                turn += 1.0;
+            } else {
+                self.element(child, base)?;
+            }
+        }
+
+        fill_fields(children, &mut self.last);
         Ok(())
     }
 

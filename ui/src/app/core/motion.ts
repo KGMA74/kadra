@@ -1,4 +1,4 @@
-import { Clip, Effects, Keyframe, Property, Transform } from './models';
+import { Clip, Easing, Effects, Keyframe, Property, Transform } from './models';
 
 /** Même calcul que `model/motion.rs`. */
 
@@ -32,13 +32,38 @@ export function valueAt(clip: Clip, property: Property, local: number): number {
 
   const [a, b] = [keys[next - 1], keys[next]];
   const progress = (local - a.time) / (b.time - a.time);
-  const eased = {
-    linear: progress,
-    ease: progress * progress * (3 - 2 * progress),
-    hold: 0,
-  }[a.easing];
+  return a.value + (b.value - a.value) * eased(a.easing, progress);
+}
 
-  return a.value + (b.value - a.value) * eased;
+/** Part du chemin faite quand `x` du temps est passé, comme dans le moteur. */
+export function eased(easing: Easing, x: number): number {
+  if (typeof easing === 'object') return cubicBezier(easing.cubic_bezier, x);
+
+  switch (easing) {
+    case 'linear':
+      return x;
+    case 'ease':
+      return x * x * (3 - 2 * x);
+    case 'hold':
+      return 0;
+    case 'expo_out':
+      return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+  }
+}
+
+/** Comme `cubic-bezier()` en CSS : on cherche l'instant de la courbe par dichotomie. */
+function cubicBezier([x1, y1, x2, y2]: number[], x: number): number {
+  const along = (a: number, b: number, t: number) =>
+    3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3;
+
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 30; i++) {
+    const middle = (low + high) / 2;
+    if (along(x1, x2, middle) < x) low = middle;
+    else high = middle;
+  }
+
+  return along(y1, y2, (low + high) / 2);
 }
 
 export function keyAt(clip: Clip, property: Property, local: number): Keyframe | undefined {

@@ -764,6 +764,12 @@ pub enum EasingArg {
 
     /// Stays until the next keyframe, then jumps.
     Hold,
+
+    /// Starts fast, lands slowly: 1 − 2^(−10x).
+    ExpoOut,
+
+    /// Like CSS cubic-bezier(): [x1, y1, x2, y2], x1 and x2 from 0 to 1.
+    CubicBezier([f32; 4]),
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

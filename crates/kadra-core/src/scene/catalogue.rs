@@ -49,10 +49,15 @@ pub(super) const SCENE: &[(&str, &str)] = &[
         "seconds during which everything fades at the end; default 0.22 when transparent, \
          else 0. Use 0 for the last scene",
     ),
+    (
+        "motion_blur",
+        "true (default): fast moves get a 180° shutter blur, like film. false: crisp frames",
+    ),
     ("layout", "free (default), stack or grid: see group"),
     ("gap", "see group"),
     ("row_gap", "see group"),
     ("cols", "see group"),
+    ("stagger", "see group"),
     ("x", "see group"),
     ("y", "see group"),
     ("children", "the elements, drawn in order (also: elements)"),
@@ -105,11 +110,14 @@ pub(super) const COMMON: &[(&str, &str)] = &[
 ];
 
 pub(super) const ANIMS: &[(&str, &str)] = &[
-    ("fade_in", "appears"),
-    ("pop", "grows with a small bounce"),
+    ("fade_in", "appears in 0.35 s"),
+    (
+        "pop",
+        "grows in 0.35 s; easing: spring or back for a bounce",
+    ),
     (
         "slide_in",
-        "from: left|right|up|down, distance: pixels (250)",
+        "from: left|right|up|down, distance: pixels (100), in 0.35 s",
     ),
     (
         "shake",
@@ -153,9 +161,25 @@ pub(super) const ANIMS: &[(&str, &str)] = &[
         "follow_pointer",
         "3D: faces a point; target: {x, y} or [{time, x, y}], amount: degrees (18)",
     ),
+    (
+        "fade_out",
+        "exit: fades in 0.25 s from `at`, or so as to end at the element's `until`",
+    ),
+    (
+        "slide_out",
+        "exit: leaves towards from: left|right|up|down, distance: pixels (100)",
+    ),
+    ("scale_out", "exit: shrinks while fading"),
+    (
+        "wipe_out",
+        "exit: an edge sweeps the element away, starting on side from (left)",
+    ),
 ];
 
-pub(super) const ANIM_SETTINGS: &str = "every anim takes at, delay (seconds) and speed";
+pub(super) const ANIM_SETTINGS: &str = "every anim takes at, delay (seconds), speed and \
+     duration. easing: emphasized_decelerate (default for entrances), emphasized_accelerate \
+     (default for exits), expo_out, spring, back, ease, linear, or {cubic_bezier: [x1, y1, x2, \
+     y2]}. One entrance and one exit per element at most";
 
 pub(super) const PRIMITIVES: &[Primitive] = &[
     (
@@ -174,6 +198,11 @@ pub(super) const PRIMITIVES: &[Primitive] = &[
                 "grid only, between rows, default: gap, 66 at most",
             ),
             ("cols", "grid only, default 2"),
+            (
+                "stagger",
+                "stack and grid: seconds between the entrances of two children that have one \
+                 and no at of their own, default 0.08; 0: all together",
+            ),
             ("children", "elements or other groups"),
         ],
     ),

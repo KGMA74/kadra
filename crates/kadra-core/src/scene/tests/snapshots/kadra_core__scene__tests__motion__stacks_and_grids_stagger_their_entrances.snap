@@ -1,0 +1,15 @@
+---
+source: crates/kadra-core/src/scene/tests/motion.rs
+expression: "starts.join(\"\\n\")"
+---
+One: 1.00
+Two: 1.08
+Still: 1.00
+Three: 1.16
+On cue: 3.00
+A: 0.00
+B: 0.20
+Together: 0.00
+Again: 0.00
+Free: 0.00
+Also free: 0.00

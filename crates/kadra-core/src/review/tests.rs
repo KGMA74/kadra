@@ -113,6 +113,14 @@ fn entrances_and_emphasis() {
     let busy = codes(busy);
     assert!(busy.contains(&IssueCode::TooManyEntrances), "{busy:?}");
     assert!(busy.contains(&IssueCode::TooManyEmphasis), "{busy:?}");
+
+    let leaving = placed(
+        json!({ "children": [{ "type": "text", "text": "Un", "size": 80, "at": 0.5, "until": 1.5,
+            "anim": ["fade_in", { "type": "fade_out", "at": 1 }, "wipe_out"] }] }),
+        0.0,
+        2.0,
+    );
+    assert_eq!(codes(leaving), [IssueCode::TooManyEntrances]);
 }
 
 #[test]

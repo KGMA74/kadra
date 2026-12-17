@@ -34,6 +34,7 @@ impl Value {
 /// Images clés écrites pour ffmpeg : une somme de morceaux, dont un seul n'est pas nul à
 /// l'instant `t`.
 pub(super) fn expression(keys: &[Keyframe], t: &str) -> String {
+    let keys = &flattened(keys);
     let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
         return "0".into();
     };
@@ -48,6 +49,9 @@ pub(super) fn expression(keys: &[Keyframe], t: &str) -> String {
             Easing::Linear => p,
             Easing::Ease => format!("({p}*{p}*(3-2*{p}))"),
             Easing::Hold => "0".into(),
+            Easing::ExpoOut => format!("(1-pow(2,-10*{p}))"),
+            // Remplacée plus haut par des morceaux droits.
+            Easing::Bezier(_) => p,
         };
 
         parts.push(format!(
@@ -171,4 +175,32 @@ impl Builder<'_> {
 
         format!("{x}{y}")
     }
+}
+
+/// Morceaux droits d'une courbe de Bézier, assez fins pour qu'on ne les voie pas.
+const BEZIER_STEPS: usize = 12;
+
+/// ffmpeg ne résout pas une courbe de Bézier : chaque morceau qui en suit une devient une suite
+/// de morceaux droits.
+fn flattened(keys: &[Keyframe]) -> Vec<Keyframe> {
+    let mut out = Vec::with_capacity(keys.len());
+
+    for (index, key) in keys.iter().enumerate() {
+        let (Easing::Bezier(_), Some(next)) = (key.easing, keys.get(index + 1)) else {
+            out.push(*key);
+            continue;
+        };
+
+        for step in 0..BEZIER_STEPS {
+            let x = step as f64 / BEZIER_STEPS as f64;
+            out.push(Keyframe {
+                time: key.time + (next.time - key.time) * x,
+                value: key.value + (next.value - key.value) * key.easing.apply(x),
+                easing: Easing::Linear,
+                ..*key
+            });
+        }
+    }
+
+    out
 }

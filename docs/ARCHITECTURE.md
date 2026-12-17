@@ -96,6 +96,12 @@
   de référence relus sans rendu, `Engine::bench`) puis décide. Les seuils de `review_edit`
   (`review::Limits`) qu'une règle change vont dans `skills/limits.json`. Tout est dans
   `PROPOSALS.md`, lisible à la main ; trois changements au plus entre deux exports.
+- **Mouvement des scènes** (`easing.rs`, `scene/motion.rs`, `scene/blur.rs`) : les courbes sont
+  partagées par les images clés des clips et les animations des scènes ; ffmpeg ne résout pas
+  une Bézier, on la découpe en 12 morceaux droits. Les piles et les grilles décalent les entrées
+  de leurs éléments (`stagger`). Le flou de mouvement mesure ce qui bouge pendant la pose et ne
+  mélange plusieurs instants que si ça se voit (plus de 3 px) ; les objets en volume gardent leur
+  propre flou.
 - **Vérification** (`review.rs`, `engine/review.rs`) : `review_edit` juge le montage sur ce que
   les skills demandent et que du code peut contrôler. Les contrôles sont purs ; le moteur
   leur fournit les scènes relues depuis leur description, les mots de la voix, le mixage, le

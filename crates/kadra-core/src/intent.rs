@@ -928,6 +928,12 @@ impl EditIntent {
                 property,
                 keyframes,
             } => {
+                for key in &keyframes {
+                    if let Easing::Bezier(points) = key.easing {
+                        crate::easing::check_bezier(points)?;
+                    }
+                }
+
                 let keys = keyframes
                     .iter()
                     .map(|k| Keyframe {

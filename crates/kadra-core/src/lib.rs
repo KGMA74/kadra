@@ -4,6 +4,7 @@ pub mod align;
 pub mod analysis;
 pub mod command;
 mod denoise;
+pub mod easing;
 pub mod engine;
 pub mod error;
 pub mod ffmpeg;

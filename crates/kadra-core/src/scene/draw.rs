@@ -7,10 +7,10 @@ use std::{
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
-use tiny_skia::{PathBuilder, Pixmap, PixmapPaint, Transform};
+use tiny_skia::{Path, PathBuilder, Pixmap, PixmapPaint, Rect, Transform};
 
 use super::{
-    motion::{ease, Pose},
+    motion::{ease, Pose, Side},
     pen::{arc, rounded, Ink, Kit, Pen},
     solid::{self, gpu::Gpu, mesh::Mesh},
     space::{CastShadow, Space, Standing, Texture, Transform3d},
@@ -42,6 +42,9 @@ const GROUP_MARGIN: f32 = 120.0;
 const SHUTTER: f32 = 1.0 / 180.0;
 const FAST: f32 = 2.5;
 
+/// Obturateur à 180° : ouvert la moitié du temps d'une image.
+const SHUTTER_ANGLE: f32 = 0.5;
+
 /// Dessine chaque image (RGBA, alpha non prémultiplié) et la passe à `sink`, dans l'ordre ;
 /// `sink` retourne `false` pour arrêter. La scène doit être calée (`settle`).
 pub fn render_frames(
@@ -53,7 +56,10 @@ pub fn render_frames(
 ) -> Result<()> {
     scene.validate()?;
 
-    let canvas = Canvas::new(scene, width, height)?;
+    let mut canvas = Canvas::new(scene, width, height)?;
+    if scene.motion_blur && fps > 0 {
+        canvas.shutter = SHUTTER_ANGLE / fps as f32;
+    }
     let frames = (scene.length() * fps as f32).ceil() as usize;
     let threads = std::thread::available_parallelism()
         .map_or(1, NonZeroUsize::get)
@@ -197,14 +203,17 @@ pub fn contact_sheet(scene: &Scene, width: u32, height: u32, times: &[f32]) -> R
 }
 
 pub(super) struct Canvas<'a> {
-    scene: &'a Scene,
+    pub scene: &'a Scene,
     pub kit: Kit<'a>,
-    width: u32,
-    height: u32,
+    pub width: u32,
+    pub height: u32,
 
     /// Pixels de l'image pour une unité de dessin.
-    unit: f32,
+    pub unit: f32,
     background: Option<Pixmap>,
+
+    /// Temps d'ouverture de l'obturateur, en secondes ; 0 : pas de flou de mouvement.
+    pub shutter: f32,
 
     /// Éléments mis en perspective déjà dessinés à plat, et leurs ombres, par adresse dans
     /// la scène.
@@ -290,6 +299,7 @@ impl<'a> Canvas<'a> {
             height,
             unit: width.min(height) as f32 / 1080.0,
             background,
+            shutter: 0.0,
             textures: Mutex::default(),
             shadows: Mutex::default(),
             gpu: OnceLock::new(),
@@ -332,7 +342,7 @@ impl<'a> Canvas<'a> {
 
     /// Image prête pour l'encodeur.
     fn frame(&self, t: f32) -> Result<Vec<u8>> {
-        let mut data = self.draw(t)?.take();
+        let mut data = self.exposed(t)?.take();
 
         if self.background.is_none() {
             for pixel in data.chunks_exact_mut(4) {
@@ -348,7 +358,7 @@ impl<'a> Canvas<'a> {
         Ok(data)
     }
 
-    fn draw(&self, t: f32) -> Result<Pixmap> {
+    pub(super) fn draw(&self, t: f32) -> Result<Pixmap> {
         let mut pixmap = match &self.background {
             Some(background) => background.clone(),
             None => Pixmap::new(self.width, self.height)
@@ -413,6 +423,66 @@ impl<'a> Canvas<'a> {
             .pre_rotate(-pose.rotation)
             .pre_scale(scale, scale);
         let mut pen = pen.at(place, pose.opacity);
+
+        if let Some((side, part)) = pose.wipe.filter(|(_, part)| *part > 0.0) {
+            if part >= 1.0 {
+                return Ok(());
+            }
+            let window = self.wiped(element, slot, area, (side, part));
+            let pose = Pose { wipe: None, ..pose };
+            return pen.layer(window, |pen| self.posed(pen, element, pose, slot, area, t));
+        }
+
+        self.posed(&mut pen, element, pose, slot, area, t)
+    }
+
+    /// Ce qui reste visible d'un élément qu'un bord balaie : `part` de sa largeur ou de sa
+    /// hauteur est effacée, depuis le côté `side`. En repères de l'élément.
+    fn wiped(
+        &self,
+        element: &Element,
+        slot: Slot,
+        area: Area,
+        (side, part): (Side, f32),
+    ) -> Option<Path> {
+        // Une marge pour l'ombre, le contour et ce qui dépasse un peu.
+        const MARGIN: f32 = 40.0;
+        let (width, height) = self.natural(element, area);
+        let (width, height) = (width + 2.0 * MARGIN, height + 2.0 * MARGIN);
+
+        // Un texte posé librement part de son bord, et non de son centre.
+        let aside = match &element.shape {
+            Shape::Text {
+                align: Some(align), ..
+            } if !slot.packed => match align {
+                Align::Left => width / 2.0 - MARGIN,
+                Align::Center => 0.0,
+                Align::Right => MARGIN - width / 2.0,
+            },
+            _ => 0.0,
+        };
+
+        let (left, top) = (aside - width / 2.0, -height / 2.0);
+        let rect = match side {
+            Side::Left => Rect::from_xywh(left + part * width, top, width * (1.0 - part), height),
+            Side::Right => Rect::from_xywh(left, top, width * (1.0 - part), height),
+            Side::Up => Rect::from_xywh(left, top + part * height, width, height * (1.0 - part)),
+            Side::Down => Rect::from_xywh(left, top, width, height * (1.0 - part)),
+        }?;
+        Some(PathBuilder::from_rect(rect))
+    }
+
+    /// Dessine l'élément ; `pen` est déjà à sa place.
+    fn posed(
+        &self,
+        pen: &mut Pen,
+        element: &Element,
+        pose: Pose,
+        slot: Slot,
+        area: Area,
+        t: f32,
+    ) -> Result<()> {
+        let mut pen = pen.at(Transform::identity(), 1.0);
 
         if matches!(element.shape, Shape::Scene3d { .. }) {
             return self.stage(&mut pen, element, area, t);

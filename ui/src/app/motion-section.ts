@@ -50,6 +50,9 @@ interface Field {
             @for (e of easings; track e.name) {
               <option [value]="e.name" [selected]="e.name === easing()">{{ e.label | t }}</option>
             }
+            @if (custom()) {
+              <option selected disabled>{{ 'Sur mesure' | t }}</option>
+            }
           </select>
         </div>
       }
@@ -84,6 +87,7 @@ export class MotionSection {
     { name: 'ease', label: 'En douceur' },
     { name: 'linear', label: 'Régulière' },
     { name: 'hold', label: 'Par sauts' },
+    { name: 'expo_out', label: 'Vive, puis douce' },
   ];
 
   protected readonly animated = computed(() =>
@@ -91,6 +95,9 @@ export class MotionSection {
   );
 
   protected readonly moved = computed(() => isTransformed(this.clip()));
+
+  /** Une courbe de Bézier donnée par Claude : le menu ne la propose pas. */
+  protected readonly custom = computed(() => typeof this.easing() === 'object');
 
   protected readonly easing = computed(
     () => this.clip().keyframes.find((k) => k.property !== 'volume')?.easing ?? 'ease',

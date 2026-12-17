@@ -11,10 +11,19 @@ use super::{
     timing::At,
     Element, Shape,
 };
-use crate::{model::Easing, Error, Result};
+use crate::{easing, model::Easing, Error, Result};
 
 /// Durée d'une construction ou d'un trajet.
 const ALONG: f32 = 2.0;
+
+/// Durée d'une entrée nommée (Material 3 : « medium », 250 à 400 ms).
+const ENTER: f32 = 0.35;
+
+/// Durée d'une sortie nommée : plus courte que l'entrée.
+const EXIT: f32 = 0.25;
+
+/// Chemin d'un glissé, en pixels d'une image de 1080 de large (skill motion : 40 à 120).
+const SLIDE: f32 = 100.0;
 
 /// Façon d'apparaître ou de disparaître.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +148,15 @@ pub enum AnimKind {
     FollowPointer,
     /// Avance vers la caméra.
     PushIn,
+
+    // --- Sorties : à `at`, sinon juste avant le `until` de l'élément -----------
+    FadeOut,
+    /// Glisse vers le côté `from` en s'effaçant.
+    SlideOut,
+    /// Rapetisse en s'effaçant.
+    ScaleOut,
+    /// Un bord balaie l'élément, depuis le côté `from`.
+    WipeOut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,12 +182,41 @@ pub enum Axis {
     Y,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Curve {
     Linear,
     Ease,
+    /// Dépasse un peu, puis revient.
     Back,
+    /// Départ très vif, longue arrivée.
+    ExpoOut,
+    /// Ressort : dépasse, oscille, se pose.
+    Spring,
+    /// Entrée de Material 3, la courbe des entrées d'office.
+    EmphasizedDecelerate,
+    /// Sortie de Material 3, la courbe des sorties d'office.
+    EmphasizedAccelerate,
+    /// x1, y1, x2, y2, comme `cubic-bezier()` en CSS.
+    CubicBezier([f32; 4]),
+}
+
+impl Curve {
+    /// Part du chemin faite quand `x` du temps est passé ; `x` est borné à 0..1.
+    pub fn at(self, x: f32) -> f32 {
+        let x = f64::from(x.clamp(0.0, 1.0));
+        let done = match self {
+            Self::Linear => x,
+            Self::Ease => easing::smooth(x),
+            Self::Back => f64::from(back(x as f32)),
+            Self::ExpoOut => easing::expo_out(x),
+            Self::Spring => easing::spring(x),
+            Self::EmphasizedDecelerate => easing::cubic_bezier(easing::EMPHASIZED_DECELERATE, x),
+            Self::EmphasizedAccelerate => easing::cubic_bezier(easing::EMPHASIZED_ACCELERATE, x),
+            Self::CubicBezier(points) => easing::cubic_bezier(points, x),
+        };
+        done as f32
+    }
 }
 
 /// Point regardé, fixe ou qui se déplace ; en fractions de l'image.
@@ -238,6 +285,8 @@ impl AnimKind {
 
             Self::Shake | Self::Float | Self::Pulse | Self::Stamp => AnimRole::Emphasis,
 
+            Self::FadeOut | Self::SlideOut | Self::ScaleOut | Self::WipeOut => AnimRole::Exit,
+
             Self::FollowPath
             | Self::Flip
             | Self::Tilt
@@ -248,11 +297,13 @@ impl AnimKind {
     }
 }
 
-/// Rôle d'une animation : une seule entrée par élément, une seule emphase par scène.
+/// Rôle d'une animation : une seule entrée et une seule sortie par élément, une seule
+/// emphase par scène.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnimRole {
     Entrance,
     Emphasis,
+    Exit,
     Move,
 }
 
@@ -264,6 +315,7 @@ impl Anim {
             AnimKind::DrawAlong | AnimKind::FollowPath => {
                 self.delay + self.duration.unwrap_or(ALONG)
             }
+            _ if self.kind.role() == AnimRole::Exit => self.delay + self.lasting(EXIT),
             _ => 0.0,
         }
     }
@@ -273,6 +325,9 @@ impl Anim {
             return Err(Error::invalid(format!(
                 "follow_path suit un path de 2 à {MAX_PATH} points"
             )));
+        }
+        if let Some(Curve::CubicBezier(points)) = self.easing {
+            easing::check_bezier(points)?;
         }
         Ok(())
     }
@@ -289,6 +344,9 @@ impl Anim {
         ];
         numbers.extend(options.into_iter().flatten());
         numbers.extend(self.path.iter().flatten());
+        if let Some(Curve::CubicBezier(points)) = self.easing {
+            numbers.extend(points);
+        }
 
         if let Some(From::Angle(angle)) = self.from {
             numbers.push(angle);
@@ -303,23 +361,43 @@ impl Anim {
         numbers
     }
 
-    /// `t` : temps de la scène ; `start` : arrivée de l'élément.
-    fn apply(&self, pose: &mut Pose, t: f32, start: f32) {
+    /// Durée d'une entrée ou d'une sortie : `duration`, sinon l'inverse de `speed`.
+    fn lasting(&self, usual: f32) -> f32 {
+        let length = match (self.duration, self.speed) {
+            (Some(duration), _) => duration,
+            (None, Some(speed)) if speed > 0.0 => 1.0 / speed,
+            _ => usual,
+        };
+        length.max(0.01)
+    }
+
+    /// Part faite d'une entrée ou d'une sortie, `t` secondes après son début.
+    fn part(&self, t: f32, usual: Curve, length: f32) -> f32 {
+        self.easing.unwrap_or(usual).at(t / self.lasting(length))
+    }
+
+    /// `t` : temps de la scène ; `start` et `end` : arrivée et départ de l'élément.
+    fn apply(&self, pose: &mut Pose, t: f32, (start, end): (f32, f32)) {
+        if self.kind.role() == AnimRole::Exit {
+            return self.leave(pose, t, end);
+        }
+
         let from = self.at.as_ref().map_or(start, At::seconds) + self.delay;
         let t = t - from;
         let speed = |usual: f32| self.speed.unwrap_or(usual);
 
         match self.kind {
-            AnimKind::FadeIn => pose.opacity *= ease(speed(3.0) * t),
+            AnimKind::FadeIn => pose.opacity *= self.part(t, Curve::EmphasizedDecelerate, ENTER),
 
             AnimKind::Pop => {
-                pose.scale *= 0.55 + 0.45 * back(speed(3.0) * t);
-                pose.opacity *= ease(speed(3.0) * t);
+                let shown = self.part(t, Curve::EmphasizedDecelerate, ENTER);
+                pose.scale *= 0.55 + 0.45 * shown;
+                pose.opacity *= shown.min(1.0);
             }
 
             AnimKind::SlideIn => {
-                let shown = ease(speed(3.0) * t);
-                let away = (1.0 - shown) * self.distance.unwrap_or(250.0);
+                let shown = self.part(t, Curve::EmphasizedDecelerate, ENTER);
+                let away = (1.0 - shown) * self.distance.unwrap_or(SLIDE);
 
                 match self.from {
                     Some(From::Side(Side::Right)) => pose.dx += away,
@@ -327,7 +405,7 @@ impl Anim {
                     Some(From::Side(Side::Down)) => pose.dy += away,
                     _ => pose.dx -= away,
                 }
-                pose.opacity *= shown;
+                pose.opacity *= shown.min(1.0);
             }
 
             AnimKind::Shake => {
@@ -375,13 +453,41 @@ impl Anim {
         }
     }
 
+    /// Sorties : partent à `at`, sinon de façon à finir au départ de l'élément.
+    fn leave(&self, pose: &mut Pose, t: f32, end: f32) {
+        let length = self.lasting(EXIT);
+        let begin = self.at.as_ref().map_or(end - length, At::seconds) + self.delay;
+        let gone = self.part(t - begin, Curve::EmphasizedAccelerate, EXIT);
+        let side = match self.from {
+            Some(From::Side(side)) => side,
+            _ => Side::Left,
+        };
+
+        match self.kind {
+            AnimKind::SlideOut => {
+                let away = gone * self.distance.unwrap_or(SLIDE);
+                match side {
+                    Side::Left => pose.dx -= away,
+                    Side::Right => pose.dx += away,
+                    Side::Up => pose.dy -= away,
+                    Side::Down => pose.dy += away,
+                }
+            }
+            AnimKind::ScaleOut => pose.scale *= 1.0 - 0.45 * gone,
+            AnimKind::WipeOut => {
+                pose.wipe = Some((side, gone.clamp(0.0, 1.0)));
+                return;
+            }
+            _ => {}
+        }
+
+        pose.opacity *= (1.0 - gone).clamp(0.0, 1.0);
+    }
+
     /// Part du chemin faite après `t` secondes.
     fn done(&self, t: f32) -> f32 {
         let x = t / self.duration.unwrap_or(ALONG).max(0.01);
-        match self.easing.unwrap_or(Curve::Ease) {
-            Curve::Linear => x.clamp(0.0, 1.0),
-            _ => smooth(x),
-        }
+        self.easing.unwrap_or(Curve::Ease).at(x)
     }
 
     /// Mouvements dans l'espace. `t` : temps depuis `from`, le début de l'animation.
@@ -396,9 +502,8 @@ impl Anim {
             AnimKind::Flip => {
                 let x = t / length(0.9);
                 let done = match self.easing.unwrap_or(Curve::Back) {
-                    Curve::Linear => x.clamp(0.0, 1.0),
-                    Curve::Ease => smooth(x),
                     Curve::Back => turn_over(x),
+                    curve => curve.at(x),
                 };
                 let angle = self.amount.unwrap_or(180.0) * done;
                 match self.axis.unwrap_or(Axis::Y) {
@@ -469,6 +574,7 @@ impl Element {
             rotation: self.rotation,
             opacity: self.opacity,
             progress,
+            wipe: None,
             space: match &self.transform3d {
                 Some(look) => Some(Space {
                     x: look.rotate_x,
@@ -496,7 +602,7 @@ impl Element {
         }
 
         for anim in &self.anim {
-            anim.apply(&mut pose, t, start);
+            anim.apply(&mut pose, t, (start, end));
         }
 
         Some(pose)
@@ -517,6 +623,9 @@ pub struct Pose {
     pub opacity: f32,
     pub progress: f32,
 
+    /// Effacé par un bord venu de ce côté, de 0 (entier) à 1 (disparu).
+    pub wipe: Option<(Side, f32)>,
+
     /// Absent : l'élément reste à plat.
     pub space: Option<Space>,
 }
@@ -533,6 +642,7 @@ impl Pose {
             rotation: 0.0,
             opacity: 1.0,
             progress: 1.0,
+            wipe: None,
             space: None,
         }
     }
@@ -620,11 +730,7 @@ fn interpolate(keys: &[Key], t: f32) -> Option<f32> {
         let (a, b) = (pair[0], pair[1]);
         if t < b.time {
             let x = (t - a.time) / (b.time - a.time).max(1e-6);
-            let x = match a.easing {
-                Easing::Linear => x,
-                Easing::Ease => smooth(x),
-                Easing::Hold => 0.0,
-            };
+            let x = a.easing.apply(f64::from(x)) as f32;
 
             return Some(a.value + (b.value - a.value) * x);
         }

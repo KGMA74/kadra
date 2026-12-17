@@ -204,10 +204,12 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [ ] Places des éléments de scène rangés par une pile ou une grille : seuls ceux qui donnent `y` sont jugés pour les zones sûres et les chevauchements
 
 ### Mouvement
-- [ ] Courbes `expo_out`, `spring`, Bézier, `emphasized_decelerate` par défaut
-- [ ] Décalage automatique dans les piles et les grilles
-- [ ] Sorties nommées
-- [ ] Flou de mouvement 2D
+- [x] Courbes `expo_out`, `spring`, `cubic_bezier`, `emphasized_decelerate` (entrées, 0,35 s) et `emphasized_accelerate` (sorties, 0,25 s) ; option `easing` des animations nommées
+- [x] Images clés des clips : `expo_out` et `cubic_bezier`, jusque dans ffmpeg (morceaux droits) et l'aperçu
+- [x] Décalage automatique des entrées dans les piles et les grilles (0,08 s, `stagger`, 0 l'annule)
+- [x] Sorties nommées `fade_out`, `slide_out`, `scale_out`, `wipe_out`, à `at` ou au `until` de l'élément ; une seule par élément (`review_edit`)
+- [x] Flou de mouvement 2D : 4 à 6 instants, obturateur à 180°, `motion_blur: false` ; +10 % de dessin sur les scènes d'exemple
+- [x] Glissé de 100 px par défaut, comme le veut le skill motion (40 à 120)
 
 ### Presets
 - [ ] `title_reveal`, `lower_third`, `stat_counter`, `list_build`, `quote_card`, `compare`, `cta_end`

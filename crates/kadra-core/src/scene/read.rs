@@ -66,6 +66,11 @@ impl Scene {
         };
         let duration = number("duration")?;
         let fade_out = number("fade_out")?;
+        let motion_blur = match scene.remove("motion_blur") {
+            None | Some(Value::Null) => true,
+            Some(Value::Bool(on)) => on,
+            Some(_) => return Err(Error::invalid("motion_blur vaut true ou false")),
+        };
         let below = scene.remove("background_to");
         let background = read_background(scene.remove("background"), below, &theme)?;
 
@@ -83,6 +88,7 @@ impl Scene {
                 Background::Transparent => fade_out.unwrap_or(FADE_OUT),
                 _ => fade_out.unwrap_or(0.0),
             },
+            motion_blur,
             background,
             theme,
             root: element(root)?,

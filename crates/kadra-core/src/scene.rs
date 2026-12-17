@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{fonts, Error, Result};
 
+mod blur;
 mod catalogue;
 mod draw;
 mod motion;
@@ -48,6 +49,10 @@ pub struct Scene {
     pub theme: Theme,
     pub background: Background,
     pub fade_out: f32,
+
+    /// Flou de mouvement : pendant un mouvement vif, chaque image est la moyenne de 4 à 6
+    /// instants, comme filmée avec un obturateur à 180°.
+    pub motion_blur: bool,
 
     /// Groupe de tous les éléments.
     pub root: Element,
@@ -126,6 +131,10 @@ pub enum Shape {
         row_gap: Option<f32>,
         #[serde(default)]
         cols: Option<usize>,
+        /// Dans une pile ou une grille, écart entre les entrées de deux éléments voisins, en
+        /// secondes. Absent : 0,08 ; 0 : tous ensemble.
+        #[serde(default)]
+        stagger: Option<f32>,
         children: Vec<Element>,
     },
 
@@ -690,6 +699,12 @@ impl Element {
 
         for anim in &self.anim {
             anim.validate()?;
+            if anim.kind.role() == AnimRole::Exit && anim.at.is_none() && self.until.is_none() {
+                return Err(Error::invalid(
+                    "une sortie (fade_out, slide_out, scale_out, wipe_out) part à son at, ou \
+                     finit au until de l'élément : donne l'un des deux",
+                ));
+            }
             if anim.kind == AnimKind::DrawAlong && !self.shape.grows() {
                 return Err(Error::invalid(
                     "draw_along construit un sweep, un torus, un lathe, un mesh ou un object qui \
@@ -781,9 +796,16 @@ impl Shape {
 
     fn numbers(&self) -> Vec<f32> {
         match self {
-            Self::Group { gap, row_gap, .. } => {
-                vec![gap.unwrap_or(0.0), row_gap.unwrap_or(0.0)]
-            }
+            Self::Group {
+                gap,
+                row_gap,
+                stagger,
+                ..
+            } => vec![
+                gap.unwrap_or(0.0),
+                row_gap.unwrap_or(0.0),
+                stagger.unwrap_or(0.0),
+            ],
             Self::Text { size, .. } | Self::Button { size, .. } => vec![size.unwrap_or(0.0)],
             Self::Counter {
                 from,

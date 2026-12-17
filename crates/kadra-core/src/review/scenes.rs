@@ -1,4 +1,4 @@
-//! Scènes : une entrée par élément, une emphase par scène.
+//! Scènes : une entrée et une sortie par élément, une emphase par scène.
 
 use super::*;
 use crate::scene::{AnimRole, Element};
@@ -19,6 +19,19 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
                         "An element of scene \"{}\" ({}) enters with {entrances} animations. \
                          Keep one entrance (fade_in, pop or slide_in) and remove the others \
                          with update_scene.",
+                        placed.name,
+                        describe(element),
+                    ),
+                )));
+            }
+
+            let exits = count(element, AnimRole::Exit) + usize::from(element.exit.is_some());
+            if exits > 1 {
+                issues.push(during(Issue::new(
+                    IssueCode::TooManyEntrances,
+                    format!(
+                        "An element of scene \"{}\" ({}) leaves with {exits} animations. \
+                         Keep one exit (fade_out, slide_out, scale_out or wipe_out).",
                         placed.name,
                         describe(element),
                     ),

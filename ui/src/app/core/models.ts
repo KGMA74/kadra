@@ -88,7 +88,9 @@ export interface Transform {
 }
 
 export type Property = keyof Transform | 'volume';
-export type Easing = 'linear' | 'ease' | 'hold';
+/** Façon d'aller d'une image clé à la suivante. */
+export type Easing =
+  'linear' | 'ease' | 'hold' | 'expo_out' | { cubic_bezier: [number, number, number, number] };
 
 export interface Keyframe {
   property: Property;

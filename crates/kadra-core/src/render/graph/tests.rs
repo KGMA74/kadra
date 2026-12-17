@@ -270,3 +270,41 @@ fn contact_sheet() {
 fn empty_timeline_is_an_error() {
     assert!(timeline(&Project::new("vide"), (1080, 1920)).is_err());
 }
+
+#[test]
+fn ffmpeg_follows_the_new_keyframe_curves() {
+    use crate::model::{Easing, Keyframe, Property};
+
+    let key = |time, value, easing| Keyframe {
+        property: Property::X,
+        time,
+        value,
+        easing,
+    };
+    let expo = super::motion::expression(
+        &[
+            key(0.0, 0.0, Easing::ExpoOut),
+            key(1.0, 1.0, Easing::Linear),
+        ],
+        "t",
+    );
+    assert!(expo.contains("pow(2,-10*"), "{expo}");
+
+    // Une courbe de Bézier devient 12 morceaux droits, qui passent par ses points.
+    let bezier = super::motion::expression(
+        &[
+            key(
+                0.0,
+                0.0,
+                Easing::Bezier(crate::easing::EMPHASIZED_DECELERATE),
+            ),
+            key(1.2, 1.0, Easing::Linear),
+        ],
+        "t",
+    );
+    assert_eq!(bezier.matches("gte(t,").count(), 13, "{bezier}");
+    assert!(
+        bezier.contains("gte(t,0.100000)*lt(t,0.200000)"),
+        "{bezier}"
+    );
+}
