@@ -3,6 +3,7 @@
 
 mod assistant;
 mod corrections;
+mod finish;
 mod looks;
 mod media;
 mod output;

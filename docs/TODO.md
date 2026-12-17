@@ -216,7 +216,10 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Chacun tient dans les zones sûres en 9:16 et en 16:9 (tracé en instantané) ; un montage fait de gabarits n'a aucune erreur de `review_edit`, qui les juge dépliés
 
 ### Finition
-- [ ] Push-in, punch-in, grain, vignettage, whooshs sur une piste « SFX »
+- [x] Finition par projet (`set_project finish`), active par défaut sur les nouveaux projets : push-in 1,00 → 1,04 des plans de plus de 2 s sans images clés, punch-in sur `punch_words` (1,10 en 120 ms, retour en 300 ms), grain 0,03, vignettage 0,15
+- [x] Whooshs à −20 dB sur une piste « SFX », à chaque transition et entrée de scène, refaits à chaque `set_project finish` ; la voix reste au moins 12 dB au-dessus (`analyze_mix`)
+- [ ] Réglage de la finition dans l'interface (aujourd'hui : `set_project` seulement)
+- [ ] Refaire les whooshs tout seuls quand les coupes changent
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

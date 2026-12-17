@@ -13,14 +13,22 @@ use crate::{
         UpdateText,
     },
     model::{
-        hex_color, Animation, Clip, Easing, Fit, Framing, Keyframe, Marker, MediaItem, Project,
-        Property, Publish, TextStyle, Track, TrackKind, TrackRole, Transition, TransitionKind,
-        MIN_CLIP_DURATION, SPEED_RANGE,
+        hex_color, Animation, Clip, Easing, Finish, Fit, Framing, Keyframe, Marker, MediaItem,
+        Project, Property, Publish, TextStyle, Track, TrackKind, TrackRole, Transition,
+        TransitionKind, MIN_CLIP_DURATION, SPEED_RANGE,
     },
     styles,
     touched::Touched,
     Error, Result,
 };
+
+/// Finition demandée : `false` l'enlève, `true` met celle d'office, un objet donne ses réglages.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum FinishSetting {
+    On(bool),
+    Look(Finish),
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -220,6 +228,8 @@ pub enum EditIntent {
         fps: Option<u32>,
         width: Option<u32>,
         height: Option<u32>,
+        #[serde(default)]
+        finish: Option<FinishSetting>,
     },
 
     SetScript {
@@ -344,7 +354,10 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("add_track", &[&["kind", "role", "name", "index"]]),
     ("remove_track", &[&["track_id"]]),
     ("move_track", &[&["track_id", "index"]]),
-    ("set_project", &[&["name", "fps", "width", "height"]]),
+    (
+        "set_project",
+        &[&["name", "fps", "width", "height", "finish"]],
+    ),
     ("set_script", &[&["script"]]),
     (
         "set_publish",
@@ -1064,6 +1077,7 @@ impl EditIntent {
                 fps,
                 width,
                 height,
+                finish,
             } => {
                 let mut settings = ProjectSettings::of(project);
                 settings.fps = fps.unwrap_or(settings.fps);
@@ -1071,6 +1085,14 @@ impl EditIntent {
                 settings.height = height.unwrap_or(settings.height);
                 if let Some(name) = name {
                     settings.name = name.trim().into();
+                }
+                match finish {
+                    Some(FinishSetting::On(false)) => settings.finish = None,
+                    Some(FinishSetting::On(true)) => {
+                        settings.finish.get_or_insert_with(Finish::default);
+                    }
+                    Some(FinishSetting::Look(look)) => settings.finish = Some(look),
+                    None => {}
                 }
 
                 (Box::new(SetProject::new(settings)), None)

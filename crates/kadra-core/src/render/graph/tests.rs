@@ -308,3 +308,43 @@ fn ffmpeg_follows_the_new_keyframe_curves() {
         "{bezier}"
     );
 }
+
+#[test]
+fn the_finish_pushes_in_punches_and_grades() {
+    use crate::model::Finish;
+
+    let mut p = sample();
+    let without = timeline(&p, (1080, 1920)).unwrap().graph;
+    assert!(!without.contains("vignette") && !without.contains("noise"));
+
+    p.finish = Some(Finish {
+        punch_words: vec!["bonjour".into()],
+        punches: vec![1.0],
+        ..Finish::default()
+    });
+    let with = timeline(&p, (1080, 1920)).unwrap().graph;
+    assert!(
+        with.contains("vignette=angle=0.4712,noise=alls=3:allf=t,"),
+        "{with}"
+    );
+    insta::assert_snapshot!("without_finish", without);
+    insta::assert_snapshot!("with_finish", with);
+
+    // Une seule image : le grossissement de cet instant, en nombre.
+    let frame = frame(&p, 1.12, (1080, 1920)).unwrap().graph;
+    assert!(
+        frame.contains("vignette") && frame.contains("scale=w="),
+        "{frame}"
+    );
+
+    // Sans push-in ni mot : seuls le grain et le vignettage restent.
+    p.finish = Some(Finish {
+        push_in: false,
+        ..Finish::default()
+    });
+    let graded = timeline(&p, (1080, 1920)).unwrap().graph;
+    assert_eq!(
+        graded.matches("eval=frame").count(),
+        without.matches("eval=frame").count()
+    );
+}

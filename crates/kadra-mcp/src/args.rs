@@ -938,6 +938,44 @@ pub struct SetProjectArgs {
     /// 1080×1080 square.
     pub width: Option<u32>,
     pub height: Option<u32>,
+
+    /// Pro finish, applied at render: false removes it, true sets the defaults, or an object.
+    /// Re-send it after changing cuts: it rebuilds the whooshes of the SFX track.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish: Option<FinishArg>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum FinishArg {
+    On(bool),
+    Look(FinishLook),
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FinishLook {
+    /// Shots over 2 s without keyframes slowly grow from 1.00 to 1.04 (default true).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub push_in: Option<bool>,
+
+    /// Words of the voice that get a punch-in: 1.00 to 1.10 in 120 ms, back in 300 ms. Use
+    /// it on two or three key words of the whole video, not more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub punch_words: Option<Vec<String>>,
+
+    /// Film grain, 0 to 0.2 (default 0.03).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grain: Option<f64>,
+
+    /// Darker corners, 0 to 0.5 (default 0.15).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vignette: Option<f64>,
+
+    /// A whoosh at −20 dB on every transition and scene entrance, on an SFX track (default
+    /// true).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whoosh: Option<bool>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]

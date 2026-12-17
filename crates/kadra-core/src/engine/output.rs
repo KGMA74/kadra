@@ -1,11 +1,43 @@
 //! Ce qui sort du montage : images, aperçus et exports.
 
 use super::*;
+use crate::{model::finish::MAX_PUNCHES, speech};
 
 impl Engine {
+    /// Le projet tel qu'il sera rendu : la finition y trouve les instants de ses coups de zoom,
+    /// les mots de `punch_words` dits par la voix.
+    fn for_render(&self) -> (PathBuf, Project) {
+        let (dir, mut project) = self.snapshot();
+        let wanted: Vec<String> = match &project.finish {
+            Some(finish) => finish
+                .punch_words
+                .iter()
+                .map(|w| speech::normalize(w))
+                .collect(),
+            None => return (dir, project),
+        };
+        if wanted.is_empty() {
+            return (dir, project);
+        }
+
+        let words = speech::timeline_words(&project, |id| {
+            super::words::transcript_of(&dir, &project, id)
+        });
+        if let Some(finish) = project.finish.as_mut() {
+            finish.punches = words
+                .iter()
+                .filter(|w| wanted.contains(&speech::normalize(&w.text)))
+                .map(|w| w.start)
+                .take(MAX_PUNCHES)
+                .collect();
+        }
+
+        (dir, project)
+    }
+
     /// Image PNG de la timeline (petit côté de 540 px).
     pub async fn frame_png(&self, time: f64) -> Result<Vec<u8>> {
-        let (dir, project) = self.snapshot();
+        let (dir, project) = self.for_render();
         render::frame_png(&self.ffmpeg, &project, &dir, time).await
     }
 
@@ -46,7 +78,7 @@ impl Engine {
 
     /// Lance un rendu en arrière-plan. Les exports vont dans `exports/`.
     pub fn start_render(self: &Arc<Self>, quality: Quality, name: Option<&str>) -> Result<Job> {
-        let (dir, project) = self.snapshot();
+        let (dir, project) = self.for_render();
         render::graph::timeline(&project, (project.width, project.height))?;
 
         let (kind, label) = match quality {

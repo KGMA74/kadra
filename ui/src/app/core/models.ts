@@ -265,6 +265,18 @@ export interface Project {
 
   /** Repères de la timeline, par ordre de temps. */
   markers: Marker[];
+
+  /** Finition appliquée au rendu ; absente : le montage tel quel. */
+  finish?: Finish | null;
+}
+
+/** Push-in, punch-in, grain, vignettage et whooshs, posés par `set_project`. */
+export interface Finish {
+  push_in: boolean;
+  punch_words: string[];
+  grain: number;
+  vignette: number;
+  whoosh: boolean;
 }
 
 /** Début d'une scène. */

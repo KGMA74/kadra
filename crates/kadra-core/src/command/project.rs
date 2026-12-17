@@ -1,7 +1,7 @@
 //! Commandes sur le projet et ses médias.
 
 use super::*;
-use crate::model::Publish;
+use crate::model::{Finish, Publish};
 
 pub struct ImportMedia {
     item: MediaItem,
@@ -152,13 +152,14 @@ impl EditCommand for SetPublish {
     }
 }
 
-/// Nom, cadence et taille de l'image.
+/// Nom, cadence, taille de l'image et finition.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectSettings {
     pub name: String,
     pub fps: u32,
     pub width: u32,
     pub height: u32,
+    pub finish: Option<Finish>,
 }
 
 impl ProjectSettings {
@@ -168,6 +169,7 @@ impl ProjectSettings {
             fps: project.fps,
             width: project.width,
             height: project.height,
+            finish: project.finish.clone(),
         }
     }
 
@@ -176,6 +178,7 @@ impl ProjectSettings {
         project.fps = self.fps;
         project.width = self.width;
         project.height = self.height;
+        project.finish.clone_from(&self.finish);
     }
 }
 

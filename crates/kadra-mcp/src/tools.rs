@@ -1331,8 +1331,10 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Change the name, frame rate (fps) or canvas size of the project. Missing \
-                         values do not change.",
+        description = "Change the name, frame rate (fps), canvas size or finish of the project. \
+                       Missing values do not change. The finish (on for new projects) gives the \
+                       render a pro look: slow push-in on long shots, punch-in on chosen words, \
+                       grain, vignette, and whooshes on an SFX track.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -1341,7 +1343,24 @@ impl KadraServer {
         )
     )]
     async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
-        self.edit("set_project", String::new(), args).await
+        if args.finish.is_none() {
+            return self.edit("set_project", String::new(), args).await;
+        }
+
+        // La finition se règle, puis ses whooshs suivent les coupes du montage.
+        let work = async {
+            let intent = serde_json::from_value(serde_json::json!({
+                "type": "set_project",
+                "name": args.name, "fps": args.fps, "width": args.width,
+                "height": args.height, "finish": args.finish,
+            }))
+            .map_err(|e| Error::invalid(e.to_string()))?;
+            self.engine.edit(intent, Origin::Mcp)?;
+            let whooshes = self.engine.sync_whooshes(Origin::Mcp).await?;
+            Ok(json!({ "finish": self.engine.state().project.finish, "whooshes": whooshes }))
+        };
+
+        self.run("set_project", "finition", false, work).await
     }
 
     #[tool(

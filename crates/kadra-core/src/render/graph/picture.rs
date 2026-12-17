@@ -46,6 +46,14 @@ impl Entrance {
     }
 }
 
+/// Deux grossissements à la fois.
+fn times(a: Option<String>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a}*{b}")),
+        (a, b) => a.or(b),
+    }
+}
+
 impl Builder<'_> {
     /// Une seule image d'un clip ; `entering` : avancement de sa transition.
     pub(super) fn still(&mut self, clip: &Clip, at: u64, entering: Option<f64>) -> Result<()> {
@@ -103,6 +111,7 @@ impl Builder<'_> {
         }
 
         chain += &entrance.filters;
+        entrance.zoom = times(entrance.zoom, self.finishing(clip, Some(local)));
         let centered = clip.is_transformed() || entrance.zoom.is_some();
         chain += &self.shape(clip, 1, Some(local), entrance.zoom);
         let position = self.position(clip, 0.0, Some(local), entrance.slide, centered);
@@ -277,6 +286,7 @@ impl Builder<'_> {
             chain = self.masked(&chain, name, length, 0.0);
         }
 
+        entrance.zoom = times(entrance.zoom, self.finishing(clip, None));
         let centered = clip.is_transformed() || entrance.zoom.is_some();
         chain += &format!("{}{fades}", entrance.filters);
         chain += &self.shape(clip, shown, None, entrance.zoom);

@@ -123,6 +123,8 @@ impl Engine {
     /// Crée un projet vide et l'ouvre, si l'utilisateur est d'accord.
     pub async fn create_project(self: &Arc<Self>, new: NewProject) -> Result<ProjectInfo> {
         let mut project = Project::new(new.name.trim());
+        // Un nouveau projet a la finition d'office ; `set_project finish: false` l'enlève.
+        project.finish = Some(crate::model::Finish::default());
         project.width = new.width.unwrap_or(project.width);
         project.height = new.height.unwrap_or(project.height);
         project.fps = new.fps.unwrap_or(project.fps);

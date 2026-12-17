@@ -5,6 +5,7 @@
 
 use uuid::Uuid;
 
+mod finish;
 mod motion;
 mod picture;
 mod sound;
@@ -13,7 +14,7 @@ use super::ass::{self, Cue};
 use sound::Sound;
 
 use crate::{
-    model::{Clip, MediaItem, Project, Track, TrackKind},
+    model::{Clip, MediaItem, Project, Track, TrackKind, TrackRole},
     Error, Result,
 };
 
@@ -69,6 +70,7 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
                     // Les textes des pistes du dessous passent derrière cette image.
                     b.texts(&mut cues, None);
 
+                    b.main = track.role == TrackRole::Main;
                     let extra = b.covered_by(span.1, track.clips.get(index + 1));
                     let Some(input) = b.input(clip, extra) else {
                         continue;
@@ -167,6 +169,7 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
                 TrackKind::Text if !track.muted => cues.extend(b.cue(clip, (start, end))),
                 TrackKind::Video if !track.hidden => {
                     b.texts(&mut cues, Some(at));
+                    b.main = track.role == TrackRole::Main;
 
                     let length = b.transition_frames(clip);
                     let entering =
@@ -254,6 +257,9 @@ struct Builder<'a> {
 
     /// Mesurer le volume à la sortie.
     measure: bool,
+
+    /// Le clip en cours est sur une piste principale : la finition le concerne.
+    main: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -267,6 +273,7 @@ impl<'a> Builder<'a> {
             canvas: String::new(),
             gain: None,
             measure: false,
+            main: false,
         }
     }
 
@@ -400,8 +407,11 @@ impl<'a> Builder<'a> {
             )
         };
 
-        self.chains
-            .push(format!("[{}]{resize}format=yuv420p[vout]", self.canvas));
+        let grade = self.grade();
+        self.chains.push(format!(
+            "[{}]{grade}{resize}format=yuv420p[vout]",
+            self.canvas
+        ));
     }
 }
 

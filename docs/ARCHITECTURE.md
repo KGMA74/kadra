@@ -102,6 +102,12 @@
   de leurs éléments (`stagger`). Le flou de mouvement mesure ce qui bouge pendant la pose et ne
   mélange plusieurs instants que si ça se voit (plus de 3 px) ; les objets en volume gardent leur
   propre flou.
+- **Finition** (`model/finish.rs`, `render/graph/finish.rs`, `engine/finish.rs`) : réglée dans
+  `ProjectSettings`, donc annulable. Le push-in et le punch-in grossissent les clips des pistes
+  principales (pas les scènes ni les clips posés par-dessus), le grain et le vignettage
+  s'appliquent à l'image finale. Les instants des mots à punch sont trouvés dans la
+  transcription juste avant le rendu (`Engine::for_render`). Les whooshs sont des clips de la
+  piste « SFX », refaits par `sync_whooshes` : on peut les couper ou les déplacer.
 - **Gabarits** (`scene/presets.rs`) : un gabarit se déplie en groupe d'éléments simples à la
   lecture de la scène ; les réglages de tout élément restent sur le groupe. `review_edit` juge
   la scène dépliée (`scene::unfolded`), donc avec les vraies tailles de texte.

@@ -99,6 +99,7 @@ impl Engine {
 
         let mut project = Project::new(spec.name.trim());
         (project.fps, project.width, project.height) = (parent.fps, parent.width, parent.height);
+        project.finish = Some(parent.finish.clone().unwrap_or_default());
 
         let video = project
             .tracks

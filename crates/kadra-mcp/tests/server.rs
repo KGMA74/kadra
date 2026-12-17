@@ -975,3 +975,66 @@ async fn proposes_a_skill_change_without_touching_the_skill() {
         .await;
     assert!(refused.contains("standard"), "{refused}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_finish_adds_whooshes_well_under_the_voice() {
+    let Some(h) = start().await else { return };
+    h.write_voice();
+    let voice = h
+        .engine
+        .import_media(&h.dir.path().join("voix.wav"), Origin::Ui)
+        .await
+        .unwrap();
+    h.ok("add_clip", json!({"media_id": voice.id})).await;
+
+    let scene = json!({ "duration": 1, "children": [{ "type": "title_reveal", "title": "Hi" }] });
+    h.ok(
+        "create_scene",
+        json!({ "name": "titre", "scene": scene, "start": 0.6 }),
+    )
+    .await;
+
+    let done = h
+        .ok(
+            "set_project",
+            json!({ "finish": { "punch_words": ["hi"] } }),
+        )
+        .await;
+    assert_eq!(done["whooshes"], 1, "{done}");
+    assert_eq!(done["finish"]["grain"], 0.03);
+
+    let project = h.engine.state().project;
+    let sfx = project.tracks.iter().find(|t| t.name == "SFX").unwrap();
+    assert_eq!(sfx.clips.len(), 1);
+    assert!((sfx.clips[0].start - 0.1).abs() < 1e-9);
+    assert_eq!(sfx.clips[0].volume_db, -20.0);
+
+    // Refaire ne double pas les whooshs ; l'enlever les retire.
+    h.ok("set_project", json!({ "finish": true })).await;
+    let count = |p: &kadra_core::model::Project| {
+        p.tracks
+            .iter()
+            .filter(|t| t.name == "SFX")
+            .map(|t| t.clips.len())
+            .sum::<usize>()
+    };
+    assert_eq!(count(&h.engine.state().project), 1);
+
+    // ffmpeg accepte la finition, et la voix passe 12 dB au moins au-dessus des whooshs.
+    let frame = h.call("get_frame", json!({"time": 0.8})).await;
+    assert_ne!(frame.is_error, Some(true));
+    let mix = h.engine.analyze_mix().await.unwrap();
+    let margins: Vec<f64> = mix
+        .voice_db
+        .iter()
+        .zip(&mix.effects_db)
+        .filter(|(voice, effects)| **voice > -40.0 && **effects > -60.0)
+        .map(|(voice, effects)| voice - effects)
+        .collect();
+    assert!(!margins.is_empty(), "{mix:?}");
+    assert!(margins.iter().all(|m| *m >= 12.0), "{margins:?}");
+
+    h.ok("set_project", json!({ "finish": false })).await;
+    let project = h.engine.state().project;
+    assert_eq!((project.finish.is_none(), count(&project)), (true, 0));
+}

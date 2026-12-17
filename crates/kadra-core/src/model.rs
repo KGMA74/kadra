@@ -8,9 +8,11 @@ use uuid::Uuid;
 
 use crate::{paths, Error, Result};
 
+pub mod finish;
 mod motion;
 mod text;
 
+pub use finish::Finish;
 pub use motion::{Easing, Effects, Keyframe, Property, Transform};
 pub use text::{hex_color, Animation, TextStyle, TextWord};
 
@@ -46,6 +48,10 @@ pub struct Project {
     /// Repères de la timeline, par ordre de temps.
     #[serde(default)]
     pub markers: Vec<Marker>,
+
+    /// Finition : push-in, punch-in, grain, vignettage, whooshs. Absente : le montage tel quel.
+    #[serde(default)]
+    pub finish: Option<Finish>,
 }
 
 /// Début d'une scène, nommé pour s'y retrouver sans connaître les secondes.
@@ -546,6 +552,7 @@ impl Project {
             script: String::new(),
             publish: Publish::default(),
             markers: Vec::new(),
+            finish: None,
         }
     }
 
@@ -640,6 +647,10 @@ impl Project {
 
         if self.name.trim().is_empty() || self.name.chars().count() > 80 {
             return Err(Error::invalid("le nom du projet fait de 1 à 80 caractères"));
+        }
+
+        if let Some(finish) = &self.finish {
+            finish.validate()?;
         }
 
         for item in &self.media {

@@ -703,6 +703,10 @@ async fn transparent_scenes_lie_over_the_video() {
     };
     let near = |a: [i32; 3], b: [i32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 8);
 
+    // Des couleurs exactes : sans le grain ni le vignettage de la finition.
+    let plain = serde_json::from_value(json!({ "type": "set_project", "finish": false })).unwrap();
+    engine.edit(plain, Origin::Mcp).unwrap();
+
     let (centre, corner) = pixels(engine.frame_png(1.2).await.unwrap());
     assert!(
         near(centre, [0, 0, 255]) && near(corner, [0, 0, 255]),

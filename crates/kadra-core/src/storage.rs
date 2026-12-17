@@ -89,7 +89,8 @@ pub fn load_or_create(dir: &Path) -> Result<Project> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Mon short".into());
 
-    let project = Project::new(&name);
+    let mut project = Project::new(&name);
+    project.finish = Some(crate::model::Finish::default());
     save(dir, &project)?;
 
     Ok(project)
