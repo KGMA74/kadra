@@ -9,6 +9,7 @@ pub struct TrackSettings {
     pub role: TrackRole,
     pub muted: bool,
     pub locked: bool,
+    pub hidden: bool,
     pub duck_db: Option<f64>,
 }
 
@@ -19,6 +20,7 @@ impl TrackSettings {
             role: track.role,
             muted: track.muted,
             locked: track.locked,
+            hidden: track.hidden,
             duck_db: track.duck_db,
         }
     }
@@ -28,6 +30,7 @@ impl TrackSettings {
         track.role = self.role;
         track.muted = self.muted;
         track.locked = self.locked;
+        track.hidden = self.hidden;
         track.duck_db = self.duck_db;
     }
 }

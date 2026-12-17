@@ -853,6 +853,10 @@ pub struct SetTrackArgs {
     /// A locked track refuses every edit.
     pub locked: Option<bool>,
 
+    /// Video tracks only: hide the pictures; the sound stays (see muted).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+
     /// New name, in the user's language.
     pub name: Option<String>,
 

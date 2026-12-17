@@ -69,6 +69,30 @@ fn muted_tracks() {
 }
 
 #[test]
+fn hidden_video_tracks_keep_their_sound() {
+    let mut p = sample();
+    p.tracks
+        .iter_mut()
+        .filter(|t| t.kind == TrackKind::Video)
+        .for_each(|t| t.hidden = true);
+
+    let shown = timeline(&sample(), (1080, 1920)).unwrap();
+    let plan = timeline(&p, (1080, 1920)).unwrap();
+
+    // Plus aucune image posée sur le fond, mais tous les sons restent.
+    assert!(shown.graph.contains("overlay"));
+    assert!(!plan.graph.contains("overlay"));
+    assert_eq!(plan.inputs.len(), shown.inputs.len());
+    assert_eq!(
+        plan.graph.matches("amix").count(),
+        shown.graph.matches("amix").count()
+    );
+
+    let still = frame(&p, 1.0, (1080, 1920)).unwrap();
+    assert!(still.inputs.is_empty());
+}
+
+#[test]
 fn text_content_never_reaches_the_graph() {
     let mut p = sample();
     let evil = "':textfile=/etc/passwd,[v1]nullsink; %{pts}";

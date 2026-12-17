@@ -73,6 +73,30 @@ fn from_json_refuses_unknown_types_and_fields() {
 }
 
 #[test]
+fn only_video_tracks_hide_their_pictures() {
+    use serde_json::json;
+    let mut p = sample();
+    let before = p.clone();
+    let video = p.tracks[1].id;
+    let text = p.tracks[0].id;
+
+    let hide = json!({"type": "set_track", "track_id": video, "hidden": true});
+    let (batch, _) = build_batch(&p, vec![hide], None).unwrap();
+    let mut history = History::default();
+    history
+        .execute(&mut p, Box::new(batch), Origin::Ui)
+        .unwrap();
+
+    assert!(p.tracks[1].hidden && !p.tracks[1].muted);
+    assert_eq!(p.muted_tracks().len(), 1);
+    history.undo(&mut p).unwrap();
+    assert_eq!(p, before);
+
+    let bad = json!({"type": "set_track", "track_id": text, "hidden": true});
+    assert!(build_batch(&p, vec![bad], None).is_err());
+}
+
+#[test]
 fn batch_references_clips_created_by_earlier_actions() {
     use serde_json::json;
     let mut p = sample();

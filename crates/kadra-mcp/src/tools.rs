@@ -162,6 +162,10 @@ impl KadraServer {
                         track.name
                     )
                 }
+                _ if track.hidden && !track.muted => format!(
+                    "les images de la piste « {} » sont masquées : absentes de l'export, son son reste",
+                    track.name
+                ),
                 _ => format!(
                     "la piste « {} » est muette : absente de l'export",
                     track.name

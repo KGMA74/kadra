@@ -1128,7 +1128,7 @@ export class Timeline {
     const selected = this.store.selectedIds().includes(clip.id);
 
     ctx.save();
-    ctx.globalAlpha = track.muted || track.locked ? 0.4 : 1;
+    ctx.globalAlpha = track.muted || track.hidden || track.locked ? 0.4 : 1;
 
     ctx.save();
     this.outline(ctx, box);

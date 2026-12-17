@@ -141,6 +141,9 @@ export interface Track {
   muted: boolean;
   locked: boolean;
 
+  /** Piste vidéo : images masquées, le son reste. */
+  hidden?: boolean;
+
   /** Piste musique : baisse sous la voix, en dB. Absent : automatique. */
   duck_db?: number;
   clips: Clip[];
@@ -478,6 +481,7 @@ export type EditIntent =
       track_id: string;
       muted?: boolean;
       locked?: boolean;
+      hidden?: boolean;
       name?: string;
       role?: TrackRole;
       duck_db?: number;

@@ -384,6 +384,7 @@ fn set_track() {
         role: TrackRole::Main,
         muted: true,
         locked: true,
+        hidden: false,
         duck_db: Some(6.0),
     };
 

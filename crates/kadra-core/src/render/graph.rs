@@ -65,7 +65,7 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
             match track.kind {
                 TrackKind::Text if !track.muted => cues.extend(b.cue(clip, span)),
                 TrackKind::Text => {}
-                TrackKind::Video => {
+                TrackKind::Video if !track.hidden => {
                     // Les textes des pistes du dessous passent derrière cette image.
                     b.texts(&mut cues, None);
 
@@ -81,7 +81,8 @@ pub fn timeline_with_gain(project: &Project, size: (u32, u32), gain: Option<f64>
                     }
                 }
 
-                TrackKind::Audio => {
+                // Une piste vidéo masquée ne garde que son son.
+                TrackKind::Audio | TrackKind::Video => {
                     if b.is_audible(track, clip)? {
                         let Some(input) = b.input(clip, 0) else {
                             continue;
@@ -164,7 +165,7 @@ pub fn frame(project: &Project, time: f64, size: (u32, u32)) -> Result<Plan> {
 
             match track.kind {
                 TrackKind::Text if !track.muted => cues.extend(b.cue(clip, (start, end))),
-                TrackKind::Video => {
+                TrackKind::Video if !track.hidden => {
                     b.texts(&mut cues, Some(at));
 
                     let length = b.transition_frames(clip);

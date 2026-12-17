@@ -192,6 +192,7 @@ pub enum EditIntent {
         track_id: Uuid,
         muted: Option<bool>,
         locked: Option<bool>,
+        hidden: Option<bool>,
         name: Option<String>,
         role: Option<TrackRole>,
         duck_db: Option<f64>,
@@ -336,7 +337,9 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("set_speed", &[&["clip_id", "speed", "ripple"]]),
     (
         "set_track",
-        &[&["track_id", "muted", "locked", "name", "role", "duck_db"]],
+        &[&[
+            "track_id", "muted", "locked", "hidden", "name", "role", "duck_db",
+        ]],
     ),
     ("add_track", &[&["kind", "role", "name", "index"]]),
     ("remove_track", &[&["track_id"]]),
@@ -995,13 +998,22 @@ impl EditIntent {
                 track_id,
                 muted,
                 locked,
+                hidden,
                 name,
                 role,
                 duck_db,
             } => {
-                let mut settings = TrackSettings::of(project.track(track_id)?);
+                let track = project.track(track_id)?;
+                if hidden == Some(true) && track.kind != TrackKind::Video {
+                    return Err(Error::invalid(
+                        "seule une piste vidéo se masque avec hidden ; une piste de texte se masque avec muted",
+                    ));
+                }
+
+                let mut settings = TrackSettings::of(track);
                 settings.muted = muted.unwrap_or(settings.muted);
                 settings.locked = locked.unwrap_or(settings.locked);
+                settings.hidden = hidden.unwrap_or(settings.hidden);
                 settings.role = role.unwrap_or(settings.role);
                 settings.duck_db = duck_db.or(settings.duck_db);
                 if duck_db.is_some() && settings.role != TrackRole::Music {

@@ -190,7 +190,7 @@ export class Preview {
       const source = sources.get(el.dataset['clip'] ?? '');
       if (!source) continue;
 
-      el.style.visibility = isActive(source) ? 'visible' : 'hidden';
+      el.style.visibility = isActive(source) && !source.track.hidden ? 'visible' : 'hidden';
       const enter = entrance(source.clip, now);
       const local = now - source.clip.start;
       const held = this.held?.clip.id === source.clip.id ? this.placed : null;
@@ -327,7 +327,11 @@ export class Preview {
     const el = this.outline().nativeElement;
     const s = this.store.selection();
     const shown =
-      s?.track.kind === 'video' && !s.track.locked && now >= s.clip.start && now < clipEnd(s.clip);
+      s?.track.kind === 'video' &&
+      !s.track.locked &&
+      !s.track.hidden &&
+      now >= s.clip.start &&
+      now < clipEnd(s.clip);
 
     el.style.display = shown ? '' : 'none';
     if (!shown) return;

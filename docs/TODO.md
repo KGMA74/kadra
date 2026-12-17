@@ -67,6 +67,7 @@ Mis à jour au fur et à mesure. `[x]` = implémenté **et** testé.
 - [x] Nombres réglables en glissant, dossier du projet visible
 - [x] Plus de « Connecter Claude » une fois Claude connecté
 - [x] Panneaux redimensionnables : médiathèque, aperçu et timeline, gardés d'une session à l'autre
+- [x] Masquer une piste photo ou vidéo avec le bouton œil : ses images disparaissent de l'aperçu et de l'export, son son reste (`set_track hidden`)
 
 ## 14. Montage
 - [x] Supprimer un média

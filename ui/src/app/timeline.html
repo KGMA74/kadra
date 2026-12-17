@@ -171,10 +171,27 @@
           <span
             class="name"
             [title]="'Double-clic pour renommer, clic droit pour plus d\'options' | t"
-            [class.off]="row.track.muted"
+            [class.off]="row.track.muted || row.track.hidden"
             (dblclick)="renaming.set(row.track.id)"
             >{{ engineText(row.track.name) }}</span
           >
+        }
+
+        @if (row.track.kind === 'video') {
+          <button
+            class="btn ghost"
+            [title]="(row.track.hidden ? 'Afficher' : 'Masquer') | t"
+            [attr.aria-label]="
+              ((row.track.hidden ? 'Afficher' : 'Masquer') | t) + ' : ' + engineText(row.track.name)
+            "
+            [attr.aria-pressed]="row.track.hidden"
+            [class.on]="row.track.hidden"
+            (click)="
+              store.edit({ type: 'set_track', track_id: row.track.id, hidden: !row.track.hidden })
+            "
+          >
+            <k-icon [name]="row.track.hidden ? 'hidden' : 'eye'" [size]="14" />
+          </button>
         }
 
         <button

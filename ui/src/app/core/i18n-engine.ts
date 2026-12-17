@@ -224,6 +224,10 @@ const MESSAGES: [string, string][] = [
   ],
   ['la musique baisse de 0 à 30 dB sous la voix', 'music is lowered 0 to 30 dB under the voice'],
   ['seule une piste musique baisse sous la voix', 'only a music track is lowered under the voice'],
+  [
+    'seule une piste vidéo se masque avec hidden ; une piste de texte se masque avec muted',
+    'only a video track is hidden with hidden; a text track is hidden with muted',
+  ],
   ['le débit va de 1 à 80 Mbit/s', 'the bitrate goes from 1 to 80 Mbit/s'],
   [
     'le lien fait 300 caractères au plus, sans espace',

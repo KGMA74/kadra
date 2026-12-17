@@ -152,6 +152,10 @@ pub struct Track {
     pub muted: bool,
     pub locked: bool,
 
+    /// Piste vidéo : ses images ne s'affichent pas ; son son reste, régi par `muted`.
+    #[serde(default)]
+    pub hidden: bool,
+
     /// Piste musique : de combien de décibels elle baisse quand quelqu'un parle. 0 pour
     /// ne pas baisser ; absent, c'est automatique.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -495,6 +499,7 @@ impl Track {
             name: name.into(),
             muted: false,
             locked: false,
+            hidden: false,
             duck_db: None,
             clips: Vec::new(),
         }
@@ -685,7 +690,7 @@ impl Project {
     pub fn muted_tracks(&self) -> Vec<&Track> {
         self.tracks
             .iter()
-            .filter(|t| t.muted && !t.clips.is_empty())
+            .filter(|t| (t.muted || t.hidden) && !t.clips.is_empty())
             .collect()
     }
 
