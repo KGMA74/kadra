@@ -104,10 +104,14 @@
   propre flou.
 - **Finition** (`model/finish.rs`, `render/graph/finish.rs`, `engine/finish.rs`) : réglée dans
   `ProjectSettings`, donc annulable. Le push-in et le punch-in grossissent les clips des pistes
-  principales (pas les scènes ni les clips posés par-dessus), le grain et le vignettage
-  s'appliquent à l'image finale. Les instants des mots à punch sont trouvés dans la
+  principales (pas les scènes ni les clips posés par-dessus) ; la règle est `Finish::pushes`,
+  partagée par le rendu et `review_edit`. Le grain et le vignettage passent sur les images
+  filmées, juste avant le premier texte ou la première scène (`Builder::grade_footage`). Les instants des mots à punch sont trouvés dans la
   transcription juste avant le rendu (`Engine::for_render`). Les whooshs sont des clips de la
-  piste « SFX », refaits par `sync_whooshes` : on peut les couper ou les déplacer.
+  piste « SFX », refaits par `sync_whooshes` (`set_project finish`, `set_finish` dans
+  l'interface) : on peut les couper ou les déplacer, et `review_edit` signale ceux qui ne suivent
+  plus les coupes. L'export limite les crêtes sur un son suréchantillonné 4 fois, à −2,5 dBFS,
+  pour rester sous −1 dBTP après l'AAC.
 - **Gabarits** (`scene/presets.rs`) : un gabarit se déplie en groupe d'éléments simples à la
   lecture de la scène ; les réglages de tout élément restent sur le groupe. `review_edit` juge
   la scène dépliée (`scene::unfolded`), donc avec les vraies tailles de texte.

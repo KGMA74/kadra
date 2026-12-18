@@ -324,10 +324,12 @@ fn the_finish_pushes_in_punches_and_grades() {
         ..Finish::default()
     });
     let with = timeline(&p, (1080, 1920)).unwrap().graph;
-    assert!(
-        with.contains("vignette=angle=0.4712,noise=alls=3:allf=t,"),
-        "{with}"
-    );
+    // Les images filmées seules : le texte, posé ensuite, garde son contraste.
+    let grade = with
+        .find("vignette=angle=0.4712,noise=alls=3:allf=t[")
+        .unwrap();
+    assert!(grade < with.find("ass=f=").unwrap(), "{with}");
+    assert_eq!(with.matches("vignette").count(), 1);
     insta::assert_snapshot!("without_finish", without);
     insta::assert_snapshot!("with_finish", with);
 

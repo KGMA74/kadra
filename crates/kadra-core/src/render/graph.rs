@@ -260,6 +260,9 @@ struct Builder<'a> {
 
     /// Le clip en cours est sur une piste principale : la finition le concerne.
     main: bool,
+
+    /// Grain et vignettage déjà posés.
+    graded: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -274,6 +277,7 @@ impl<'a> Builder<'a> {
             gain: None,
             measure: false,
             main: false,
+            graded: false,
         }
     }
 
@@ -355,6 +359,7 @@ impl<'a> Builder<'a> {
             return;
         }
 
+        self.grade_footage();
         let size = (self.project.width, self.project.height);
         let file = format!("subs{}.ass", self.files.len());
         self.files.push((file.clone(), ass::script(size, cues)));

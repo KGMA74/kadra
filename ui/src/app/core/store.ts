@@ -9,6 +9,7 @@ import {
   EditIntent,
   ExportOptions,
   fileName,
+  Finish,
   Hints,
   Job,
   JournalEntry,
@@ -494,6 +495,11 @@ export class EditorStore {
 
   reviewEdit() {
     return this.attempt(() => this.backend.reviewEdit());
+  }
+
+  /** Règle la finition (null : aucune) ; ses whooshs sont refaits. */
+  setFinish(finish: Finish | null) {
+    return this.attempt(() => this.backend.setFinish(finish));
   }
 
   skillProposals() {

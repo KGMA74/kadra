@@ -3,8 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { Backend, Events } from './core/backend';
 import {
+  DEFAULT_FINISH,
   EditIntent,
   ExportOptions,
+  Finish,
   Hints,
   MediaItem,
   MixReport,
@@ -81,6 +83,7 @@ function state(revision: number, start = 0): ProjectState {
 class FakeBackend {
   readonly handlers = new Map<string, (payload: never) => void>();
   readonly edits: EditIntent[] = [];
+  readonly finishes: (Finish | null)[] = [];
   readonly batches: EditIntent[][] = [];
   readonly answers: [string, boolean][] = [];
   undone = 0;
@@ -246,6 +249,10 @@ class FakeBackend {
     return this.skillProposals().then((list) => list[0]);
   };
 
+  setFinish = (finish: Finish | null) => {
+    this.finishes.push(finish);
+    return Promise.resolve(2);
+  };
   reviewEdit = () =>
     Promise.resolve({
       score: 84,
@@ -420,6 +427,26 @@ describe('App', () => {
     select.value = '60';
     select.dispatchEvent(new Event('change'));
     expect(backend.edits).toEqual([{ type: 'set_project', fps: 60 }]);
+  });
+
+  it('active la finition du projet, ses whooshs compris', async () => {
+    const box = [
+      ...element.querySelectorAll('.finish input[type="checkbox"]'),
+    ][0] as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(backend.finishes).toEqual([DEFAULT_FINISH]);
+
+    const finished = state(2);
+    finished.project.finish = { ...DEFAULT_FINISH };
+    backend.emit('project-changed', finished);
+    await settle();
+
+    const words = element.querySelector('input[aria-label="Mots à punch"]') as HTMLInputElement;
+    words.value = 'secret, gratuit ,';
+    words.dispatchEvent(new Event('change'));
+    expect(backend.finishes[1]?.punch_words).toEqual(['secret', 'gratuit']);
   });
 
   it('coupe la vidéo depuis ses paroles', async () => {

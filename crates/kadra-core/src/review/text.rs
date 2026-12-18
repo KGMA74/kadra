@@ -354,6 +354,8 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
         ..
     } = *inputs.limits;
     let mut issues = Vec::new();
+    let unit = unit(inputs.project);
+    let width = f64::from(inputs.project.width);
 
     for placed in inputs.scenes {
         let mut small = Vec::new();
@@ -365,7 +367,13 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             };
 
             if let Some(size) = object.get("size").and_then(Value::as_f64) {
-                if size < min {
+                // Comme au dessin : 2 ou moins, une fraction de la largeur de l'image.
+                let size = if size.abs() <= 2.0 {
+                    size * width
+                } else {
+                    size
+                };
+                if size < min * unit {
                     small.push(format!("\"{text}\" ({size:.0} px)"));
                 }
             }
@@ -403,14 +411,14 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             )));
         }
 
-        if let Some(ratio) = theme_contrast(&placed.scene) {
+        if let Some((ratio, text)) = scene_contrast(&placed.scene, &placed.value) {
             if ratio < CONTRAST {
                 issues.push(during(Issue::new(
                     IssueCode::LowContrast,
                     format!(
-                        "Scene \"{}\": the theme's text color has a contrast of {ratio:.1}:1 \
-                         against its background (at least {CONTRAST}:1). Change the theme \
-                         colors.",
+                        "Scene \"{}\": \"{text}\" has a contrast of {ratio:.1}:1 against the \
+                         scene's background (at least {CONTRAST}:1). Change its color or the \
+                         theme colors.",
                         placed.name
                     ),
                 )));
@@ -421,13 +429,13 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
     issues
 }
 
-/// Contraste du texte du thème sur le fond de la scène, si elle en a un.
-fn theme_contrast(scene: &Scene) -> Option<f64> {
+/// Le pire contraste des textes posés à même le fond de la scène, chacun dans sa couleur
+/// (celle du thème s'il n'en donne pas), et le texte en cause.
+fn scene_contrast(scene: &Scene, value: &Value) -> Option<(f64, String)> {
     if scene.is_transparent() {
         return None;
     }
 
-    let text = scene.theme.color("text").ok()?;
     let pixels = scene.background.pixels(&scene.theme, 9, 16).ok()??;
     let count = (pixels.len() / 4).max(1) as f64;
     let behind = pixels
@@ -436,7 +444,28 @@ fn theme_contrast(scene: &Scene) -> Option<f64> {
         .sum::<f64>()
         / count;
 
-    Some(ratio(channels_luminance(text[0], text[1], text[2]), behind))
+    let mut worst: Option<(f64, String)> = None;
+    walk(value, &mut |object| {
+        if object.get("type").and_then(Value::as_str) != Some("text") {
+            return;
+        }
+        let Some(text) = text_of(object) else {
+            return;
+        };
+        let name = object
+            .get("color")
+            .and_then(Value::as_str)
+            .unwrap_or("text");
+        let Ok(color) = scene.theme.color(name) else {
+            return;
+        };
+
+        let ratio = ratio(channels_luminance(color[0], color[1], color[2]), behind);
+        if worst.as_ref().is_none_or(|(w, _)| ratio < *w) {
+            worst = Some((ratio, text));
+        }
+    });
+    worst
 }
 
 /// Texte affiché par un objet d'une scène.

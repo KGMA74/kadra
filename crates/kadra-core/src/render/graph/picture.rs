@@ -60,6 +60,9 @@ impl Builder<'_> {
         let Some(media_id) = clip.media_id else {
             return Ok(());
         };
+        if self.is_scene(clip) {
+            self.grade_footage();
+        }
 
         let (start, end) = self.span(clip);
         // Garde une marge : rien à décoder après la dernière image.
@@ -207,6 +210,10 @@ impl Builder<'_> {
         (start, end): (u64, u64),
         extra: u64,
     ) {
+        if self.is_scene(clip) {
+            self.grade_footage();
+        }
+
         let count = end - start;
         let shown = count + extra;
         let duration = self.seconds(count);

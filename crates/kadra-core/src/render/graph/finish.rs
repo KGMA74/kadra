@@ -1,5 +1,5 @@
 //! Finition du projet au rendu : push-in des plans longs, coups de zoom sur les mots,
-//! grain et vignettage de l'image entière.
+//! grain et vignettage des images filmées, sous les textes et les scènes.
 
 use std::f64::consts::PI;
 
@@ -48,11 +48,37 @@ impl Builder<'_> {
         (!terms.is_empty()).then(|| format!("(1+{})", terms.join("+")))
     }
 
-    /// Grain et vignettage, posés sur l'image entière.
-    pub(super) fn grade(&self) -> String {
+    /// Pose le grain et le vignettage sur ce qui est déjà dessiné, une seule fois : les
+    /// textes et les scènes posés ensuite restent nets et gardent leur contraste.
+    pub(super) fn grade_footage(&mut self) {
+        let grade = self.grade();
+        if grade.is_empty() {
+            return;
+        }
+
+        let next = self.label('v');
+        self.chains.push(format!(
+            "[{}]{}[{next}]",
+            self.canvas,
+            grade.trim_end_matches(',')
+        ));
+        self.canvas = next;
+    }
+
+    pub(super) fn is_scene(&self, clip: &Clip) -> bool {
+        clip.media_id
+            .and_then(|id| self.project.media(id).ok())
+            .is_some_and(|m| m.scene.is_some())
+    }
+
+    /// Grain et vignettage, la première fois seulement ; rien ensuite.
+    pub(super) fn grade(&mut self) -> String {
         let Some(finish) = &self.project.finish else {
             return String::new();
         };
+        if std::mem::replace(&mut self.graded, true) {
+            return String::new();
+        }
 
         let mut filters = String::new();
         if finish.vignette > 0.0 {

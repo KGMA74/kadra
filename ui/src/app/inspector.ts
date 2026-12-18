@@ -5,6 +5,8 @@ import {
   Clip,
   clipDuration,
   clipName,
+  DEFAULT_FINISH,
+  Finish,
   Fit,
   FONTS,
   formatTime,
@@ -103,6 +105,28 @@ export class Inspector {
   protected resizeCanvas(event: Event): void {
     const [width, height] = this.value(event).split('×').map(Number);
     void this.store.edit({ type: 'set_project', width, height });
+  }
+
+  /** Finition du projet, active ou non. */
+  protected setFinishOn(on: boolean): void {
+    void this.store.setFinish(on ? DEFAULT_FINISH : null);
+  }
+
+  /** Change un réglage de la finition, les autres gardés. */
+  protected tuneFinish(current: Finish, patch: Partial<Finish>): void {
+    void this.store.setFinish({ ...current, ...patch });
+  }
+
+  /** Mots à punch, séparés par des virgules. */
+  protected punchWords(text: string): string[] {
+    return text
+      .split(',')
+      .map((word) => word.trim())
+      .filter((word) => word.length > 0);
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
   }
 
   protected value(event: Event): string {

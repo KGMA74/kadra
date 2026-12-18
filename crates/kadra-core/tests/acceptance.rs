@@ -1,6 +1,9 @@
 //! Critères d'acceptation sur de vrais projets : `review_edit`, puis un export mesuré
 //! (volume intégré et pic vrai). `KADRA_ACCEPT` : dossier qui contient des copies de projets.
 //! `KADRA_ACCEPT_FINISH=1` : ajoute la finition et ses whooshs avant d'exporter.
+//! `KADRA_ACCEPT_SETTINGS` : dossier où lire `caption-styles.json` et `scene-themes.json`,
+//! sans quoi les scènes faites avec un thème enregistré ne sont pas relues.
+//! `KADRA_ACCEPT_REVIEW_ONLY=1` : la vérification seule, sans export.
 //!
 //! cargo test -p kadra-core --test acceptance -- --ignored --nocapture
 
@@ -45,6 +48,10 @@ async fn real_projects_meet_the_acceptance_criteria() {
         return;
     };
     let finish = std::env::var("KADRA_ACCEPT_FINISH").is_ok();
+    let review_only = std::env::var("KADRA_ACCEPT_REVIEW_ONLY").is_ok();
+    let settings = std::env::var("KADRA_ACCEPT_SETTINGS")
+        .ok()
+        .map(PathBuf::from);
 
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
         .unwrap()
@@ -64,6 +71,10 @@ async fn real_projects_meet_the_acceptance_criteria() {
                 continue;
             }
         };
+
+        if let Some(settings) = &settings {
+            engine.set_styles_file(settings.join("caption-styles.json"));
+        }
 
         if finish {
             let on = serde_json::json!({ "type": "set_project", "finish": Finish::default() });
@@ -93,6 +104,11 @@ async fn real_projects_meet_the_acceptance_criteria() {
                 }
             }
             Err(error) => println!("review impossible : {error}"),
+        }
+
+        if review_only {
+            println!();
+            continue;
         }
 
         let export = Quality::Export(ExportOptions::new(Preset::Project));

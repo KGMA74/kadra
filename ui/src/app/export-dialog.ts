@@ -37,6 +37,7 @@ export class ExportDialog {
     loudness_off: "Volume de l'export hors de la cible",
     voice_masked: 'La musique couvre la voix',
     abrupt_cut: 'Son coupé net, sans fondu',
+    whoosh_off: 'Whoosh absent ou décalé',
   };
 
   protected readonly presets: { id: Preset; name: string; detail: string }[] = [

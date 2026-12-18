@@ -117,6 +117,22 @@ dt {
   padding: 10px 12px;
 }
 
+.finish {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.finish label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.finish input[type='range'] {
+  flex: 1;
+}
+
 .path .btn {
   display: flex;
   margin-top: 8px;

@@ -279,6 +279,15 @@ export interface Finish {
   whoosh: boolean;
 }
 
+/** Réglages de la finition d'un nouveau projet. */
+export const DEFAULT_FINISH: Finish = {
+  push_in: true,
+  punch_words: [],
+  grain: 0.03,
+  vignette: 0.15,
+  whoosh: true,
+};
+
 /** Début d'une scène. */
 export interface Marker {
   id: string;
@@ -381,7 +390,8 @@ export type ReviewCode =
   | 'dead_time'
   | 'loudness_off'
   | 'voice_masked'
-  | 'abrupt_cut';
+  | 'abrupt_cut'
+  | 'whoosh_off';
 
 /** Rapport de `review_edit` : 100 sans rien à redire. */
 export interface ReviewReport {

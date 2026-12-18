@@ -15,6 +15,7 @@ use crate::{
     analysis::Loudness, model::Project, render::mix::MixReport, scene::Scene, transcribe::Word,
 };
 
+mod finish;
 mod pace;
 mod scenes;
 mod sound;
@@ -60,6 +61,8 @@ pub enum IssueCode {
     VoiceMasked,
     /// Son coupé net, sans fondu : un clic.
     AbruptCut,
+    /// Une transition ou une entrée de scène sans le whoosh de la finition.
+    WhooshOff,
 }
 
 impl IssueCode {
@@ -79,7 +82,8 @@ impl IssueCode {
             | Self::StaticShot
             | Self::SlowHook
             | Self::DeadTime
-            | Self::AbruptCut => Severity::Warning,
+            | Self::AbruptCut
+            | Self::WhooshOff => Severity::Warning,
         }
     }
 }
@@ -226,6 +230,7 @@ pub fn check(inputs: &Inputs) -> Report {
     issues.extend(text::check(inputs));
     issues.extend(pace::check(inputs));
     issues.extend(sound::check(inputs));
+    issues.extend(finish::check(inputs));
 
     Report::new(issues)
 }

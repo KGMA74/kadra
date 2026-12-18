@@ -11,6 +11,7 @@ import {
   EditOutcome,
   ExportOptions,
   Filmstrip,
+  Finish,
   Hints,
   Job,
   JournalEntry,
@@ -84,6 +85,7 @@ export class Backend {
   deleteMedia = (id: string) => invoke<EditOutcome>('delete_media', { id });
   analyzeMix = () => invoke<MixReport>('analyze_mix');
   reviewEdit = () => invoke<ReviewReport>('review_edit');
+  setFinish = (finish: Finish | null) => invoke<number>('set_finish', { finish });
   skillProposals = () => invoke<SkillProposal[]>('skill_proposals');
   measureSkillProposal = (id: number) => invoke<Bench>('measure_skill_proposal', { id });
   acceptSkillProposal = (id: number, bench: string) =>

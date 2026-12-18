@@ -218,16 +218,17 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 ### Finition
 - [x] Finition par projet (`set_project finish`), active par défaut sur les nouveaux projets : push-in 1,00 → 1,04 des plans de plus de 2 s sans images clés, punch-in sur `punch_words` (1,10 en 120 ms, retour en 300 ms), grain 0,03, vignettage 0,15
 - [x] Whooshs à −20 dB sur une piste « SFX », à chaque transition et entrée de scène, refaits à chaque `set_project finish` ; la voix reste au moins 12 dB au-dessus (`analyze_mix`)
-- [ ] Réglage de la finition dans l'interface (aujourd'hui : `set_project` seulement)
-- [ ] Refaire les whooshs tout seuls quand les coupes changent
+- [x] Réglage de la finition dans l'inspecteur du projet (case, push-in, whooshs, grain, vignettage, mots à punch) ; la commande `set_finish` refait les whooshs
+- [x] `review_edit` signale les transitions et entrées de scène sans leur whoosh (`whoosh_off`) : on les refait par `set_project finish`, sans écraser à chaque modification ceux qu'on a retouchés
 - [x] `review_edit` compte le push-in de la finition comme du mouvement ; un whoosh rogné au début a un fondu
-- [ ] Le grain et le vignettage passent aussi sur les textes : un texte sombre en bas de l'image perd du contraste
+- [x] Grain et vignettage sur les images filmées seulement, posés avant le premier texte ou la première scène ; un texte sombre tout en bas garde pourtant moins de contraste, car le fond s'assombrit derrière lui
 
 ### Acceptation
 - [x] Crête vraie sous −1 dBTP : limiteur d'export suréchantillonné 4 fois, à −2,5 dBFS (l'AAC ajoute jusqu'à 1 dB entre les échantillons)
 - [x] Banc `tests/acceptance.rs` (ignoré, `KADRA_ACCEPT`) : 8 projets réels exportés à −14,1 … −14,8 LUFS et −1,2 … −2,3 dBTP, avec ou sans finition
 - [ ] 0 erreur de `review_edit` sur ces projets : les erreurs restantes viennent de leur montage (sous-titres sous les boutons, musique trop forte sous la voix)
-- [ ] warilink-25s : trois scènes de 3,6 à 14 s jugées « plans fixes » par `review_edit` ; à examiner (scènes animées, ou juste trop longues ?)
+- [x] Fausses alertes corrigées : taille des textes de scène donnée en fraction de la largeur (lue en px), contraste d'une scène jugé sur la couleur de chaque texte et non sur celle du thème ; le banc relit les thèmes enregistrés (`KADRA_ACCEPT_SETTINGS`), sans quoi les scènes passaient pour des plans fixes
+- [x] `KADRA_ACCEPT_REVIEW_ONLY` : la vérification seule des projets, en une minute
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?

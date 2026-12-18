@@ -424,6 +424,68 @@
       </select>
     </dd>
 
+    <dt>{{ 'Finition' | t }}</dt>
+    <dd class="finish">
+      <label>
+        <input
+          type="checkbox"
+          [checked]="!!state.project.finish"
+          (change)="setFinishOn(checked($event))"
+        />
+        {{ 'Grain, vignettage, push-in et whooshs' | t }}
+      </label>
+
+      @if (state.project.finish; as finish) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="finish.push_in"
+            (change)="tuneFinish(finish, { push_in: checked($event) })"
+          />
+          {{ 'Push-in des plans longs' | t }}
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            [checked]="finish.whoosh"
+            (change)="tuneFinish(finish, { whoosh: checked($event) })"
+          />
+          {{ 'Whooshs sur les transitions et les scènes' | t }}
+        </label>
+        <label>
+          {{ 'Grain' | t }}
+          <input
+            type="range"
+            min="0"
+            max="0.2"
+            step="0.01"
+            [attr.aria-label]="'Grain' | t"
+            [value]="finish.grain"
+            (change)="tuneFinish(finish, { grain: +value($event) })"
+          />
+        </label>
+        <label>
+          {{ 'Vignettage' | t }}
+          <input
+            type="range"
+            min="0"
+            max="0.5"
+            step="0.01"
+            [attr.aria-label]="'Vignettage' | t"
+            [value]="finish.vignette"
+            (change)="tuneFinish(finish, { vignette: +value($event) })"
+          />
+        </label>
+        <input
+          type="text"
+          [attr.aria-label]="'Mots à punch' | t"
+          [placeholder]="'Mots à punch, séparés par des virgules' | t"
+          [value]="finish.punch_words.join(', ')"
+          (change)="tuneFinish(finish, { punch_words: punchWords(value($event)) })"
+        />
+      }
+    </dd>
+
     <dt>{{ 'Durée' | t }}</dt>
     <dd class="num">{{ time(state.duration) }}</dd>
 

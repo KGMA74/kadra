@@ -123,6 +123,7 @@ fn main() {
             commands::delete_media,
             commands::analyze_mix,
             commands::review_edit,
+            commands::set_finish,
             skills::skill_proposals,
             skills::measure_skill_proposal,
             skills::accept_skill_proposal,

@@ -10,7 +10,7 @@ use kadra_core::{
     },
     intent::{BatchOutcome, EditIntent, EditOutcome, TextPatch},
     jobs::Job,
-    model::{MediaItem, TextStyle},
+    model::{Finish, MediaItem, TextStyle},
     render::{mix::MixReport, room::Room, ExportOptions, Quality},
     review::Report,
     speech::CaptionLimits,
@@ -113,6 +113,17 @@ pub async fn delete_media(app: State<'_, App>, id: Uuid) -> Reply<EditOutcome> {
 #[tauri::command]
 pub async fn analyze_mix(app: State<'_, App>) -> Reply<MixReport> {
     Ok(app.engine.analyze_mix().await?)
+}
+
+/// Finition du projet (absente : aucune), puis ses whooshs refaits. Retourne leur nombre.
+#[tauri::command]
+pub async fn set_finish(app: State<'_, App>, finish: Option<Finish>) -> Reply<usize> {
+    let setting = finish.map_or(Value::Bool(false), |f| serde_json::json!(f));
+    let intent = serde_json::json!({ "type": "set_project", "finish": setting });
+    let intent: EditIntent =
+        serde_json::from_value(intent).map_err(|e| kadra_core::Error::invalid(e.to_string()))?;
+    app.engine.edit(intent, Origin::Ui)?;
+    Ok(app.engine.sync_whooshes(Origin::Ui).await?)
 }
 
 /// Vérification du montage avant l'export.

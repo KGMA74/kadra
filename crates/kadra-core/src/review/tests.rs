@@ -171,6 +171,20 @@ fn small_or_low_text() {
     let found = codes_of(&review(&clean(), &[scene], &[], &Measures::default()));
     assert!(found.contains(&IssueCode::TextTooSmall), "{found:?}");
     assert!(found.contains(&IssueCode::OutsideSafeZone), "{found:?}");
+
+    // Une taille de 2 ou moins est une fraction de la largeur, comme au dessin :
+    // 0,1 × 1080 = 108 px suffit, 0,03 × 1080 = 32 px non.
+    let sized = |size: f64| {
+        let scene = json!({ "children": [{ "type": "text", "text": "Lien", "size": size }] });
+        codes_of(&review(
+            &clean(),
+            &[placed(scene, 0.0, 2.0)],
+            &[],
+            &Measures::default(),
+        ))
+    };
+    assert!(!sized(0.1).contains(&IssueCode::TextTooSmall));
+    assert!(sized(0.03).contains(&IssueCode::TextTooSmall));
 }
 
 #[test]
@@ -350,6 +364,21 @@ fn colors_and_contrast() {
     let black = luminance("#000000").unwrap();
     assert!((ratio(white, black) - 21.0).abs() < 0.01);
     assert!((ratio(luminance("#767676").unwrap(), white) - 4.54).abs() < 0.01);
+
+    // Sur un fond clair, seul le texte dans sa couleur compte, pas le blanc du thème.
+    let light = |color: &str| {
+        let scene = json!({ "background": "#F4F6FB", "children": [
+            { "type": "text", "text": "Bientôt", "size": 90, "y": 0.4, "color": color }
+        ]});
+        codes_of(&review(
+            &clean(),
+            &[placed(scene, 0.0, 2.0)],
+            &[],
+            &Measures::default(),
+        ))
+    };
+    assert!(!light("#0F2456").contains(&IssueCode::LowContrast));
+    assert!(light("#FFFFFF").contains(&IssueCode::LowContrast));
 }
 
 /// Le projet des tests : texte, deux plans coupés net, voix et musique.
@@ -392,4 +421,32 @@ fn a_project_made_of_presets_has_no_errors() {
 
     let report = review(&clean(), &scenes, &[], &Measures::default());
     assert!(report.errors.is_empty(), "{:?}", report.errors);
+}
+
+#[test]
+fn whooshes_follow_the_cuts() {
+    use crate::model::{finish::SFX_TRACK, Finish, Track, Transition, TransitionKind};
+
+    let mut p = clean();
+    p.tracks[1].clips[1].transition = Some(Transition {
+        kind: TransitionKind::Crossfade,
+        duration: 0.3,
+    });
+    assert!(!codes(&p).contains(&IssueCode::WhooshOff), "sans finition");
+
+    p.finish = Some(Finish::default());
+    assert!(codes(&p).contains(&IssueCode::WhooshOff));
+
+    // Le whoosh culmine sur la coupe de 2,5 s.
+    let sound = media("whoosh.wav", 1.0, true);
+    let mut sfx = Track::new(TrackKind::Audio, TrackRole::Main, SFX_TRACK);
+    sfx.clips = vec![clip(sound.id, 2.0, 0.0, 1.0)];
+    p.tracks.push(sfx);
+    p.media.push(sound);
+    assert!(!codes(&p).contains(&IssueCode::WhooshOff));
+
+    // La coupe bouge : le whoosh ne suit plus.
+    p.tracks[1].clips[1].start = 2.0;
+    p.tracks[1].clips[0].out_point = 2.0;
+    assert!(codes(&p).contains(&IssueCode::WhooshOff));
 }
