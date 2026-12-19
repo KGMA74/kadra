@@ -29,10 +29,12 @@ Chaque décision peut être renversée par l’utilisateur à tout moment.
 | D-4 | Premier lot | **Lot 0 : A3, A1, couverture du banc, D2.** Lot 1 : B1, essai B2, C2, B3. Suite : ordre de `RESPONSE-CODEX.md` §2, lots 2 à 4 | A1 protège des données dès le premier recalcul. D2 dépend de A3. B1 demande une décision de modèle, déjà prise ici (fondu sonore automatique par bord : automatique, désactivé ou manuel) |
 | D-5 | Anciens whooshs sans provenance | **Reprise explicite et annulable**, déclenchée par Claude au moment où il resynchronise la finition d’un projet. Jamais d’appropriation silencieuse au chargement. Le résultat dit quels clips ont été repris | Concédé à Codex : la reprise automatique risquait d’effacer un bruitage manuel |
 | D-6 | Usage visé à court terme | **Vidéos à voix off d’abord** (short vertical et explication en 16:9). Un pilote filmé sera fait quand un vrai brief le demandera | Ce sont les huit projets réels de l’utilisateur |
+| D-7 | Texte coupé ou caché | **Avertissement jusqu’à C2** | Le blocage de la proposition d’export attend la confirmation du défaut sur le rendu |
 
 ### Conventions pour l’implémentation
 
-- Codex code sur une branche `codex/<lot>`. Claude relit, lance tests, clippy et la revue du corpus, puis fusionne sur `main` et pousse.
+- Codex code sur une branche locale `codex/<lot>`, **jamais poussée** (règle de l’utilisateur). Claude relit, lance tests, clippy et la revue du corpus, fusionne dans `main` en local, puis ne pousse que `main`.
+- Le bac à sable de Codex n’écrit pas dans `.git` : Claude crée la branche avant de lancer Codex et fait les commits après sa revue, selon le découpage que Codex propose dans `docs/IMPLEMENTATION.md`.
 - Conventions du dépôt :
   - commentaires et documentation en français ;
   - textes lus par Claude (consignes, skills, descriptions d’outils) en anglais ;

@@ -216,7 +216,7 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Chacun tient dans les zones sûres en 9:16 et en 16:9 (tracé en instantané) ; un montage fait de gabarits n'a aucune erreur de `review_edit`, qui les juge dépliés
 
 ### Finition
-- [x] Finition par projet (`set_project finish`), active par défaut sur les nouveaux projets : push-in 1,00 → 1,04 des plans de plus de 2 s sans images clés, punch-in sur `punch_words` (1,10 en 120 ms, retour en 300 ms), grain 0,03, vignettage 0,15
+- [x] Finition par projet (`set_project finish`), facultative et désactivée à la création par MCP : push-in 1,00 → 1,04 des plans de plus de 2 s sans images clés, punch-in sur `punch_words` (1,10 en 120 ms, retour en 300 ms), grain 0,03, vignettage 0,15
 - [x] Whooshs à −20 dB sur une piste « SFX », à chaque transition et entrée de scène, refaits à chaque `set_project finish` ; la voix reste au moins 12 dB au-dessus (`analyze_mix`)
 - [x] Réglage de la finition dans l'inspecteur du projet (case, push-in, whooshs, grain, vignettage, mots à punch) ; la commande `set_finish` refait les whooshs
 - [x] `review_edit` signale les transitions et entrées de scène sans leur whoosh (`whoosh_off`) : on les refait par `set_project finish`, sans écraser à chaque modification ceux qu'on a retouchés
@@ -226,9 +226,16 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 ### Acceptation
 - [x] Crête vraie sous −1 dBTP : limiteur d'export suréchantillonné 4 fois, à −2,5 dBFS (l'AAC ajoute jusqu'à 1 dB entre les échantillons)
 - [x] Banc `tests/acceptance.rs` (ignoré, `KADRA_ACCEPT`) : 8 projets réels exportés à −14,1 … −14,8 LUFS et −1,2 … −2,3 dBTP, avec ou sans finition
-- [ ] 0 erreur de `review_edit` sur ces projets : les erreurs restantes viennent de leur montage (sous-titres sous les boutons, musique trop forte sous la voix)
+- [ ] Relire le corpus avec les nouvelles sévérités et vérifier à l’image les zones présumées et à l’oreille les marges faibles.
 - [x] Fausses alertes corrigées : taille des textes de scène donnée en fraction de la largeur (lue en px), contraste d'une scène jugé sur la couleur de chaque texte et non sur celle du thème ; le banc relit les thèmes enregistrés (`KADRA_ACCEPT_SETTINGS`), sans quoi les scènes passaient pour des plans fixes
 - [x] `KADRA_ACCEPT_REVIEW_ONLY` : la vérification seule des projets, en une minute
 
 ## À décider
 - [ ] Garder `ui/README.md` (README par défaut d'Angular) ?
+
+## Lot 0 et suite
+
+- [x] A3 et D2. Réserver les erreurs aux défauts mesurés, rendre la finition facultative à la création MCP.
+- [x] A1. Protéger les retouches et les copies, proposer la reprise explicite par identifiant.
+- [x] Afficher le nombre de projets du banc et les mesures manquantes.
+- [ ] Lot 1. B1, essai B2, C2 (confirmer les défauts de géométrie), puis B3.

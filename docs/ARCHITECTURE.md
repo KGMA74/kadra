@@ -185,3 +185,11 @@ est absent.
 La CI (`.github/workflows/ci.yml`) fait la même chose sous Windows, macOS et Linux à chaque
 push. Les installeurs ne sont construits que pour un tag `v*` (`release.yml`, voir
 [RELEASE.md](RELEASE.md)).
+
+## Revue et finition depuis le lot 0
+
+Les projets créés par MCP partent avec `finish: null`. La lecture conserve la valeur enregistrée. La création locale par `storage::load_or_create` garde son réglage.
+
+La finition pose directement des commandes `AddClip` avec `generated_by: "finish_whoosh"`. La copie efface ce champ facultatif. Une intention ciblée groupe le détachement et la commande, même dans un lot. Une coupe détache donc les deux fragments. Les modifications de plage gardent la provenance. La synchronisation regroupe retraits et insertions dans un historique annulable. Avec `set_project finish`, `reclaim_whooshes` liste les anciens identifiants SFX autorisés et `reclaimed_whooshes` les restitue. Aucune migration au chargement.
+
+Les niveaux de sources des skills qualifient les règles. La revue réserve les erreurs au contraste mesuré et au niveau sonore hors limite. Les boîtes de texte sont approximatives jusqu’à C2. Chaque code coûte au plus trois fois sa pénalité (12 par erreur, 4 par avertissement). Les contrôles absents ne coûtent rien et figurent dans `unverified`. Le nombre de lignes renvoyées par `Engine::bench` compte les projets lisibles. Le banc applique les règles statiques sans rendu ni mesure audio.

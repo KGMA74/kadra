@@ -1,11 +1,11 @@
 # Kadra — Plan d’amélioration des montages
 
-**Proposition à débattre avant tout développement** · 19 décembre 2026
+**Plan arrêté selon [les décisions](DECISIONS.md)** · 19 décembre 2026
 Révision du plan `815670a` · Code examiné au commit `526b209`
 
 **Objectif** — Obtenir des montages crédibles qui portent la signature du sujet et du réalisateur. Une interview peut tenir sur un regard, une publicité sur le son d’un mécanisme, un tutoriel sur la lisibilité d’un geste. Kadra doit aussi savoir tenir un rythme intense quand le brief le demande.
 
-**Première décision** — Choisir un film pilote et définir ce que son public doit comprendre ou ressentir. Comparer deux montages avec les outils actuels avant de changer les réglages par défaut.
+**Premier lot** — Protéger les retouches, expliciter la portée de la revue et démarrer les projets MCP sans finition.
 
 ## 1. Le constat
 
@@ -31,32 +31,9 @@ Ces observations montrent où les monteurs ont perdu du temps. Elles laissent ou
 | Bruitages posés à la main retirés par la finition | Retrait limité aux médias reconnus comme whooshs par leur nom. Cas manuel restant en A1 | `526b209` |
 | Crête de l’export au-dessus de −1 dBTP | Limiteur suréchantillonné | `78015ca` |
 
-## 3. P0 — Définir la qualité avant de modifier le moteur
+## 3. Validation sur vidéos réelles
 
-### Deux ensembles de projets, deux décisions
-
-- **Les huit projets existants** servent à vérifier la non-régression. Conserver les versions avant correction si elles existent, les rendus validés, les défauts connus et les interventions humaines. Un projet déjà corrigé à la main ne permet pas de prouver qu’une automatisation aurait suffi. Si l’original manque, recréer le problème dans une copie et le signaler.
-- **Des rushes inédits** servent à évaluer les choix de réalisation. Pour chaque film, sélectionner une référence professionnelle et décrire deux qualités observables à étudier. Réserver un autre lot, jamais utilisé pour régler Kadra, pour confirmer les résultats avant de généraliser une règle.
-
-### Trois films pilotes proposés
-
-| Film | Question posée au public | Décision de montage à éprouver | Signe d’échec |
-| --- | --- | --- | --- |
-| Publicité horlogère, 15 à 20 s | Quel détail vous a fait sentir la précision du geste ? | Garder le déclic et l’arrêt des doigts avant de révéler la montre | Un bruitage masque le déclic ou un reflet saute au raccord |
-| Portrait documentaire, 35 à 50 s | À quel moment l’émotion change-t-elle ? | Tenir le regard ou raccourcir la respiration avant une réponse | Une coupe change le sens de la réponse ou rompt l’ambiance |
-| Démonstration logicielle en 16:9, 2 à 3 min | Pouvez-vous refaire la manipulation ? | Garder le cadre stable pendant une étape complexe | Un titre cache le résultat ou le spectateur perd le curseur |
-
-### Protocole A/B réalisable sans développement
-
-1. Fixer le brief, les rushes, la référence, le format de diffusion, le temps de travail et le budget de corrections avant l’essai.
-2. **A** suit le parcours actuel, contrôle visuel compris. **B** repart des mêmes sources dans un projet séparé avec une fiche de réalisation et la liberté de déroger aux habitudes de rythme. La fiche peut rester dans la conversation.
-3. Exporter au même format et à un niveau d’écoute comparable. Masquer l’origine des versions et alterner l’ordre de présentation. Commencer à vitesse normale avec le son sur l’appareil de diffusion prévu.
-4. Demander séparément à des spectateurs du public visé et à un monteur ce qu’ils ont retenu, puis leur préférence. Accepter « équivalentes » et « aucune ». Recueillir un passage précis qui motive leur réponse avant de montrer les scores.
-5. Consigner pour chaque film la compréhension, les instants jugés artificiels, les défauts techniques, les minutes de reprise et les choix humains conservés. Une préférence esthétique ne compense pas une démonstration impossible à suivre ou un propos déformé.
-
-**Exemple de fiche pour B** — Faire ressentir la précision de l’horlogère. Privilégier la prise où le reflet révèle le métal brossé. Conserver l’immobilité des doigts avant le déclic. Essayer le raccord sans musique. Réserver le nom du produit pour la révélation. Si la prise manque, signaler la limite et proposer une autre idée fondée sur les images disponibles.
-
-**Décision après les essais** — Si B est préférée sur au moins deux films pour des raisons liées au brief, sans perte de compréhension et dans le budget convenu, la tester sur le lot réservé. Inclure un brief volontairement énergique pour détecter un biais vers la sobriété. Si A gagne sur un genre, préserver cette approche. Si les avis divergent, isoler un seul facteur au prochain essai, par exemple le choix des prises, le son ou la finition. Trois films donnent une orientation et ne suffisent pas à établir une préférence générale.
+Les lots démarrent sans préalable A/B. Privilégier un short vertical et une explication en 16:9 à voix off. Attendre un brief réel pour un pilote filmé. Pour les seuls choix de style D1 et D2, comparer à l’aveugle sur un même extrait réel, sans score visible. Consigner compréhension, préférence motivée et temps de reprise. Accepter une égalité ou le rejet des deux versions.
 
 ## 4. Chantiers proposés après discussion
 
@@ -66,7 +43,7 @@ Les identifiants A à D reprennent le plan précédent pour faciliter la revue. 
 
 **A1. Identifier les clips générés par leur provenance.**
 
-La [synchronisation actuelle](../crates/kadra-core/src/engine/finish.rs) reconnaît encore un whoosh par le nom du fichier. Enregistrer l’origine sur le clip. Préserver les clips anciens d’origine incertaine. Une copie, un déplacement ou une retouche manuelle retire au générateur le droit de remplacer le clip.
+Remplacer seulement les clips marqués par la finition. Un whoosh commence 0,5 s avant la coupe et peut être rogné. Même une signature complète peut désigner une copie manuelle. Reprendre les anciens clips sur liste explicite et annulable, avec retour des identifiants. Les décalages collectifs préservent la provenance, les copies et retouches ciblées sont manuelles.
 
 *Validation* — Sur une piste mixte, activer, recalculer, désactiver puis annuler conserve les clips manuels, leurs positions et leurs réglages, y compris une réutilisation du même fichier audio. Vérifier aussi après sauvegarde et réouverture.
 
@@ -98,9 +75,9 @@ Réviser ensemble les [consignes de direction](../crates/kadra-mcp/skills/direct
 
 **D2. Proposer la finition en fonction du brief.**
 
-Sur les nouveaux projets, tester une base neutre face à la finition actuelle. Proposer les effets utiles en une phrase et respecter le choix de l’utilisateur. Préserver le rendu des projets déjà enregistrés.
+Créer les projets MCP sans finition. Proposer les effets utiles en une phrase et respecter le choix de l’utilisateur. Préserver le rendu des projets déjà enregistrés.
 
-*Validation* — Une interview peut garder un cadre stable sans zoom, grain, vignette ni bruitage ajouté. Une demande de montage énergique reste réalisable. Le changement de défaut dépend du protocole A/B.
+*Validation* — Une interview peut garder un cadre stable sans zoom, grain, vignette ni bruitage ajouté. Une demande de montage énergique reste réalisable.
 
 **A5. Adapter les règles au support.**
 
@@ -147,7 +124,7 @@ Un groupe de pastilles ou de cartouches côte à côte se répartit sur la large
 
 **B1. Prévenir les clics aux coupes.**
 
-Tester un micro-fondu de 20 ms comme point de départ sur les coupes à risque. Respecter un réglage manuel, y compris un choix explicite de coupe franche. Préserver les attaques utiles et appliquer le traitement au son seul. La revue doit tenir compte du fondu réellement rendu.
+Prévoir par bord le mode automatique, désactivé ou manuel. Tester un micro-fondu de 20 ms comme point de départ sur les coupes à risque. Respecter un réglage manuel, y compris un choix explicite de coupe franche. Préserver les attaques utiles et appliquer le traitement au son seul. La revue doit tenir compte du fondu réellement rendu.
 
 *Validation* — Écouter une coupe de voix, une consonne, un impact et un raccord musical avant et après. Vérifier l’absence de clic, la netteté des attaques et la stabilité de l’image. Comparer les versions avant correction des huit projets lorsqu’elles existent.
 
@@ -185,22 +162,21 @@ Confier la contre-lecture à un regard indépendant avec le brief et le rendu, s
 
 Avant d’envisager Blender/Cycles, comparer le même plan avec le rendu actuel et un rendu spécialisé. Exiger un gain visible sur le support cible et relever le temps de calcul, le matériel nécessaire et la facilité de reprise. Aucune intégration n’est décidée.
 
-## 5. Ordre de réalisation et critères de passage
+## 5. Ordre de réalisation
 
-| Lot | Travaux | Condition pour poursuivre |
-| --- | --- | --- |
-| Avant codage | Choisir le premier film, sa référence et le budget de reprise. Réaliser la première comparaison A/B | Identifier un problème de réalisation à un instant précis et décider ce qui relève des sources, des consignes ou du moteur |
-| P0 | A1 à A4 et constitution des deux ensembles de projets | Les retouches humaines sont conservées et les contrôles manquants sont visibles |
-| P1 | D1, D2, A5 à A7, B3, C1 à C3 | Les consignes précèdent les actions, les formats restent lisibles et les choix de style sont évalués sur les trois films |
-| P2 | B1, B2, D4 et D3 | Écoute comparative et visionnage en mouvement confirment le gain sans reprise excessive |
-| P3 | Réalisme ciblé | Un défaut reproductible justifie l’investissement et un extrait comparatif montre le gain |
+| Lot | Travaux |
+| --- | --- |
+| 0 | A3, A1, couverture du banc, D2 |
+| 1 | B1, essai B2, C2 puis B3 |
+| 2 | A5, A7 puis A6, D1a et comparaison de style D2 |
+| 3 | C1, positions calculées puis C3, A2 et A4 |
+| 4 | D3 approfondi, D4, D1b et P3 selon les besoins |
 
-À chaque lot, rejouer les huit projets et documenter toute nouvelle erreur ou retouche. Le [banc d’essai actuel](../crates/kadra-core/src/engine/review.rs) travaille sans rendu avec des mesures par défaut. Compléter les contrôles statiques par une revue avec mesures et un véritable export pour les changements touchant le mixage, la crête, la lisibilité ou le mouvement. Comparer au rendu de référence. Mettre à jour [le suivi](TODO.md) et [l’architecture](ARCHITECTURE.md) au moment de l’implémentation.
+### Précisions pour les lots suivants
 
-## 6. Décisions à débattre avant le premier lot
-
-1. Quel film doit convaincre en premier, auprès de quel public et sur quel écran ?
-2. Sans brief détaillé, veut-on une base neutre, une proposition argumentée ou deux variantes courtes ?
-3. Une intervention humaine doit-elle toujours protéger un clip généré des recalculs ultérieurs ? Comment remettre ce clip sous contrôle automatique ?
-4. Quels défauts techniques doivent empêcher Claude de proposer l’export, et qui tranche lorsqu’une mesure est impossible ?
-5. Quel budget de calcul et de reprise humaine accepte-t-on par minute livrée, et sur quel matériel ?
+- A3 et C2 réservent les erreurs aux mesures hors limite et aux défauts avérés. Une taille sous le seuil de confort relatif mérite un avertissement, sans plancher absolu.
+- B3 et C2 utilisent `Ink::width`. Le crénage manque à la mesure comme au dessin.
+- B2 mesure le masquage sur les fenêtres parlées. La remontée en 400 ms reste une hypothèse à tester.
+- Pour un raccord J/L, placer le même média sur une piste audio et rendre la piste vidéo muette.
+- Les niveaux et la saturation se règlent déjà par clip dans `look`.
+- Avec `update_scene`, la description complète reste facultative sauf pour modifier un élément interne.
