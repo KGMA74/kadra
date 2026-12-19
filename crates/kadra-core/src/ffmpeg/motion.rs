@@ -14,9 +14,9 @@ fn compare(a: &[u8], b: &[u8]) -> Motion {
         changed += usize::from(d >= 8);
         total += d;
     }
-    if changed > PIXELS / 100 {
+    if changed >= 14 || total >= 600 {
         Motion::Moving
-    } else if total <= PIXELS / 10 && changed == 0 {
+    } else if total <= 400 && changed <= 8 {
         Motion::Still
     } else {
         Motion::Unknown
@@ -34,7 +34,7 @@ fn stamp(source: &Path, proxy: &Path) -> Option<String> {
         let m = p.metadata().ok()?;
         Some((p.to_path_buf(), m.len(), m.modified().ok()?))
     };
-    Some(format!("v1:{:?}:{:?}", info(source)?, info(proxy)?))
+    Some(format!("v2:{:?}:{:?}", info(source)?, info(proxy)?))
 }
 
 impl Ffmpeg {
@@ -142,10 +142,23 @@ mod tests {
     }
 
     #[test]
+    fn compressed_still_and_pan() {
+        let a = [100; PIXELS];
+        let mut b = a;
+        for x in b.iter_mut().step_by(10) {
+            *x += 1;
+        }
+        b[..4].fill(109);
+        assert_eq!(compare(&a, &b), Motion::Still);
+        b[..64].fill(120);
+        assert_eq!(compare(&a, &b), Motion::Moving);
+    }
+
+    #[test]
     fn ambiguous_motion() {
         let a = [0; PIXELS];
         let mut b = a;
-        b[0] = 255;
+        b[..10].fill(10);
         assert_eq!(compare(&a, &b), Motion::Unknown);
     }
 
