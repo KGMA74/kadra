@@ -253,3 +253,16 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
   cache et signaler les contrôles sans mesure.
 - [x] Recalibrer A2 sur les quatre projets et tester le bruit léger sur plan fixe.
   Mesures, seuils et limites dans VALIDATION.md.
+
+## Lot 5 — D-9
+
+- [x] Le rythme compte les mouvements de caméra, les animations minutées et la
+  frappe d'un texte comme du mouvement.
+- [x] Le masquage d'un texte de plaque ne compte que s'il dure : objet qui passe
+  devant toléré, texte coupé plus de 1,5 s signalé.
+- [x] Un texte posé sur le fond plein d'un groupe voisin doit y tenir, quand les
+  deux sont à l'écran en même temps.
+- [x] Le message d'une piste vidéo muette dit ce qui manque vraiment à l'export.
+- [x] edit_batch garde les repères, le script et la publication qu'il ajoute.
+- [x] Les clips modifiés par Claude s'allument dans la timeline (halo, étiquette
+  « Claude ») et un seul message par appel annonce l'action.

@@ -205,3 +205,22 @@ une marge à ces deux profils. Le mouvement commence à 14 pixels ou 600 unités
 près de la médiane de warilink et sous les premiers quartiles de video2 et video3.
 67/1685 paires (4 %) restent indécises. Ce taux mesure la couverture, sans
 annotation manuelle des plans ni garantie de disparition du statut par projet.
+
+## Lot 5 — Scènes de vps-k3s-wireguard
+
+Copies des scènes réelles dans crates/kadra-core/src/scene/tests (thème réduit aux
+couleurs utilisées). Plus longue durée cachée, par part minimale du texte :
+
+| Scène | Texte | part max | ≥ 2 % | ≥ 10 % |
+|---|---|---:|---:|---:|
+|wireguard|initié depuis la maison · reste ouvert|6,2 %|9,75 s|0|
+|architecture|80 / 443|34 %|0,25 s|0,25 s|
+|mtu|le chemin : 1500 max|100 %|0,75 s|0,75 s|
+|echelle|control plane|12,8 %|0,25 s|0,25 s|
+
+Le défaut réel (wireguard) est faible mais permanent ; les trois fausses alertes
+sont des objets qui passent. Seuil retenu : 4 % pendant 1,5 s.
+
+Terminal MTU : le texte « 47 % …figé » (42 px, aligné à gauche) déborde la
+fenêtre de 900 px à partir de x ≈ 0,43. La revue signale 219 px pour 204 px
+disponibles à 0,43 ; à 0,414 il tient de justesse.

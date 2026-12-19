@@ -282,3 +282,28 @@ unverified. Sans bord candidat, le contrôle structurel suffit.
 Le cache de mouvement passe à v2 pour recalculer les états. Sur 2 304 pixels,
 Still accepte au plus 8 écarts ≥ 8 et une somme ≤ 400. Moving commence à 14
 écarts ou une somme de 600. Entre ces bornes, Unknown interrompt le plan fixe.
+
+## Lot 5 — Revue des scènes et actions de Claude
+
+build_batch applique chaque action à un brouillon pour valider l'ensemble, puis
+défait ces actions sur le brouillon avant de les rejouer sur le projet. Sans ce
+retour, les commandes qui échangent leur valeur (repères, script, publication)
+rendaient l'ancienne valeur au projet.
+
+Le rythme ajoute aux plans animés les mouvements de caméra d'une scène 3D (orbite
+avec vitesse ou amplitude, panoramique, travelling), les animations minutées et
+les entrées Type et Draw, bornés par la présence de l'élément.
+
+Le masquage échantillonne chaque scène 3D tous les 0,25 s et garde la part de
+chaque texte de plaque cachée par un objet plus proche. Un texte est signalé si
+au moins 4 % de ses points restent cachés pendant 1,5 s d'affilée.
+
+Le débordement compare aussi un texte aux rectangles pleins rangés dans un groupe
+libre voisin, à l'échelle 1, sans rotation ni 3D. Les présences (at + delay,
+until, héritées du groupe) doivent se croiser.
+
+Le journal MCP porte les clips nommés par la réponse d'une modification
+(clip_id, clip_ids). L'interface en garde la dernière liste : halo à la couleur de
+Claude qui s'éteint en 2,2 s, fixe si l'utilisateur réduit les animations, vue
+ramenée sur le premier clip sans déplacer la tête de lecture, un message qui
+remplace le précédent.

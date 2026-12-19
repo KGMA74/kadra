@@ -265,3 +265,21 @@ Chemins Rust relatifs à crates/kadra-core/src.
 
 - cargo fmt --all et cargo clippy --workspace --all-targets -- -D warnings réussis.
 - cargo test --workspace exécuté une seule fois. 336 réussis, 6 ignorés, aucun échec.
+
+## Lot 5 — D-9
+
+Codé par Claude : Codex avait atteint sa limite d'usage.
+
+### Réalisation et écarts
+
+- Point 6 (repères perdus) venait de build_batch, pas de list_markers, qui renvoyait
+  déjà fin, raison et acceptations.
+- Le cas « 47 % …figé » à x 0,414 tient en réalité (moins de 1 px de marge) ;
+  le test prend x 0,45.
+- Le masquage garde une part par texte au lieu d'un booléen ; le seuil 25 % de la
+  consigne aurait manqué le défaut réel (6 %), d'où 4 % pendant 1,5 s.
+
+### Vérifications
+
+- cargo fmt, clippy -D warnings, cargo test --workspace : 342 réussis, 6 ignorés.
+- ng test : 90 réussis ; tsc app et spec ; prettier.
