@@ -183,6 +183,8 @@ pub fn review(report: &Report) -> Value {
 
     json!({
         "score": report.score,
+        "checked": report.checked,
+        "unverified": report.unverified,
         "errors": lines(&report.errors),
         "warnings": lines(&report.warnings),
     })

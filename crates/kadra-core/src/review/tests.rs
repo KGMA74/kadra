@@ -86,6 +86,7 @@ fn a_clean_edit_scores_100() {
     let report = review(&clean(), &[], &[], &Measures::default());
     assert_eq!(codes_of(&report), []);
     assert_eq!(report.score, 100);
+    assert_eq!(report.unverified, ["mix", "loudness", "rendered_backdrops"]);
 }
 
 #[test]
@@ -347,7 +348,7 @@ fn music_over_the_voice() {
     };
     let report = review(&p, &[], &[], &mix(vec![masked]));
     assert_eq!(codes_of(&report), [IssueCode::VoiceMasked]);
-    assert_eq!(report.errors[0].at, Some((1.0, 2.0)));
+    assert_eq!(report.warnings[0].at, Some((1.0, 2.0)));
 }
 
 #[test]
@@ -377,8 +378,8 @@ fn cuts_without_fades() {
 fn the_score_counts_a_repeated_issue_three_times() {
     let issue = || Issue::new(IssueCode::TextTooSmall, "");
     let report = Report::new(vec![issue(), issue(), issue(), issue(), issue()]);
-    assert_eq!(report.score, 100 - 36);
-    assert_eq!(report.errors.len(), 5);
+    assert_eq!(report.score, 100 - 12);
+    assert_eq!(report.warnings.len(), 5);
 }
 
 #[test]

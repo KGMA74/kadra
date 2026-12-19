@@ -3,6 +3,17 @@ source: crates/kadra-core/src/review/tests.rs
 expression: "serde_json::to_string_pretty(&report).unwrap()"
 ---
 {
+  "checked": [
+    "timeline",
+    "pace",
+    "audio_edges",
+    "finish"
+  ],
+  "unverified": [
+    "mix",
+    "loudness",
+    "rendered_backdrops"
+  ],
   "score": 84,
   "errors": [],
   "warnings": [
@@ -12,7 +23,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
         4.0,
         8.0
       ],
-      "message": "4.0 s without a cut, scene, keyframe or zoom. Cut, add a slow push-in (set_framing zoom_end) or a scene."
+      "message": "4.0 s without a cut, scene, keyframe or zoom. Check for movement in the footage or a deliberate reading pause before changing the shot."
     },
     {
       "code": "abrupt_cut",

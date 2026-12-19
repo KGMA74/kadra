@@ -19,6 +19,8 @@ pub const LIMITS_FILE: &str = "skills/limits.json";
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BenchScore {
     pub name: String,
+    pub checked: Vec<&'static str>,
+    pub unverified: Vec<&'static str>,
     pub score: u32,
     pub errors: usize,
     pub warnings: usize,
@@ -39,7 +41,10 @@ impl Engine {
             .await
             .ok()
             .flatten();
-        let loudness = render::measure_loudness(&self.ffmpeg, &project, &dir).await?;
+        let loudness = render::measure_loudness(&self.ffmpeg, &project, &dir)
+            .await
+            .ok()
+            .flatten();
         let behind = self.backdrops(&project, &dir).await;
 
         let measures = Measures {
@@ -97,6 +102,8 @@ impl Engine {
             Some(BenchScore {
                 name: file_name(folder),
                 score: report.score,
+                checked: report.checked,
+                unverified: report.unverified,
                 errors: report.errors.len(),
                 warnings: report.warnings.len(),
             })

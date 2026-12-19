@@ -31,8 +31,8 @@ fn files(dir: &Path) -> Vec<String> {
     out
 }
 
-const LABELS: &str = "3 sizes only in 1080×1920";
-const BIGGER: &str = "3 sizes only in 1080×1920: title 110–150 px, subtitle 56–72 px, label 48–54 px. Nothing under 48 px. [BRINGHURST · heuristic]";
+const LABELS: &str = "Comfort examples in 1080×1920";
+const BIGGER: &str = "Comfort examples in 1080×1920: title 110–150 px, subtitle 56–72 px, label 48–54 px. Below 48 px at this scale, check readability. [BRINGHURST · heuristic]";
 
 #[test]
 fn proposing_writes_only_the_proposals() {
@@ -89,8 +89,8 @@ fn accepting_writes_the_override_the_changelog_and_the_limit() {
 
     let skill = std::fs::read_to_string(local_path(dir.path(), "typo-color")).unwrap();
     assert!(skill.contains("version: 1.0.1"));
-    assert!(skill.contains("Nothing under 48 px"));
-    assert!(!skill.contains("Nothing under 42 px"));
+    assert!(skill.contains("Below 48 px at this scale, check readability"));
+    assert!(!skill.contains("Below 42 px at this scale"));
 
     let changelog = std::fs::read_to_string(dir.path().join("skills/CHANGELOG.md")).unwrap();
     assert!(changelog.contains("typo-color 1.0.1") && changelog.contains("92 → 88"));

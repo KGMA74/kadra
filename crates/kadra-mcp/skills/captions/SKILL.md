@@ -6,9 +6,8 @@ sources: [NETFLIX-TTSG, WCAG, REMOTION-SKILLS, CREATOR]
 ---
 # Captions
 
-Rules tagged `standard` are hard limits. `reference` rules are followed unless you write down
-why not. `heuristic` rules are starting values: follow them unless the user's style says
-otherwise.
+A standard states a requirement, a reference gives guidance and a heuristic suggests a starting point.
+Report uncertainty separately. Only confirmed defects block export proposals.
 
 ## Rules
 - Max 2 lines, 42 characters per line; prefer one line. When two, break after punctuation and keep the bottom line longer. [NETFLIX-TTSG · standard]

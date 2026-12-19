@@ -68,22 +68,8 @@ pub enum IssueCode {
 impl IssueCode {
     pub fn severity(self) -> Severity {
         match self {
-            Self::TooManyEntrances
-            | Self::TooManyFonts
-            | Self::TextTooSmall
-            | Self::OutsideSafeZone
-            | Self::LowContrast
-            | Self::TextOverlap
-            | Self::LoudnessOff
-            | Self::VoiceMasked => Severity::Error,
-
-            Self::TooManyEmphasis
-            | Self::TooManyAccents
-            | Self::StaticShot
-            | Self::SlowHook
-            | Self::DeadTime
-            | Self::AbruptCut
-            | Self::WhooshOff => Severity::Warning,
+            Self::LowContrast | Self::LoudnessOff => Severity::Error,
+            _ => Severity::Warning,
         }
     }
 }
@@ -130,6 +116,8 @@ impl Issue {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
+    pub checked: Vec<&'static str>,
+    pub unverified: Vec<&'static str>,
     /// 100 sans rien à redire.
     pub score: u32,
     pub errors: Vec<Issue>,
@@ -143,6 +131,8 @@ impl Report {
             .partition(|issue| issue.severity == Severity::Error);
 
         Self {
+            checked: vec![],
+            unverified: vec![],
             score: score(&errors, &warnings),
             errors,
             warnings,
@@ -232,7 +222,31 @@ pub fn check(inputs: &Inputs) -> Report {
     issues.extend(sound::check(inputs));
     issues.extend(finish::check(inputs));
 
-    Report::new(issues)
+    let mut report = Report::new(issues);
+    report
+        .checked
+        .extend(["timeline", "pace", "audio_edges", "finish"]);
+    if !inputs.scenes.is_empty() {
+        report.checked.push("scene_rules");
+    }
+    let measures = inputs.measures;
+    for (name, done) in [
+        ("mix", measures.mix.is_some()),
+        ("loudness", measures.loudness.is_some()),
+    ] {
+        if done {
+            report.checked.push(name);
+        } else {
+            report.unverified.push(name);
+        }
+    }
+    if !measures.behind.is_empty() {
+        report.checked.push("sampled_backdrops");
+    }
+    if measures.behind.is_empty() || text::missing_backdrop(inputs) {
+        report.unverified.push("rendered_backdrops");
+    }
+    report
 }
 
 /// Boîte approchée d'un texte, en fractions de l'image : gauche, haut, droite, bas.

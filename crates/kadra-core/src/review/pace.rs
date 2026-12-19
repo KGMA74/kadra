@@ -49,8 +49,8 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
             Issue::new(
                 IssueCode::StaticShot,
                 format!(
-                    "{:.1} s without a cut, scene, keyframe or zoom. Cut, add a slow push-in \
-                     (set_framing zoom_end) or a scene.",
+                    "{:.1} s without a cut, scene, keyframe or zoom. Check for movement \
+                     in the footage or a deliberate reading pause before changing the shot.",
                     end - start
                 ),
             )

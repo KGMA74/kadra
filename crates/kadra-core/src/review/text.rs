@@ -52,7 +52,7 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
             issues.push(at(Issue::new(
                 IssueCode::OutsideSafeZone,
                 format!(
-                    "Text {what} reaches the {side} of the picture, under the Shorts, TikTok \
+                    "Text {what} reaches the {side} of the picture, possibly under the Shorts, TikTok \
                      and Reels buttons. Move it (update_text y, x){}.",
                     if *role == TrackRole::Captions {
                         " or restyle the captions higher, y 0.62 to 0.72"
@@ -97,6 +97,13 @@ fn unit(project: &Project) -> f64 {
 }
 
 type Text<'a> = (&'a Clip, &'a TextStyle, TrackRole);
+
+/// Au moins un texte visible a-t-il un fond dont le contraste reste inconnu ?
+pub(super) fn missing_backdrop(inputs: &Inputs) -> bool {
+    timeline_texts(inputs.project)
+        .iter()
+        .any(|(clip, style, _)| contrast(inputs, clip, style, unit(inputs.project)).is_none())
+}
 
 /// Textes affichés : pistes de texte visibles.
 fn timeline_texts(project: &Project) -> Vec<Text<'_>> {
@@ -304,7 +311,7 @@ fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
                     Issue::new(
                         IssueCode::TextOverlap,
                         format!(
-                            "Texts {} and {} are on screen at the same place. Move one \
+                            "Texts {} and {} may overlap. Move one \
                              (update_text y) or shorten it.",
                             quoted(&style_a.content),
                             quoted(&style_b.content)
@@ -339,7 +346,7 @@ fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
                     Issue::new(
                         IssueCode::TextOverlap,
                         format!(
-                            "Text {} covers \"{text}\" in scene \"{}\". Move the caption \
+                            "Text {} may cover \"{text}\" in scene \"{}\". Move the caption \
                              (add_captions avoid_overlap, or a style with another y) or hide \
                              captions during the scene.",
                             quoted(&style_a.content),
@@ -414,7 +421,7 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             issues.push(during(Issue::new(
                 IssueCode::OutsideSafeZone,
                 format!(
-                    "In scene \"{}\", {} sit in the bottom 20%, under the app buttons: \
+                    "In scene \"{}\", {} sit in the bottom 20%, possibly under the app buttons: \
                      move them above y 0.8.",
                     placed.name,
                     low.join(", ")

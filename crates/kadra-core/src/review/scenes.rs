@@ -17,8 +17,8 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
                     IssueCode::TooManyEntrances,
                     format!(
                         "An element of scene \"{}\" ({}) enters with {entrances} animations. \
-                         Keep one entrance (fade_in, pop or slide_in) and remove the others \
-                         with update_scene.",
+                         Keep a coordinated slide and fade if they read as one gesture. Otherwise \
+                         simplify with update_scene.",
                         placed.name,
                         describe(element),
                     ),
