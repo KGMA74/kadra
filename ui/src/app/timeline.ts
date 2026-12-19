@@ -56,6 +56,10 @@ const PEAK_RATE = 50;
 
 const FONT = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 
+/** Couleur de Claude, et durée de la mise en évidence de ses modifications, en ms. */
+const CLAUDE = '#d97757';
+const GLOW_MS = 2200;
+
 /** Aspect des clips : une couleur par nature de contenu. */
 interface Look {
   height: number;
@@ -260,6 +264,13 @@ export class Timeline {
       const drag = this.store.mediaDrag();
       untracked(() => this.followMediaDrag(drag));
     });
+
+    // Ce que Claude vient de modifier s'allume, puis s'éteint ; la tête de lecture ne bouge pas.
+    effect(() => {
+      const touch = this.store.touched();
+      if (touch) untracked(() => this.showTouch(touch.clips));
+    });
+    inject(DestroyRef).onDestroy(() => this.stopGlow());
 
     // La vue suit la tête de lecture pendant la lecture.
     effect(() => {
@@ -961,6 +972,84 @@ export class Timeline {
     }
   }
 
+  // --- Modifications de Claude ----------------------------------------------
+
+  /** Clips mis en évidence, et l'intensité de leur halo, de 1 à 0. */
+  private readonly glow = signal<{ clips: readonly string[]; level: number } | null>(null);
+  private glowFrame = 0;
+  private glowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private showTouch(clips: readonly string[]): void {
+    this.stopGlow();
+
+    // Amène le premier clip touché dans la vue s'il en est sorti.
+    const starts = this.store
+      .tracks()
+      .flatMap((track) => track.clips)
+      .filter((clip) => clips.includes(clip.id))
+      .map((clip) => clip.start * this.zoom());
+    if (starts.length) {
+      const x = Math.min(...starts);
+      const width = this.width();
+      if (x < this.scroll() || x > this.scroll() + width * 0.9) this.setScroll(x - width * 0.1);
+    }
+
+    this.glow.set({ clips, level: 1 });
+
+    // Sans animation, le cadre reste fixe puis disparaît d'un coup.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.glowTimer = setTimeout(() => this.glow.set(null), GLOW_MS);
+      return;
+    }
+
+    const begin = performance.now();
+    const step = (now: number) => {
+      const level = 1 - (now - begin) / GLOW_MS;
+      if (level <= 0) {
+        this.glow.set(null);
+        return;
+      }
+      this.glow.set({ clips, level });
+      this.glowFrame = requestAnimationFrame(step);
+    };
+    this.glowFrame = requestAnimationFrame(step);
+  }
+
+  private stopGlow(): void {
+    cancelAnimationFrame(this.glowFrame);
+    clearTimeout(this.glowTimer);
+  }
+
+  /** Halo et étiquette « Claude » autour d'un clip qu'il vient de modifier. */
+  private drawTouch(ctx: CanvasRenderingContext2D, box: Box, level: number): void {
+    const { x, y, width, height } = box;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, level * 1.6);
+    ctx.strokeStyle = CLAUDE;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = CLAUDE;
+    ctx.shadowBlur = 12 * level;
+    this.outline(ctx, { x: x + 1, y: y + 1, width: width - 2, height: height - 2 });
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // L'étiquette tient dans le clip, à droite du nom.
+    ctx.font = `600 9px ${FONT}`;
+    const label = t('Claude');
+    const tag = ctx.measureText(label).width + 8;
+    if (width > tag + 30) {
+      const left = x + width - tag - 3;
+      ctx.fillStyle = CLAUDE;
+      ctx.beginPath();
+      ctx.roundRect(left, y + 2, tag, 11, 3);
+      ctx.fill();
+      ctx.fillStyle = '#1b1b1b';
+      ctx.fillText(label, left + 4, y + 8);
+    }
+    ctx.restore();
+  }
+
   // --- Dessin -------------------------------------------------------------
 
   private draw(): void {
@@ -1156,6 +1245,9 @@ export class Timeline {
       this.outline(ctx, { x: x + 1, y: y + 1, width: width - 2, height: height - 2 });
       ctx.stroke();
     }
+
+    const glow = this.glow();
+    if (glow?.clips.includes(clip.id)) this.drawTouch(ctx, box, glow.level);
 
     ctx.restore();
   }

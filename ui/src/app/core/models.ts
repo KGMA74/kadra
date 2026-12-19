@@ -485,6 +485,8 @@ export interface JournalEntry {
   summary: string;
   ok: boolean;
   edit: boolean;
+  /** Clips créés ou modifiés par l'appel. */
+  clips?: string[];
 }
 
 export interface ConfirmRequest {

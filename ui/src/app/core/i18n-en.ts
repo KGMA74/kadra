@@ -504,6 +504,7 @@ export const EN: Record<string, string> = {
   'Réglable dans « Connexion MCP »': 'Can be changed in “MCP connection”',
 
   // --- Connexion MCP et journal ------------------------------------------------------
+  'Claude : {action}': 'Claude: {action}',
   "Claude peut modifier ce montage tant que Kadra est ouvert. Vous pouvez annuler tout ce qu'il fait.":
     'Claude can edit this project while Kadra is open. You can undo everything it does.',
   "Claude est déjà connecté : vous n'avez rien à recopier.":

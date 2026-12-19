@@ -16,7 +16,7 @@ use kadra_core::{
     engine::ShortSpec,
     intent::{EditIntent, TextPatch},
     jobs::{Job, JobKind, JobStatus},
-    model::{MediaItem, TrackKind},
+    model::{MediaItem, Track, TrackKind},
     render::{ExportOptions, Preset, Quality},
     speech::{silences_in, CaptionLimits},
     Engine, Error, Result,
@@ -79,12 +79,17 @@ impl KadraServer {
         edit: bool,
         work: impl Future<Output = Result<T>>,
     ) -> CallToolResult {
-        let outcome = work
-            .await
-            .and_then(|value| Ok(serde_json::to_string(&value)?));
+        let mut clips = Vec::new();
+        let outcome = work.await.and_then(|value| {
+            let value = serde_json::to_value(&value)?;
+            if edit {
+                clips = touched_clips(&value);
+            }
+            Ok(value.to_string())
+        });
 
         let content = outcome.map(|text| vec![ContentBlock::text(text)]);
-        self.report(tool, summary.into(), edit, content)
+        self.report_touching(tool, summary.into(), edit, content, clips)
     }
 
     fn report(
@@ -94,9 +99,21 @@ impl KadraServer {
         edit: bool,
         outcome: Result<Vec<ContentBlock>>,
     ) -> CallToolResult {
+        self.report_touching(tool, summary, edit, outcome, Vec::new())
+    }
+
+    /// `clips` : ce que l'appel a créé ou modifié, mis en évidence dans l'interface.
+    fn report_touching(
+        &self,
+        tool: &str,
+        summary: String,
+        edit: bool,
+        outcome: Result<Vec<ContentBlock>>,
+        clips: Vec<Uuid>,
+    ) -> CallToolResult {
         match outcome {
             Ok(content) => {
-                self.engine.log(tool, summary, true, edit);
+                self.engine.log(tool, summary, true, edit, clips);
                 CallToolResult::success(content)
             }
 
@@ -108,7 +125,7 @@ impl KadraServer {
                     format!("{summary} : {message}")
                 };
 
-                self.engine.log(tool, line, false, false);
+                self.engine.log(tool, line, false, false, Vec::new());
                 CallToolResult::error(vec![ContentBlock::text(message)])
             }
         }
@@ -161,23 +178,8 @@ impl KadraServer {
             .state()
             .project
             .muted_tracks()
-            .iter()
-            .map(|track| match track.kind {
-                TrackKind::Text => {
-                    format!(
-                        "la piste « {} » est masquée : absente de l'export",
-                        track.name
-                    )
-                }
-                _ if track.hidden && !track.muted => format!(
-                    "les images de la piste « {} » sont masquées : absentes de l'export, son son reste",
-                    track.name
-                ),
-                _ => format!(
-                    "la piste « {} » est muette : absente de l'export",
-                    track.name
-                ),
-            })
+            .into_iter()
+            .map(left_out)
             .collect()
     }
 
@@ -1695,5 +1697,77 @@ impl ServerHandler for KadraServer {
             .with_mime_type("application/json");
 
         Ok(ReadResourceResult::new(vec![contents]).into())
+    }
+}
+
+/// Clips nommés par la réponse d'une modification : `clip_id` et `clip_ids`.
+fn touched_clips(value: &Value) -> Vec<Uuid> {
+    let one = value.get("clip_id").into_iter();
+    let many = value
+        .get("clip_ids")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+
+    let mut clips: Vec<Uuid> = Vec::new();
+    for id in one.chain(many).filter_map(|v| v.as_str()?.parse().ok()) {
+        if !clips.contains(&id) {
+            clips.push(id);
+        }
+    }
+    clips
+}
+
+/// Ce qu'une piste muette ou masquée retire de l'export. Une piste vidéo muette garde
+/// ses images ; une piste masquée garde son son.
+fn left_out(track: &Track) -> String {
+    let name = &track.name;
+    match track.kind {
+        TrackKind::Text => format!("la piste « {name} » est masquée : absente de l'export"),
+
+        TrackKind::Video if track.hidden && track.muted => {
+            format!("la piste « {name} » est masquée et muette : absente de l'export")
+        }
+        TrackKind::Video if track.hidden => format!(
+            "les images de la piste « {name} » sont masquées : absentes de l'export, son son reste"
+        ),
+        TrackKind::Video => format!(
+            "le son de la piste « {name} » est coupé : absent de l'export, ses images restent"
+        ),
+
+        _ => format!("la piste « {name} » est muette : absente de l'export"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kadra_core::model::TrackRole;
+
+    fn track(kind: TrackKind, muted: bool, hidden: bool) -> Track {
+        let mut track = Track::new(kind, TrackRole::Main, "Piste");
+        track.muted = muted;
+        track.hidden = hidden;
+        track
+    }
+
+    #[test]
+    fn left_out_says_what_the_export_loses() {
+        let says = |kind, muted, hidden| left_out(&track(kind, muted, hidden));
+
+        assert!(says(TrackKind::Video, true, false).contains("ses images restent"));
+        assert!(says(TrackKind::Video, false, true).contains("son son reste"));
+        assert!(says(TrackKind::Video, true, true).contains("masquée et muette"));
+        assert!(says(TrackKind::Audio, true, false).contains("est muette"));
+        assert!(says(TrackKind::Text, true, false).contains("est masquée"));
+    }
+
+    #[test]
+    fn touched_clips_come_from_the_answer() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let batch = json!({ "clip_ids": [a, null, a, b], "revision": 3 });
+        assert_eq!(touched_clips(&batch), [a, b]);
+        assert_eq!(touched_clips(&json!({ "clip_id": b })), [b]);
+        assert!(touched_clips(&json!({ "clip_id": null, "marker_id": a })).is_empty());
     }
 }

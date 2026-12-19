@@ -3,7 +3,8 @@
 use super::*;
 
 impl Engine {
-    pub fn log(&self, tool: &str, summary: String, ok: bool, edit: bool) {
+    /// `clips` : ce que l'appel a créé ou modifié.
+    pub fn log(&self, tool: &str, summary: String, ok: bool, edit: bool, clips: Vec<Uuid>) {
         let time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -16,6 +17,7 @@ impl Engine {
             summary,
             ok,
             edit,
+            clips,
         };
 
         {

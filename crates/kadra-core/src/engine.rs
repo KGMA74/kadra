@@ -93,6 +93,10 @@ pub struct JournalEntry {
 
     /// Vrai si l'appel a modifié le projet.
     pub edit: bool,
+
+    /// Clips créés ou modifiés, que l'interface met en évidence.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub clips: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize)]

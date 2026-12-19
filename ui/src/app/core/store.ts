@@ -44,6 +44,12 @@ export interface Toast {
   error: boolean;
 }
 
+/** Ce que Claude vient de faire : un message, et les clips à montrer. */
+export interface ClaudeTouch {
+  id: number;
+  clips: readonly string[];
+}
+
 export interface MediaDrag {
   media: MediaItem;
   x: number;
@@ -106,6 +112,8 @@ export class EditorStore {
   /** Claude s'est déjà connecté avec le jeton actuel : il n'y a plus rien à configurer. */
   readonly claudeKnown = signal(localStorage.getItem(CLAUDE_KNOWN) !== null);
   readonly toasts = signal<Toast[]>([]);
+  /** Clips que Claude vient de toucher, mis en évidence dans la timeline. */
+  readonly touched = signal<ClaudeTouch | null>(null);
   readonly dialog = signal<
     | 'export'
     | 'mcp'
@@ -153,13 +161,15 @@ export class EditorStore {
   readonly clipboard = signal<{ clip: Clip; track: Track }[]>([]);
 
   private toastId = 0;
+  private claudeToast = 0;
+  private touchId = 0;
   private activityTimer: ReturnType<typeof setTimeout> | undefined;
 
   async init(): Promise<void> {
     await Promise.all([
       this.backend.on('project-changed', (state) => this.applyState(state)),
       this.backend.on('job-updated', (job) => this.applyJob(job)),
-      this.backend.on('mcp-log', (entry) => this.journal.update((j) => [...j, entry].slice(-500))),
+      this.backend.on('mcp-log', (entry) => this.logMcp(entry)),
       this.backend.on('confirm-request', (r) => this.confirmations.update((c) => [...c, r])),
       this.backend.on('confirm-closed', (id) =>
         this.confirmations.update((c) => c.filter((r) => r.id !== id)),
@@ -807,6 +817,20 @@ export class EditorStore {
   fileUrl(relative: string | null | undefined): string | null {
     const dir = this.state()?.dir;
     return dir && relative ? this.backend.fileUrl(dir, relative) : null;
+  }
+
+  /** Une modification de Claude : un seul message par appel, qui remplace le précédent. */
+  private logMcp(entry: JournalEntry): void {
+    this.journal.update((j) => [...j, entry].slice(-500));
+    if (!entry.ok || !entry.edit) return;
+
+    if (this.claudeToast) this.dismiss(this.claudeToast);
+    const summary = entry.summary ? engineText(entry.summary) : entry.tool;
+    this.toast(t('Claude : {action}', { action: summary }));
+    this.claudeToast = this.toastId;
+
+    const clips = entry.clips ?? [];
+    if (clips.length) this.touched.set({ id: ++this.touchId, clips });
   }
 
   toast(message: string, error = false): void {

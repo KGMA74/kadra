@@ -401,6 +401,22 @@ describe('App', () => {
     expect(pill()).toBe('Connecter Claude');
   });
 
+  it('montre ce que Claude vient de modifier, un message par appel', () => {
+    const entry = { time: 0, tool: 'edit_batch', ok: true, edit: true };
+    backend.emit('mcp-log', { ...entry, id: 'a', summary: 'Couper', clips: ['c1'] });
+    backend.emit('mcp-log', { ...entry, id: 'b', summary: 'Déplacer', clips: ['c1'] });
+
+    expect(store.toasts().map((toast) => toast.message)).toEqual(['Claude : Déplacer']);
+    expect(store.touched()?.clips).toEqual(['c1']);
+    expect(store.journal().length).toBe(2);
+
+    // Une lecture ou un échec ne s'affiche pas, et ne change pas la sélection.
+    backend.emit('mcp-log', { ...entry, id: 'c', summary: 'Lire', edit: false });
+    backend.emit('mcp-log', { ...entry, id: 'd', summary: 'Raté', ok: false, edit: false });
+    expect(store.toasts().length).toBe(1);
+    expect(store.selectedIds()).toEqual([]);
+  });
+
   it('supprime la sélection avec Suppr, sans toucher à l’état local', async () => {
     store.select('c1');
     await settle();
