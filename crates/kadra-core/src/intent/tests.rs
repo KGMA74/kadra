@@ -129,6 +129,39 @@ fn batch_references_clips_created_by_earlier_actions() {
 }
 
 #[test]
+fn batch_keeps_markers_and_script() {
+    use serde_json::json;
+    let mut p = sample();
+    let before = p.clone();
+    let actions = vec![
+        json!({"type": "add_marker", "time": 1.0, "name": "Un"}),
+        json!({
+            "type": "add_marker",
+            "time": 2.0,
+            "end": 2.5,
+            "name": "Pause",
+            "reason": "Deliberate breath.",
+            "accepts": ["dead_time"]
+        }),
+        json!({"type": "set_script", "script": "Texte lu."}),
+    ];
+
+    let (batch, _) = build_batch(&p, actions, None).unwrap();
+    let mut history = History::default();
+    history
+        .execute(&mut p, Box::new(batch), Origin::Mcp)
+        .unwrap();
+
+    let names: Vec<_> = p.markers.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Un", "Pause"]);
+    assert_eq!(p.markers[1].end, Some(2.5));
+    assert_eq!(p.script, "Texte lu.");
+
+    history.undo(&mut p).unwrap();
+    assert_eq!(p, before);
+}
+
+#[test]
 fn zoom_alone_is_constant() {
     use serde_json::json;
     let mut p = sample();

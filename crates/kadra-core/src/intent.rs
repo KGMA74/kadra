@@ -613,6 +613,15 @@ pub fn build_batch(
             .map_err(|error| at_action(index, &error))?;
     }
 
+    // Une commande garde l'état qu'elle a vu au moment d'agir, et certaines échangent
+    // leur valeur avec le projet. Les défaire sur le brouillon les remet dans leur état
+    // de départ : le vrai projet reçoit alors les nouvelles valeurs, pas les anciennes.
+    for (index, command) in commands.iter_mut().enumerate().rev() {
+        command
+            .undo(&mut scratch)
+            .map_err(|error| at_action(index, &error))?;
+    }
+
     Ok((Batch::new(label, commands), ids))
 }
 
