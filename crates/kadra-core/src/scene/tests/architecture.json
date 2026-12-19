@@ -1,0 +1,982 @@
+{
+  "children": [
+    {
+      "camera": {
+        "distance": 2250,
+        "moves": [
+          {
+            "at": 0,
+            "duration": 17,
+            "pitch": 0,
+            "type": "orbit",
+            "yaw": -24
+          }
+        ],
+        "pitch": 24,
+        "yaw": 12
+      },
+      "children": [
+        {
+          "anim": [
+            {
+              "type": "pop"
+            },
+            {
+              "speed": 25,
+              "type": "orbit"
+            }
+          ],
+          "at": 0.5,
+          "children": [
+            {
+              "color": "#8DA9E8",
+              "finish": "matte",
+              "radius": 110,
+              "type": "sphere"
+            },
+            {
+              "color": "ink",
+              "finish": "matte",
+              "radius": 111,
+              "thickness": 7,
+              "type": "torus"
+            },
+            {
+              "color": "ink",
+              "finish": "matte",
+              "radius": 111,
+              "thickness": 7,
+              "transform3d": {
+                "rotate_y": 60
+              },
+              "type": "torus"
+            },
+            {
+              "color": "ink",
+              "finish": "matte",
+              "radius": 111,
+              "thickness": 7,
+              "transform3d": {
+                "rotate_y": 120
+              },
+              "type": "torus"
+            },
+            {
+              "color": "ink",
+              "finish": "matte",
+              "radius": 111,
+              "thickness": 7,
+              "transform3d": {
+                "rotate_x": 90
+              },
+              "type": "torus"
+            }
+          ],
+          "position": [
+            -700,
+            70,
+            0
+          ],
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 0.7,
+          "children": [
+            {
+              "size": 44,
+              "text": "Internet",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 70,
+          "position": [
+            -700,
+            -110,
+            0
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "width": 260
+        },
+        {
+          "anim": {
+            "pop": {}
+          },
+          "at": 1.7,
+          "children": [
+            {
+              "bevel": 10,
+              "color": "bleu",
+              "depth": 210,
+              "finish": "matte",
+              "height": 300,
+              "type": "box",
+              "width": 240
+            },
+            {
+              "bevel": 4,
+              "color": "ink",
+              "depth": 12,
+              "finish": "matte",
+              "height": 44,
+              "position": [
+                0,
+                -95,
+                104
+              ],
+              "type": "box",
+              "width": 180
+            },
+            {
+              "bevel": 4,
+              "color": "ink",
+              "depth": 12,
+              "finish": "matte",
+              "height": 44,
+              "position": [
+                0,
+                -35,
+                104
+              ],
+              "type": "box",
+              "width": 180
+            },
+            {
+              "bevel": 4,
+              "color": "jaune",
+              "depth": 12,
+              "finish": "matte",
+              "height": 130,
+              "position": [
+                0,
+                80,
+                104
+              ],
+              "type": "box",
+              "width": 90
+            },
+            {
+              "color": "ink",
+              "finish": "matte",
+              "position": [
+                30,
+                85,
+                112
+              ],
+              "radius": 6,
+              "type": "sphere"
+            },
+            {
+              "color": "#69DB7C",
+              "finish": "light",
+              "position": [
+                -66,
+                -95,
+                112
+              ],
+              "radius": 8,
+              "type": "sphere"
+            },
+            {
+              "color": "#69DB7C",
+              "finish": "light",
+              "position": [
+                -66,
+                -35,
+                112
+              ],
+              "radius": 8,
+              "type": "sphere"
+            }
+          ],
+          "position": [
+            -60,
+            86,
+            0
+          ],
+          "scale": 0.86,
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 2.7,
+          "children": [
+            {
+              "color": "bleu",
+              "size": 48,
+              "text": "VPS · 10.10.0.1",
+              "type": "text",
+              "y": 0.24
+            },
+            {
+              "size": 42,
+              "text": "k3s server · Traefik · cert-manager",
+              "type": "text",
+              "y": 0.56
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "IP publique · DNS · TLS",
+              "type": "text",
+              "y": 0.82
+            }
+          ],
+          "edge": "bleu",
+          "height": 186,
+          "position": [
+            -80,
+            -175,
+            0
+          ],
+          "radius": 14,
+          "thickness": 12,
+          "type": "plane",
+          "width": 760
+        },
+        {
+          "anim": {
+            "pop": {}
+          },
+          "at": 5.4,
+          "children": [
+            {
+              "bevel": 8,
+              "color": "#D9CBA9",
+              "depth": 330,
+              "finish": "matte",
+              "height": 330,
+              "type": "box",
+              "width": 220
+            },
+            {
+              "bevel": 4,
+              "color": "orange",
+              "depth": 14,
+              "finish": "matte",
+              "height": 60,
+              "position": [
+                0,
+                130,
+                160
+              ],
+              "type": "box",
+              "width": 222
+            },
+            {
+              "bevel": 4,
+              "color": "#B8A984",
+              "depth": 12,
+              "finish": "matte",
+              "height": 40,
+              "position": [
+                0,
+                -120,
+                164
+              ],
+              "type": "box",
+              "width": 170
+            },
+            {
+              "bevel": 4,
+              "color": "#B8A984",
+              "depth": 12,
+              "finish": "matte",
+              "height": 40,
+              "position": [
+                0,
+                -68,
+                164
+              ],
+              "type": "box",
+              "width": 170
+            },
+            {
+              "color": "orange",
+              "finish": "matte",
+              "height": 12,
+              "position": [
+                60,
+                50,
+                166
+              ],
+              "radius": 20,
+              "transform3d": {
+                "rotate_x": 90
+              },
+              "type": "cylinder"
+            }
+          ],
+          "position": [
+            560,
+            100,
+            0
+          ],
+          "scale": 0.7,
+          "type": "object"
+        },
+        {
+          "anim": {
+            "pop": {}
+          },
+          "at": 5.7,
+          "children": [
+            {
+              "bevel": 8,
+              "color": "#C9B88F",
+              "depth": 330,
+              "finish": "matte",
+              "height": 330,
+              "type": "box",
+              "width": 220
+            },
+            {
+              "bevel": 4,
+              "color": "orange",
+              "depth": 14,
+              "finish": "matte",
+              "height": 60,
+              "position": [
+                0,
+                130,
+                160
+              ],
+              "type": "box",
+              "width": 222
+            },
+            {
+              "bevel": 4,
+              "color": "ink",
+              "depth": 12,
+              "finish": "matte",
+              "height": 90,
+              "position": [
+                0,
+                -95,
+                164
+              ],
+              "type": "box",
+              "width": 170
+            }
+          ],
+          "position": [
+            760,
+            100,
+            0
+          ],
+          "scale": 0.7,
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 6.3,
+          "children": [
+            {
+              "color": "orange",
+              "size": 48,
+              "text": "Maison · 10.10.0.2",
+              "type": "text",
+              "y": 0.24
+            },
+            {
+              "size": 42,
+              "text": "k3s agent · charges lourdes",
+              "type": "text",
+              "y": 0.56
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "derrière la box / CGNAT",
+              "type": "text",
+              "y": 0.82
+            }
+          ],
+          "edge": "orange",
+          "height": 186,
+          "position": [
+            680,
+            -175,
+            0
+          ],
+          "radius": 14,
+          "thickness": 12,
+          "type": "plane",
+          "width": 620
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.9
+            }
+          },
+          "at": 2.2,
+          "color": "ink",
+          "finish": "matte",
+          "path": [
+            [
+              -600,
+              180,
+              0
+            ],
+            [
+              -420,
+              200,
+              50
+            ],
+            [
+              -280,
+              200,
+              50
+            ],
+            [
+              -165,
+              175,
+              0
+            ]
+          ],
+          "radius": 10,
+          "type": "sweep"
+        },
+        {
+          "anim": "swing_in",
+          "at": 3.2,
+          "children": [
+            {
+              "font": "Special Elite",
+              "size": 42,
+              "text": "80 / 443",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 60,
+          "position": [
+            -370,
+            100,
+            30
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 240
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 1.1
+            }
+          },
+          "at": 6.6,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              480,
+              175,
+              40
+            ],
+            [
+              360,
+              200,
+              90
+            ],
+            [
+              160,
+              200,
+              90
+            ],
+            [
+              45,
+              175,
+              30
+            ]
+          ],
+          "radius": 15,
+          "type": "sweep"
+        },
+        {
+          "anim": "swing_in",
+          "at": 7.4,
+          "children": [
+            {
+              "color": "vert",
+              "font": "Special Elite",
+              "size": 42,
+              "text": "tunnel wg0",
+              "type": "text"
+            }
+          ],
+          "edge": "vert",
+          "height": 60,
+          "position": [
+            260,
+            100,
+            60
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 290
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.6,
+              "path": [
+                [
+                  -600,
+                  170,
+                  0
+                ],
+                [
+                  -420,
+                  188,
+                  50
+                ],
+                [
+                  -280,
+                  188,
+                  50
+                ],
+                [
+                  -165,
+                  165,
+                  0
+                ],
+                [
+                  45,
+                  165,
+                  30
+                ],
+                [
+                  160,
+                  186,
+                  90
+                ],
+                [
+                  360,
+                  186,
+                  90
+                ],
+                [
+                  490,
+                  160,
+                  20
+                ]
+              ]
+            }
+          },
+          "at": 8,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 22,
+          "type": "sphere",
+          "until": 10.7
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.6,
+              "path": [
+                [
+                  -600,
+                  170,
+                  0
+                ],
+                [
+                  -420,
+                  188,
+                  50
+                ],
+                [
+                  -280,
+                  188,
+                  50
+                ],
+                [
+                  -165,
+                  165,
+                  0
+                ],
+                [
+                  45,
+                  165,
+                  30
+                ],
+                [
+                  160,
+                  186,
+                  90
+                ],
+                [
+                  360,
+                  186,
+                  90
+                ],
+                [
+                  490,
+                  160,
+                  20
+                ]
+              ]
+            }
+          },
+          "at": 9,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 22,
+          "type": "sphere",
+          "until": 11.7
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.6,
+              "path": [
+                [
+                  -600,
+                  170,
+                  0
+                ],
+                [
+                  -420,
+                  188,
+                  50
+                ],
+                [
+                  -280,
+                  188,
+                  50
+                ],
+                [
+                  -165,
+                  165,
+                  0
+                ],
+                [
+                  45,
+                  165,
+                  30
+                ],
+                [
+                  160,
+                  186,
+                  90
+                ],
+                [
+                  360,
+                  186,
+                  90
+                ],
+                [
+                  490,
+                  160,
+                  20
+                ]
+              ]
+            }
+          },
+          "at": 10,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 22,
+          "type": "sphere",
+          "until": 12.7
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.6,
+              "path": [
+                [
+                  -600,
+                  170,
+                  0
+                ],
+                [
+                  -420,
+                  188,
+                  50
+                ],
+                [
+                  -280,
+                  188,
+                  50
+                ],
+                [
+                  -165,
+                  165,
+                  0
+                ],
+                [
+                  45,
+                  165,
+                  30
+                ],
+                [
+                  160,
+                  186,
+                  90
+                ],
+                [
+                  360,
+                  186,
+                  90
+                ],
+                [
+                  490,
+                  160,
+                  20
+                ]
+              ]
+            }
+          },
+          "at": 11.2,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 22,
+          "type": "sphere",
+          "until": 13.9
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.6,
+              "path": [
+                [
+                  -600,
+                  170,
+                  0
+                ],
+                [
+                  -420,
+                  188,
+                  50
+                ],
+                [
+                  -280,
+                  188,
+                  50
+                ],
+                [
+                  -165,
+                  165,
+                  0
+                ],
+                [
+                  45,
+                  165,
+                  30
+                ],
+                [
+                  160,
+                  186,
+                  90
+                ],
+                [
+                  360,
+                  186,
+                  90
+                ],
+                [
+                  490,
+                  160,
+                  20
+                ]
+              ]
+            }
+          },
+          "at": 12.4,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 22,
+          "type": "sphere",
+          "until": 15.1
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2,
+              "path": [
+                [
+                  -640,
+                  0,
+                  60
+                ],
+                [
+                  -200,
+                  60,
+                  320
+                ],
+                [
+                  250,
+                  120,
+                  330
+                ],
+                [
+                  440,
+                  120,
+                  200
+                ],
+                [
+                  330,
+                  60,
+                  320
+                ],
+                [
+                  250,
+                  192,
+                  360
+                ],
+                [
+                  200,
+                  160,
+                  380
+                ],
+                [
+                  160,
+                  192,
+                  390
+                ]
+              ]
+            }
+          },
+          "at": 14.5,
+          "color": "rouge",
+          "finish": "matte",
+          "radius": 26,
+          "type": "sphere"
+        }
+      ],
+      "ground": {
+        "blur": 0,
+        "opacity": 0.45,
+        "y": 0.7
+      },
+      "type": "scene3d"
+    },
+    {
+      "align": "left",
+      "color": "bleu",
+      "enter": "fade",
+      "size": 42,
+      "text": "L'ARCHITECTURE",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.085
+    },
+    {
+      "align": "left",
+      "at": 0.15,
+      "enter": "fade",
+      "size": 62,
+      "text": "Une porte d'entrée, des muscles",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.145
+    },
+    {
+      "anim": {
+        "distance": 24,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 8,
+      "children": [
+        {
+          "color": "bleu",
+          "height": 110,
+          "type": "rect",
+          "width": 12,
+          "x": 0.085,
+          "y": 0.85
+        },
+        {
+          "align": "left",
+          "size": 42,
+          "text": "Tout le trafic\nentre par le VPS",
+          "type": "text",
+          "x": 0.1,
+          "y": 0.85
+        }
+      ],
+      "type": "group"
+    },
+    {
+      "anim": {
+        "distance": 24,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 11.5,
+      "children": [
+        {
+          "color": "ink",
+          "height": 110,
+          "type": "rect",
+          "width": 12,
+          "x": 0.4,
+          "y": 0.85
+        },
+        {
+          "align": "left",
+          "size": 42,
+          "text": "Il termine le TLS\net route",
+          "type": "text",
+          "x": 0.415,
+          "y": 0.85
+        }
+      ],
+      "type": "group"
+    },
+    {
+      "anim": {
+        "distance": 24,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 14.8,
+      "children": [
+        {
+          "color": "orange",
+          "height": 110,
+          "type": "rect",
+          "width": 12,
+          "x": 0.7,
+          "y": 0.85
+        },
+        {
+          "align": "left",
+          "size": 42,
+          "text": "La maison n'expose\naucun port",
+          "type": "text",
+          "x": 0.715,
+          "y": 0.85
+        }
+      ],
+      "type": "group"
+    }
+  ],
+  "duration": 17.4,
+  "fade_out": 0.35,
+  "theme": {
+    "colors": {
+      "bleu": "#2456D6",
+      "orange": "#E8590C",
+      "vert": "#2F9E44",
+      "rouge": "#E03131",
+      "jaune": "#F5B700",
+      "ink": "#2B2620",
+      "carte": "#FBF7EE",
+      "sombre": "#1E1E22",
+      "clair": "#EDEAE3",
+      "gris": "#8A8478",
+      "muted": "#6B655A",
+      "violet": "#7048E8"
+    }
+  }
+}

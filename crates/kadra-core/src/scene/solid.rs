@@ -578,20 +578,22 @@ fn hides(m: &Mat4, half: [f32; 3], eye: [f32; 3], p: [f32; 4]) -> bool {
 }
 
 impl Canvas<'_> {
-    pub(super) fn inspect_stage(&self, e: &Element, area: Area, hits: &mut Vec<String>) {
+    /// Part cachée de chaque texte de plaque, instant par instant (pas : `STEP`).
+    pub(super) fn inspect_stage(&self, e: &Element, area: Area, shares: &mut Vec<Hidden>) {
         let Shape::Scene3d {
             camera, children, ..
         } = &e.shape
         else {
             for child in e.children() {
-                self.inspect_stage(child, area, hits);
+                self.inspect_stage(child, area, shares);
             }
             return;
         };
         let duration = self.scene.duration.unwrap_or(1.);
-        let count = (duration * 2.).ceil().clamp(1., 240.) as usize;
+        let step = (duration / 240.).max(STEP);
+        let count = (duration / step).ceil().clamp(1., 240.) as usize;
         for i in 0..count {
-            let t = i as f32 * (duration / 240.).max(0.5);
+            let t = i as f32 * step;
             if e.pose(t).is_none() {
                 continue;
             }
@@ -660,15 +662,69 @@ impl Canvas<'_> {
                     _ => {}
                 }
             }
+            // Points cachés sur points mesurés, par texte.
+            let mut counts: Vec<(&String, usize, usize)> = Vec::new();
             for (text, p, owner) in labels {
-                if !hits.contains(text)
-                    && blockers
-                        .iter()
-                        .any(|(m, h, item)| !std::ptr::eq(*item, owner) && hides(m, *h, eye, p))
-                {
-                    hits.push(text.clone());
+                let hidden = blockers
+                    .iter()
+                    .any(|(m, h, item)| !std::ptr::eq(*item, owner) && hides(m, *h, eye, p));
+                match counts.iter_mut().find(|(t, ..)| *t == text) {
+                    Some((_, seen, covered)) => {
+                        *seen += 1;
+                        *covered += usize::from(hidden);
+                    }
+                    None => counts.push((text, 1, usize::from(hidden))),
                 }
             }
+
+            for (text, seen, covered) in counts {
+                let share = covered as f32 / seen as f32;
+                let index = match shares.iter().position(|h| &h.text == text) {
+                    Some(index) => index,
+                    None => {
+                        shares.push(Hidden {
+                            text: text.clone(),
+                            shares: Vec::new(),
+                        });
+                        shares.len() - 1
+                    }
+                };
+                shares[index].shares.push((t, share));
+            }
         }
+    }
+}
+
+/// Pas d'échantillonnage du masquage, en secondes.
+pub(super) const STEP: f32 = 0.25;
+
+/// Part d'un texte de plaque cachée par un objet plus proche, à chaque instant mesuré.
+#[derive(Debug)]
+pub(crate) struct Hidden {
+    pub text: String,
+    pub shares: Vec<(f32, f32)>,
+}
+
+impl Hidden {
+    /// Plus longue durée pendant laquelle au moins `share` du texte reste caché.
+    pub fn longest(&self, share: f32) -> f32 {
+        let (mut best, mut run): (f32, Option<f32>) = (0.0, None);
+        let mut last = f32::NEG_INFINITY;
+        for &(t, s) in &self.shares {
+            // Une plaque absente un instant interrompt le passage.
+            let continuous = t - last <= STEP * 1.5;
+            last = t;
+            if s >= share {
+                let start = match run {
+                    Some(start) if continuous => start,
+                    _ => t,
+                };
+                run = Some(start);
+                best = best.max(t - start + STEP);
+            } else {
+                run = None;
+            }
+        }
+        best
     }
 }

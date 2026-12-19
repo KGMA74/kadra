@@ -1,0 +1,699 @@
+{
+  "children": [
+    {
+      "camera": {
+        "distance": 2000,
+        "moves": [
+          {
+            "at": 0,
+            "duration": 12.5,
+            "pitch": 0,
+            "type": "orbit",
+            "yaw": 24
+          }
+        ],
+        "pitch": 18,
+        "yaw": -14
+      },
+      "children": [
+        {
+          "anim": "pop",
+          "at": 2.9,
+          "bevel": 8,
+          "color": "#A39B8B",
+          "depth": 230,
+          "finish": "matte",
+          "height": 190,
+          "position": [
+            0,
+            229,
+            0
+          ],
+          "type": "box",
+          "width": 760
+        },
+        {
+          "anim": "swing_in",
+          "at": 3.4,
+          "children": [
+            {
+              "size": 44,
+              "text": "le chemin : 1500 max",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 90,
+          "position": [
+            0,
+            229,
+            122
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "width": 520
+        },
+        {
+          "anim": [
+            {
+              "type": "pop"
+            },
+            {
+              "at": 10.4,
+              "duration": 1.3,
+              "path": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  -60,
+                  120
+                ],
+                [
+                  0,
+                  40,
+                  330
+                ],
+                [
+                  0,
+                  260,
+                  420
+                ]
+              ],
+              "type": "follow_path"
+            }
+          ],
+          "animate": [
+            {
+              "keyframes": [
+                {
+                  "easing": "hold",
+                  "time": 0,
+                  "value": 0
+                },
+                {
+                  "easing": "ease",
+                  "time": 10.5,
+                  "value": 0
+                },
+                {
+                  "time": 11.6,
+                  "value": -24
+                }
+              ],
+              "property": "rotation"
+            }
+          ],
+          "at": 4.4,
+          "children": [
+            {
+              "bevel": 8,
+              "color": "rouge",
+              "depth": 190,
+              "finish": "matte",
+              "height": 170,
+              "type": "box",
+              "width": 760
+            },
+            {
+              "children": [
+                {
+                  "color": "rouge",
+                  "size": 48,
+                  "text": "paquet 1500",
+                  "type": "text"
+                }
+              ],
+              "edge": "ink",
+              "height": 84,
+              "position": [
+                0,
+                0,
+                100
+              ],
+              "radius": 10,
+              "thickness": 8,
+              "type": "plane",
+              "width": 420
+            },
+            {
+              "anim": {
+                "follow_path": {
+                  "duration": 0.4,
+                  "path": [
+                    [
+                      -500,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ]
+                }
+              },
+              "at": 6.3,
+              "children": [
+                {
+                  "bevel": 6,
+                  "color": "vert",
+                  "depth": 210,
+                  "finish": "matte",
+                  "height": 190,
+                  "type": "box",
+                  "width": 80
+                }
+              ],
+              "position": [
+                -420,
+                0,
+                0
+              ],
+              "type": "object"
+            },
+            {
+              "anim": {
+                "follow_path": {
+                  "duration": 0.4,
+                  "path": [
+                    [
+                      500,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ]
+                }
+              },
+              "at": 6.3,
+              "children": [
+                {
+                  "bevel": 6,
+                  "color": "vert",
+                  "depth": 210,
+                  "finish": "matte",
+                  "height": 190,
+                  "type": "box",
+                  "width": 80
+                }
+              ],
+              "position": [
+                420,
+                0,
+                0
+              ],
+              "type": "object"
+            },
+            {
+              "anim": {
+                "follow_path": {
+                  "duration": 0.4,
+                  "path": [
+                    [
+                      -500,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ]
+                }
+              },
+              "at": 8.4,
+              "children": [
+                {
+                  "bevel": 6,
+                  "color": "bleu",
+                  "depth": 230,
+                  "finish": "matte",
+                  "height": 210,
+                  "type": "box",
+                  "width": 80
+                }
+              ],
+              "position": [
+                -500,
+                0,
+                0
+              ],
+              "type": "object"
+            },
+            {
+              "anim": {
+                "follow_path": {
+                  "duration": 0.4,
+                  "path": [
+                    [
+                      500,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ]
+                }
+              },
+              "at": 8.4,
+              "children": [
+                {
+                  "bevel": 6,
+                  "color": "bleu",
+                  "depth": 230,
+                  "finish": "matte",
+                  "height": 210,
+                  "type": "box",
+                  "width": 80
+                }
+              ],
+              "position": [
+                500,
+                0,
+                0
+              ],
+              "type": "object"
+            }
+          ],
+          "position": [
+            0,
+            49,
+            0
+          ],
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 6.5,
+          "children": [
+            {
+              "color": "vert",
+              "size": 44,
+              "text": "+ WireGuard",
+              "type": "text"
+            }
+          ],
+          "edge": "vert",
+          "height": 70,
+          "position": [
+            -520,
+            -130,
+            0
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "until": 10.5,
+          "width": 290
+        },
+        {
+          "anim": "swing_in",
+          "at": 8.6,
+          "children": [
+            {
+              "color": "bleu",
+              "size": 44,
+              "text": "+ Flannel",
+              "type": "text"
+            }
+          ],
+          "edge": "bleu",
+          "height": 70,
+          "position": [
+            530,
+            -140,
+            0
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "until": 10.5,
+          "width": 240
+        }
+      ],
+      "exit": "fade",
+      "ground": {
+        "blur": 0,
+        "opacity": 0.45,
+        "y": 0.8
+      },
+      "transition": 0.3,
+      "type": "scene3d",
+      "until": 12.9
+    },
+    {
+      "align": "left",
+      "color": "bleu",
+      "enter": "fade",
+      "size": 42,
+      "text": "LE PIÈGE",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.085
+    },
+    {
+      "align": "left",
+      "at": 0.15,
+      "enter": "fade",
+      "size": 62,
+      "text": "Le MTU, ou la soirée perdue",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.145
+    },
+    {
+      "at": 10.9,
+      "color": "rouge",
+      "enter": "fade",
+      "exit": "fade",
+      "size": 70,
+      "text": "✗ paquet perdu, en silence",
+      "transition": 0.3,
+      "type": "text",
+      "until": 12.8,
+      "y": 0.32
+    },
+    {
+      "anim": {
+        "distance": 40,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 13,
+      "children": [
+        {
+          "color": "sombre",
+          "height": 270,
+          "radius": 16,
+          "type": "rect",
+          "width": 900
+        },
+        {
+          "color": "#FF5F57",
+          "radius": 9,
+          "type": "circle",
+          "x": 0.285,
+          "y": 0.408
+        },
+        {
+          "color": "#FEBC2E",
+          "radius": 9,
+          "type": "circle",
+          "x": 0.3,
+          "y": 0.408
+        },
+        {
+          "color": "#28C840",
+          "radius": 9,
+          "type": "circle",
+          "x": 0.315,
+          "y": 0.408
+        }
+      ],
+      "type": "group",
+      "x": 0.3021,
+      "y": 0.35
+    },
+    {
+      "align": "left",
+      "at": 13.1,
+      "color": "clair",
+      "enter": "type",
+      "font": "Special Elite",
+      "size": 42,
+      "text": "$ ping vps",
+      "transition": 0.4,
+      "type": "text",
+      "x": 0.09,
+      "y": 0.325
+    },
+    {
+      "align": "left",
+      "at": 13.7,
+      "color": "#69DB7C",
+      "enter": "fade",
+      "size": 42,
+      "text": "✓ réponse",
+      "transition": 0.25,
+      "type": "text",
+      "x": 0.258,
+      "y": 0.323
+    },
+    {
+      "align": "left",
+      "at": 14.6,
+      "color": "clair",
+      "enter": "type",
+      "font": "Special Elite",
+      "size": 42,
+      "text": "$ git clone …",
+      "transition": 0.35,
+      "type": "text",
+      "x": 0.09,
+      "y": 0.41
+    },
+    {
+      "at": 14.9,
+      "color": "#3A3A40",
+      "enter": "fade",
+      "height": 32,
+      "radius": 6,
+      "transition": 0.2,
+      "type": "rect",
+      "width": 280,
+      "x": 0.3309,
+      "y": 0.409
+    },
+    {
+      "at": 15,
+      "color": "#F76707",
+      "enter": "draw",
+      "grow": "right",
+      "height": 32,
+      "radius": 6,
+      "transition": 1,
+      "type": "rect",
+      "width": 131.6,
+      "x": 0.2923,
+      "y": 0.409
+    },
+    {
+      "align": "left",
+      "at": 16,
+      "color": "#FF8A4C",
+      "enter": "fade",
+      "size": 42,
+      "text": "47 % …figé",
+      "transition": 0.2,
+      "type": "text",
+      "x": 0.414,
+      "y": 0.409
+    },
+    {
+      "anim": "pop",
+      "at": 17.9,
+      "children": [
+        {
+          "color": "ink",
+          "height": 262,
+          "radius": 14,
+          "type": "rect",
+          "width": 740,
+          "x": 0.5042,
+          "y": 0.5074
+        },
+        {
+          "color": "vert",
+          "height": 262,
+          "radius": 14,
+          "type": "rect",
+          "width": 740
+        },
+        {
+          "color": "carte",
+          "height": 256,
+          "radius": 11,
+          "type": "rect",
+          "width": 734
+        },
+        {
+          "font": "Special Elite",
+          "size": 44,
+          "text": "ping -M do -s 1472 <vps>",
+          "type": "text",
+          "y": 0.455
+        },
+        {
+          "color": "vert",
+          "size": 50,
+          "text": "MTU = chemin − 80",
+          "type": "text",
+          "y": 0.55
+        }
+      ],
+      "type": "group",
+      "x": 0.755,
+      "y": 0.35
+    },
+    {
+      "at": 19.2,
+      "color": "#857C6C",
+      "enter": "draw",
+      "grow": "right",
+      "height": 62,
+      "radius": 6,
+      "type": "rect",
+      "width": 1650,
+      "x": 0.4977,
+      "y": 0.555
+    },
+    {
+      "align": "left",
+      "at": 19.4,
+      "color": "carte",
+      "enter": "fade",
+      "size": 42,
+      "text": "Lien physique",
+      "type": "text",
+      "x": 0.08,
+      "y": 0.555
+    },
+    {
+      "at": 19.6,
+      "color": "carte",
+      "enter": "fade",
+      "size": 42,
+      "text": "1500",
+      "type": "text",
+      "x": 0.896,
+      "y": 0.555
+    },
+    {
+      "at": 20.2,
+      "color": "vert",
+      "enter": "draw",
+      "grow": "right",
+      "height": 62,
+      "radius": 6,
+      "type": "rect",
+      "width": 1562,
+      "x": 0.4748,
+      "y": 0.625
+    },
+    {
+      "align": "left",
+      "at": 20.4,
+      "color": "carte",
+      "enter": "fade",
+      "size": 42,
+      "text": "WireGuard",
+      "type": "text",
+      "x": 0.08,
+      "y": 0.625
+    },
+    {
+      "at": 20.6,
+      "color": "carte",
+      "enter": "fade",
+      "size": 42,
+      "text": "1420",
+      "type": "text",
+      "x": 0.85,
+      "y": 0.625
+    },
+    {
+      "at": 20.8,
+      "color": "bleu",
+      "enter": "draw",
+      "grow": "right",
+      "height": 62,
+      "radius": 6,
+      "type": "rect",
+      "width": 1507,
+      "x": 0.4604,
+      "y": 0.695
+    },
+    {
+      "align": "left",
+      "at": 21,
+      "color": "carte",
+      "enter": "fade",
+      "size": 42,
+      "text": "Flannel VXLAN",
+      "type": "text",
+      "x": 0.08,
+      "y": 0.695
+    },
+    {
+      "at": 21.2,
+      "color": "carte",
+      "enter": "fade",
+      "size": 42,
+      "text": "1370",
+      "type": "text",
+      "x": 0.8217,
+      "y": 0.695
+    },
+    {
+      "align": "left",
+      "anim": {
+        "distance": 24,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 22.3,
+      "size": 58,
+      "text": "Ne recopiez pas un chiffre :",
+      "type": "text",
+      "x": 0.075,
+      "y": 0.84
+    },
+    {
+      "align": "left",
+      "anim": {
+        "distance": 24,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 24.9,
+      "color": "orange",
+      "size": 58,
+      "text": "mesurez le vôtre.",
+      "type": "text",
+      "x": 0.51,
+      "y": 0.84
+    }
+  ],
+  "duration": 26.7333333,
+  "fade_out": 0.35,
+  "theme": {
+    "colors": {
+      "bleu": "#2456D6",
+      "orange": "#E8590C",
+      "vert": "#2F9E44",
+      "rouge": "#E03131",
+      "jaune": "#F5B700",
+      "ink": "#2B2620",
+      "carte": "#FBF7EE",
+      "sombre": "#1E1E22",
+      "clair": "#EDEAE3",
+      "gris": "#8A8478",
+      "muted": "#6B655A",
+      "violet": "#7048E8"
+    }
+  }
+}

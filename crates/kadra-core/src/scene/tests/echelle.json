@@ -1,0 +1,845 @@
+{
+  "children": [
+    {
+      "camera": {
+        "distance": 2500,
+        "moves": [
+          {
+            "at": 0,
+            "duration": 14,
+            "pitch": 0,
+            "type": "orbit",
+            "yaw": 20
+          }
+        ],
+        "pitch": 34,
+        "y": 0.575,
+        "yaw": -12
+      },
+      "children": [
+        {
+          "anim": "pop",
+          "at": 2.3,
+          "bevel": 10,
+          "color": "bleu",
+          "depth": 170,
+          "finish": "matte",
+          "height": 220,
+          "position": [
+            -560,
+            106,
+            -260
+          ],
+          "type": "box",
+          "width": 250
+        },
+        {
+          "anim": "pop",
+          "at": 2.6,
+          "bevel": 10,
+          "color": "bleu",
+          "depth": 170,
+          "finish": "matte",
+          "height": 220,
+          "position": [
+            0,
+            106,
+            -260
+          ],
+          "type": "box",
+          "width": 250
+        },
+        {
+          "anim": "pop",
+          "at": 2.9,
+          "bevel": 10,
+          "color": "bleu",
+          "depth": 170,
+          "finish": "matte",
+          "height": 220,
+          "position": [
+            560,
+            106,
+            -260
+          ],
+          "type": "box",
+          "width": 250
+        },
+        {
+          "at": 2.4,
+          "children": [
+            {
+              "color": "bleu",
+              "size": 44,
+              "text": "VPS 1",
+              "type": "text",
+              "y": 0.33
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "control plane",
+              "type": "text",
+              "y": 0.74
+            }
+          ],
+          "edge": "ink",
+          "height": 120,
+          "position": [
+            -560,
+            90,
+            -168
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 320
+        },
+        {
+          "at": 2.7,
+          "children": [
+            {
+              "color": "bleu",
+              "size": 44,
+              "text": "VPS 2",
+              "type": "text",
+              "y": 0.33
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "control plane",
+              "type": "text",
+              "y": 0.74
+            }
+          ],
+          "edge": "ink",
+          "height": 120,
+          "position": [
+            0,
+            90,
+            -168
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 320
+        },
+        {
+          "at": 3,
+          "children": [
+            {
+              "color": "bleu",
+              "size": 44,
+              "text": "VPS 3",
+              "type": "text",
+              "y": 0.33
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "control plane",
+              "type": "text",
+              "y": 0.74
+            }
+          ],
+          "edge": "ink",
+          "height": 120,
+          "position": [
+            560,
+            90,
+            -168
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 320
+        },
+        {
+          "anim": "pop",
+          "at": 4.8,
+          "color": "jaune",
+          "finish": "matte",
+          "height": 64,
+          "position": [
+            -560,
+            -36,
+            -260
+          ],
+          "radius": 76,
+          "type": "cylinder"
+        },
+        {
+          "anim": "pop",
+          "at": 5,
+          "color": "jaune",
+          "finish": "matte",
+          "height": 64,
+          "position": [
+            0,
+            -36,
+            -260
+          ],
+          "radius": 76,
+          "type": "cylinder"
+        },
+        {
+          "anim": "pop",
+          "at": 5.2,
+          "color": "jaune",
+          "finish": "matte",
+          "height": 64,
+          "position": [
+            560,
+            -36,
+            -260
+          ],
+          "radius": 76,
+          "type": "cylinder"
+        },
+        {
+          "at": 5,
+          "children": [
+            {
+              "size": 42,
+              "text": "etcd",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 60,
+          "position": [
+            -560,
+            -34,
+            -180
+          ],
+          "radius": 8,
+          "thickness": 6,
+          "type": "plane",
+          "width": 140
+        },
+        {
+          "at": 5.2,
+          "children": [
+            {
+              "size": 42,
+              "text": "etcd",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 60,
+          "position": [
+            0,
+            -34,
+            -180
+          ],
+          "radius": 8,
+          "thickness": 6,
+          "type": "plane",
+          "width": 140
+        },
+        {
+          "at": 5.4,
+          "children": [
+            {
+              "size": 42,
+              "text": "etcd",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 60,
+          "position": [
+            560,
+            -34,
+            -180
+          ],
+          "radius": 8,
+          "thickness": 6,
+          "type": "plane",
+          "width": 140
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.6
+            }
+          },
+          "at": 3.4,
+          "color": "bleu",
+          "finish": "matte",
+          "path": [
+            [
+              -435,
+              130,
+              -260
+            ],
+            [
+              -280,
+              150,
+              -260
+            ],
+            [
+              -125,
+              130,
+              -260
+            ]
+          ],
+          "radius": 8,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.6
+            }
+          },
+          "at": 3.6,
+          "color": "bleu",
+          "finish": "matte",
+          "path": [
+            [
+              125,
+              130,
+              -260
+            ],
+            [
+              280,
+              150,
+              -260
+            ],
+            [
+              435,
+              130,
+              -260
+            ]
+          ],
+          "radius": 8,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.3,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              -560,
+              206,
+              -175
+            ],
+            [
+              -560,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.3,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              -560,
+              206,
+              -175
+            ],
+            [
+              0,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.3,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              -560,
+              206,
+              -175
+            ],
+            [
+              560,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.5,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              0,
+              206,
+              -175
+            ],
+            [
+              -560,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.5,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              0,
+              206,
+              -175
+            ],
+            [
+              0,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.5,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              0,
+              206,
+              -175
+            ],
+            [
+              560,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.7,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              560,
+              206,
+              -175
+            ],
+            [
+              -560,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.7,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              560,
+              206,
+              -175
+            ],
+            [
+              0,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 0.7
+            }
+          },
+          "at": 8.7,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              560,
+              206,
+              -175
+            ],
+            [
+              560,
+              208,
+              170
+            ]
+          ],
+          "radius": 6,
+          "type": "sweep"
+        },
+        {
+          "anim": "pop",
+          "at": 7,
+          "bevel": 8,
+          "color": "#D9CBA9",
+          "depth": 200,
+          "finish": "matte",
+          "height": 210,
+          "position": [
+            -560,
+            111,
+            260
+          ],
+          "type": "box",
+          "width": 210
+        },
+        {
+          "anim": "pop",
+          "at": 7.3,
+          "bevel": 8,
+          "color": "#C9B88F",
+          "depth": 200,
+          "finish": "matte",
+          "height": 210,
+          "position": [
+            0,
+            111,
+            260
+          ],
+          "type": "box",
+          "width": 210
+        },
+        {
+          "anim": "pop",
+          "at": 7.6,
+          "bevel": 8,
+          "color": "#E4D9BD",
+          "depth": 200,
+          "finish": "matte",
+          "height": 210,
+          "position": [
+            560,
+            111,
+            260
+          ],
+          "type": "box",
+          "width": 210
+        },
+        {
+          "at": 7.1,
+          "children": [
+            {
+              "color": "orange",
+              "size": 44,
+              "text": "Maison A",
+              "type": "text",
+              "y": 0.33
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "worker",
+              "type": "text",
+              "y": 0.74
+            }
+          ],
+          "edge": "orange",
+          "height": 120,
+          "position": [
+            -560,
+            90,
+            368
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 250
+        },
+        {
+          "at": 7.4,
+          "children": [
+            {
+              "color": "orange",
+              "size": 44,
+              "text": "Maison B",
+              "type": "text",
+              "y": 0.33
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "worker",
+              "type": "text",
+              "y": 0.74
+            }
+          ],
+          "edge": "orange",
+          "height": 120,
+          "position": [
+            0,
+            90,
+            368
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 250
+        },
+        {
+          "at": 7.7,
+          "children": [
+            {
+              "color": "orange",
+              "size": 44,
+              "text": "Maison C",
+              "type": "text",
+              "y": 0.33
+            },
+            {
+              "color": "muted",
+              "size": 42,
+              "text": "worker",
+              "type": "text",
+              "y": 0.74
+            }
+          ],
+          "edge": "orange",
+          "height": 120,
+          "position": [
+            560,
+            90,
+            368
+          ],
+          "radius": 10,
+          "thickness": 8,
+          "type": "plane",
+          "width": 250
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 1.7,
+              "path": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  -190,
+                  260
+                ],
+                [
+                  0,
+                  12,
+                  520
+                ],
+                [
+                  130,
+                  -110,
+                  520
+                ],
+                [
+                  285,
+                  225,
+                  540
+                ]
+              ]
+            }
+          },
+          "at": 11.4,
+          "color": "jaune",
+          "finish": "matte",
+          "height": 54,
+          "position": [
+            0,
+            -36,
+            -260
+          ],
+          "radius": 66,
+          "type": "cylinder"
+        }
+      ],
+      "ground": {
+        "blur": 0,
+        "opacity": 0.45,
+        "y": 0.7
+      },
+      "type": "scene3d"
+    },
+    {
+      "align": "left",
+      "color": "bleu",
+      "enter": "fade",
+      "size": 42,
+      "text": "PASSER À L'ÉCHELLE",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.085
+    },
+    {
+      "align": "left",
+      "at": 0.15,
+      "enter": "fade",
+      "size": 62,
+      "text": "Plusieurs VPS, plusieurs machines",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.145
+    },
+    {
+      "align": "left",
+      "at": 5,
+      "enter": "fade",
+      "size": 42,
+      "text": "quorum etcd : 2 sur 3",
+      "type": "text",
+      "x": 0.7,
+      "y": 0.1
+    },
+    {
+      "align": "left",
+      "at": 5.3,
+      "color": "muted",
+      "enter": "fade",
+      "size": 42,
+      "text": "tolère 1 panne",
+      "type": "text",
+      "x": 0.7,
+      "y": 0.15
+    },
+    {
+      "anim": {
+        "distance": 40,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 10.4,
+      "children": [
+        {
+          "color": "orange",
+          "height": 88,
+          "radius": 14,
+          "type": "rect",
+          "width": 1650
+        },
+        {
+          "color": "carte",
+          "size": 48,
+          "text": "Règle d'or : etcd ne va jamais à la maison",
+          "type": "text"
+        }
+      ],
+      "type": "group",
+      "x": 0.508,
+      "y": 0.868
+    },
+    {
+      "anim": "stamp",
+      "at": 12.75,
+      "children": [
+        {
+          "color": "rouge",
+          "height": 104,
+          "radius": 12,
+          "type": "rect",
+          "width": 300
+        },
+        {
+          "color": "carte",
+          "height": 88,
+          "radius": 8,
+          "stroke": 4,
+          "type": "rect",
+          "width": 284
+        },
+        {
+          "color": "carte",
+          "size": 60,
+          "text": "JAMAIS",
+          "type": "text"
+        }
+      ],
+      "rotation": 8,
+      "type": "group",
+      "x": 0.888,
+      "y": 0.585
+    }
+  ],
+  "duration": 14.2,
+  "fade_out": 0.35,
+  "theme": {
+    "colors": {
+      "bleu": "#2456D6",
+      "orange": "#E8590C",
+      "vert": "#2F9E44",
+      "rouge": "#E03131",
+      "jaune": "#F5B700",
+      "ink": "#2B2620",
+      "carte": "#FBF7EE",
+      "sombre": "#1E1E22",
+      "clair": "#EDEAE3",
+      "gris": "#8A8478",
+      "muted": "#6B655A",
+      "violet": "#7048E8"
+    }
+  }
+}

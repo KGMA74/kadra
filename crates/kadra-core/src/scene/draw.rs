@@ -263,17 +263,41 @@ struct Slot {
     lifted: bool,
 }
 
+/// Toute la scène, en secondes.
+const ALWAYS: (f32, f32) = (0.0, f32::INFINITY);
+
+/// Quand un élément est à l'écran, dans la présence de son parent.
+fn window(e: &Element, parent: (f32, f32)) -> (f32, f32) {
+    let from = e.at.as_ref().map_or(0.0, At::seconds) + e.delay;
+    let to = e.until.as_ref().map_or(f32::INFINITY, At::seconds);
+    (from.max(parent.0), to.min(parent.1))
+}
+
 /// Dimensions au repos, avant la transformation commune du groupe.
 pub(crate) fn occlusions(scene: &Scene, width: u32, height: u32) -> Vec<String> {
-    let mut hits = Vec::new();
+    hidden_shares(scene, width, height)
+        .into_iter()
+        .filter(|h| h.longest(HIDDEN_SHARE) >= HIDDEN_FOR)
+        .map(|h| h.text)
+        .collect()
+}
+
+/// Part d'un texte de plaque qui doit rester cachée, et combien de temps, pour qu'on le
+/// signale. Un objet qui passe devant est un mouvement ; un texte coupé qui dure est un
+/// défaut. Calibrées sur vps-k3s-wireguard (VALIDATION, lot 5).
+const HIDDEN_SHARE: f32 = 0.04;
+const HIDDEN_FOR: f32 = 1.5;
+
+pub(crate) fn hidden_shares(scene: &Scene, width: u32, height: u32) -> Vec<solid::Hidden> {
+    let mut shares = Vec::new();
     if let Ok(c) = Canvas::prepare(scene, width, height, false) {
         let area = Area {
             frame: (width as f32 / c.unit, height as f32 / c.unit),
             on_screen: false,
         };
-        c.inspect_stage(&scene.root, area, &mut hits);
+        c.inspect_stage(&scene.root, area, &mut shares);
     }
-    hits
+    shares
 }
 
 pub(crate) fn overflows(scene: &Scene, width: u32, height: u32) -> Vec<String> {
@@ -399,10 +423,11 @@ impl<'a> Canvas<'a> {
         } else {
             area
         };
+        // Surfaces sur lesquelles un texte peut être posé : centre, taille, présence.
         let mut plates = Vec::new();
         if board {
             let (w, h) = area.frame;
-            plates.push((0.0, 0.0, (w - 2.0 * inset, h - 2.0 * inset)));
+            plates.push((0.0, 0.0, (w - 2.0 * inset, h - 2.0 * inset), ALWAYS));
         }
         let free = matches!(
             parent.shape,
@@ -429,6 +454,7 @@ impl<'a> Canvas<'a> {
             }
             let x = (child.x.unwrap_or(0.5) - 0.5) * area.frame.0;
             let y = (child.y.unwrap_or(0.5) - 0.5) * area.frame.1;
+            let shown = window(child, ALWAYS);
             match &child.shape {
                 Shape::Rect { .. }
                 | Shape::Card { .. }
@@ -437,12 +463,36 @@ impl<'a> Canvas<'a> {
                     body: super::Body::Plane,
                     ..
                 } => {
-                    plates.push((x, y, self.size(child, area)));
+                    plates.push((x, y, self.size(child, area), shown));
                 }
+
+                // Un fond plein rangé dans un groupe libre voisin, comme une fenêtre de
+                // terminal : un texte posé dessus doit y tenir aussi.
+                Shape::Group {
+                    layout: Layout::Free,
+                    children,
+                    ..
+                } if child.scale == 1.0 => {
+                    for inner in children {
+                        let filled = matches!(inner.shape, Shape::Rect { stroke: None, .. });
+                        if !filled || inner.rotation != 0.0 || inner.transform3d.is_some() {
+                            continue;
+                        }
+                        let ix = x + (inner.x.unwrap_or(0.5) - 0.5) * area.frame.0;
+                        let iy = y + (inner.y.unwrap_or(0.5) - 0.5) * area.frame.1;
+                        plates.push((ix, iy, self.size(inner, area), window(inner, shown)));
+                    }
+                }
+
                 Shape::Text { text, align, .. } => {
-                    let Some(&(cx, cy, (w, h))) = plates.iter().rev().find(|(cx, cy, (w, h))| {
-                        (x - cx).abs() <= w / 2.0 && (y - cy).abs() <= h / 2.0
-                    }) else {
+                    let Some(&(cx, cy, (w, h), _)) =
+                        plates.iter().rev().find(|(cx, cy, (w, h), (from, to))| {
+                            (x - cx).abs() <= w / 2.0
+                                && (y - cy).abs() <= h / 2.0
+                                && *from < shown.1
+                                && shown.0 < *to
+                        })
+                    else {
                         continue;
                     };
                     let available = match align.unwrap_or_default() {
@@ -1514,6 +1564,34 @@ mod plate_tests {
     use super::*;
     use serde_json::json;
 
+    /// Terminal du MTU de vps-k3s-wireguard : le texte, à la racine, est posé sur la
+    /// fenêtre rangée dans un groupe voisin.
+    fn terminal(x: f32, text_until: f32) -> Scene {
+        let mut s = Scene::read(json!({
+            "duration": 26,
+            "children": [
+                { "type": "group", "at": 13, "x": 0.3021, "y": 0.35, "children": [
+                    { "type": "rect", "color": "#202020", "width": 900, "height": 270, "radius": 16 }
+                ]},
+                { "type": "text", "align": "left", "at": 6, "until": text_until, "size": 42,
+                  "text": "47 % …figé", "x": x, "y": 0.409 }
+            ]
+        }))
+        .unwrap();
+        s.settle(crate::scene::Voice::default()).unwrap();
+        s
+    }
+
+    #[test]
+    fn text_on_a_neighbouring_window() {
+        let cut = |x, until| !overflows(&terminal(x, until), 1920, 1080).is_empty();
+        assert!(cut(0.45, 30.0));
+        assert!(!cut(0.383, 30.0));
+
+        // Parti avant l'arrivée de la fenêtre : il n'est jamais posé dessus.
+        assert!(!cut(0.45, 8.8));
+    }
+
     fn plane(width: u32, height: u32, text: &str) -> Scene {
         let mut s = Scene::read(json!({
             "duration": 21,
@@ -1676,5 +1754,25 @@ fn local_plate_fit() {
             scene.settle(crate::scene::Voice::default()).unwrap();
             assert_eq!(!overflows(&scene, 1920, 1080).is_empty(), explicit);
         }
+    }
+}
+
+#[test]
+fn passing_objects_are_not_occlusions() {
+    for (json, hidden) in [
+        (include_str!("tests/architecture.json"), "80 / 443"),
+        (include_str!("tests/mtu.json"), "le chemin : 1500 max"),
+        (include_str!("tests/echelle.json"), "control plane"),
+    ] {
+        let mut scene = Scene::read(serde_json::from_str(json).unwrap()).unwrap();
+        scene.settle(crate::scene::Voice::default()).unwrap();
+
+        // Le texte est bien caché un instant, mais pas assez longtemps pour gêner.
+        let shares = hidden_shares(&scene, 1920, 1080);
+        assert!(shares
+            .iter()
+            .any(|h| h.text == hidden && h.longest(0.02) > 0.0));
+        let hits = occlusions(&scene, 1920, 1080);
+        assert!(!hits.iter().any(|t| t == hidden), "{hits:?}");
     }
 }
