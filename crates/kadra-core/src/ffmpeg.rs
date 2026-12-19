@@ -83,6 +83,7 @@ pub struct MediaInfo {
     pub transparent: bool,
 }
 
+mod edges;
 mod motion;
 
 impl Ffmpeg {

@@ -625,3 +625,28 @@ fn source_motion_trim_speed() {
     clip.out_point = 20.;
     assert!(!fixed(&p));
 }
+
+#[test]
+fn cut_checks_the_retained_side() {
+    let mut p = clean();
+    let clip = &mut p.tracks[1].clips[1];
+    clip.fade_in = 0.0;
+    clip.audio_fade_in = None;
+    let key = (clip.media_id.unwrap(), clip.in_point.to_bits());
+    let mut measures = Measures::default();
+    assert!(review(&p, &[], &[], &measures)
+        .unverified
+        .contains(&"audio_edges"));
+    let quiet = sound::Level { rms: 0., peak: 0. };
+    let tone = sound::Level {
+        rms: 0.28,
+        peak: 0.4,
+    };
+    measures.edges.insert(key, [tone, quiet]);
+    assert!(codes_of(&review(&p, &[], &[], &measures)).is_empty());
+    measures.edges.insert(key, [quiet, tone]);
+    assert_eq!(
+        codes_of(&review(&p, &[], &[], &measures)),
+        [IssueCode::AbruptCut]
+    );
+}

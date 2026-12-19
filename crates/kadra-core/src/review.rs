@@ -18,7 +18,7 @@ use crate::{
 mod finish;
 mod pace;
 mod scenes;
-mod sound;
+pub(crate) mod sound;
 mod text;
 
 /// Une erreur bloque l'export proposé par Claude ; un avertissement se corrige ou se
@@ -253,6 +253,7 @@ pub enum Motion {
 /// Ce qui se mesure en rendant le montage.
 #[derive(Default)]
 pub struct Measures {
+    pub(crate) edges: HashMap<(Uuid, u64), [sound::Level; 2]>,
     pub motion: HashMap<Uuid, Vec<Motion>>,
     pub mix: Option<MixReport>,
 
@@ -280,14 +281,19 @@ pub fn check(inputs: &Inputs) -> Report {
     issues.extend(text::check(inputs));
     let (pace, status) = pace::check(inputs);
     issues.extend(pace);
-    issues.extend(sound::check(inputs));
+    let mut missing = false;
+    issues.extend(sound::check(inputs, &mut missing));
     issues.extend(finish::check(inputs));
 
     let mut report = Report::new(issues);
     report.apply_intentions(&inputs.project.markers);
-    report
-        .checked
-        .extend(["timeline", "pace", "audio_edges", "finish"]);
+    report.checked.extend(["timeline", "pace"]);
+    if missing {
+        report.unverified.push("audio_edges");
+    } else {
+        report.checked.push("audio_edges");
+    }
+    report.checked.push("finish");
     match status {
         Some(true) => report.checked.push("source_motion"),
         Some(false) => {
