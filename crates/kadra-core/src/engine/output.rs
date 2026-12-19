@@ -71,9 +71,14 @@ impl Engine {
     /// Niveaux de la voix et de la musique au fil du montage.
     pub async fn analyze_mix(&self) -> Result<MixReport> {
         let (dir, project) = self.snapshot();
-        render::mix::analyze(&self.ffmpeg, &project, &dir)
-            .await?
-            .ok_or_else(|| Error::invalid("le montage n'a pas de son"))
+        render::mix::analyze(
+            &self.ffmpeg,
+            &project,
+            &dir,
+            self.review_limits().voice_margin_db,
+        )
+        .await?
+        .ok_or_else(|| Error::invalid("le montage n'a pas de son"))
     }
 
     /// Lance un rendu en arrière-plan. Les exports vont dans `exports/`.

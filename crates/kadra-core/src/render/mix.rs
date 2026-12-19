@@ -16,9 +16,6 @@ const FLOOR: f64 = -60.0;
 /// bas, c'est la fin d'un mot ou une pause.
 const SPEECH_RANGE: f64 = 12.0;
 
-/// En dessous, la musique gêne la voix.
-const MARGIN: f64 = 8.0;
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MixReport {
     /// Secondes entre deux valeurs.
@@ -92,6 +89,7 @@ pub async fn analyze(
     ffmpeg: &Ffmpeg,
     project: &Project,
     project_dir: &Path,
+    margin: f64,
 ) -> Result<Option<MixReport>> {
     let Some(plan) = graph::stems(project)? else {
         return Ok(None);
@@ -113,11 +111,11 @@ pub async fn analyze(
         .await?;
 
     let raw = tokio::fs::read(work.0.join("mix.raw")).await?;
-    Ok(Some(report(&raw, plan.duration)))
+    Ok(Some(report(&raw, plan.duration, margin)))
 }
 
 /// `raw` : voix, musique et bruitages entrelacés, en flottants.
-fn report(raw: &[u8], duration: f64) -> MixReport {
+fn report(raw: &[u8], duration: f64, margin: f64) -> MixReport {
     let step = STEP * (duration / STEP / MAX_POINTS).ceil().max(1.0);
     let window = (step * f64::from(RATE)) as usize * 12;
 
@@ -146,7 +144,7 @@ fn report(raw: &[u8], duration: f64) -> MixReport {
     let mut masked: Vec<Masked> = Vec::new();
     for &i in &speaking {
         let margin_db = voice[i] - music[i];
-        if margin_db >= MARGIN {
+        if margin_db >= margin {
             continue;
         }
 
@@ -232,7 +230,7 @@ mod tests {
             (1.0, [0.1, 0.08, 0.0]),
             (1.0, [0.0, 0.5, 0.0]),
         ]);
-        let report = report(&raw, 3.0);
+        let report = report(&raw, 3.0, 8.0);
 
         assert_eq!(report.step, 0.5);
         assert_eq!(report.voice_db, [-20.0, -20.0, -20.0, -20.0, -60.0, -60.0]);
@@ -252,7 +250,7 @@ mod tests {
     #[test]
     fn levels_can_be_grouped_or_left_out() {
         let raw = stems(&[(2.0, [0.1, 0.0, 0.0]), (1.5, [0.0, 0.1, 0.0])]);
-        let full = report(&raw, 3.5);
+        let full = report(&raw, 3.5, 8.0);
 
         let short = full.clone().coarser(2.0);
         assert_eq!((short.step, short.voice_db.len()), (2.0, 2));
@@ -271,7 +269,7 @@ mod tests {
     #[test]
     fn long_edits_stay_short_to_read() {
         let raw = stems(&[(300.0, [0.0, 0.1, 0.0])]);
-        let report = report(&raw, 300.0);
+        let report = report(&raw, 300.0, 8.0);
         assert!(report.voice_db.len() <= 240);
         assert!(report.while_speaking.is_none() && report.masked.is_empty());
     }

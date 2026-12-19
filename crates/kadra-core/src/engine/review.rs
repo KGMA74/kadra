@@ -37,7 +37,8 @@ impl Engine {
         let scenes = self.placed_scenes(&project, &words);
 
         // Un montage muet n'a ni mixage ni volume à juger.
-        let mix = render::mix::analyze(&self.ffmpeg, &project, &dir)
+        let limits = self.review_limits();
+        let mix = render::mix::analyze(&self.ffmpeg, &project, &dir, limits.voice_margin_db)
             .await
             .ok()
             .flatten();
@@ -55,7 +56,7 @@ impl Engine {
 
         Ok(review::check(&review::Inputs {
             project: &project,
-            limits: &self.review_limits(),
+            limits: &limits,
             scenes: &scenes,
             words: &words,
             measures: &measures,
