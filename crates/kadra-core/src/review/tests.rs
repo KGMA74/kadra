@@ -291,6 +291,56 @@ fn pace_of_the_edit() {
 }
 
 #[test]
+fn camera_moves_and_typing_count_as_movement() {
+    // Plan fixe de 10 s sous une scène, comme le calcul de vps-k3s-wireguard.
+    let mut p = clean();
+    p.media[0].still = true;
+    let mut long = p.tracks[1].clips[0].clone();
+    long.out_point = long.in_point + 10.0;
+    p.tracks[1].clips = vec![long];
+
+    let scene = |camera: serde_json::Value, enter: &str| {
+        placed(
+            json!({ "duration": 10, "children": [
+                { "type": "scene3d", "camera": camera, "children": [
+                    { "type": "box", "width": 280, "height": 240 }
+                ]},
+                { "type": "text", "text": "$ ping vps", "size": 48, "enter": enter,
+                  "transition": 0.5 }
+            ]}),
+            0.0,
+            10.0,
+        )
+    };
+    let still = |s: PlacedScene| {
+        codes_of(&review(&p, &[s], &[], &Measures::default())).contains(&IssueCode::StaticShot)
+    };
+
+    assert!(still(scene(json!({ "pitch": 16 }), "fade")));
+
+    let orbit = json!({ "moves": [{ "type": "orbit", "at": 0, "duration": 10, "yaw": 10 }] });
+    assert!(!still(scene(orbit, "fade")));
+
+    // Une orbite sans amplitude ne bouge pas.
+    let empty = json!({ "moves": [{ "type": "orbit", "at": 0, "duration": 10 }] });
+    assert!(still(scene(empty, "fade")));
+
+    let spin = json!({ "moves": [{ "type": "orbit", "at": 0, "speed": 2 }] });
+    assert!(!still(scene(spin, "fade")));
+
+    // Un texte qui s'écrit pendant 8 s anime le plan.
+    let typed = placed(
+        json!({ "duration": 10, "children": [
+            { "type": "text", "text": "$ curl -sfL https://get.k3s.io", "size": 48,
+              "enter": "type", "transition": 8 }
+        ]}),
+        0.0,
+        10.0,
+    );
+    assert!(!still(typed));
+}
+
+#[test]
 fn dead_time_in_the_voice() {
     let p = clean();
     let word = |text: &str, start: f64, end: f64| Word {

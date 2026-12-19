@@ -4,7 +4,7 @@
 use super::*;
 use crate::{
     model::{Property, TrackKind, TrackRole},
-    scene::{AnimKind, At},
+    scene::{AnimKind, At, Element, Motion as Entrance, MoveKind, Shape},
 };
 
 /// Animations qui bougent tant que l'élément est là.
@@ -164,6 +164,15 @@ impl Screen {
                 if element.anim.iter().any(|a| ONGOING.contains(&a.kind)) {
                     screen.moving.push((placed.start, placed.end));
                 }
+
+                // Passages en mouvement, en temps de scène, ramenés sur la timeline.
+                for (from, to) in lasting(element, at) {
+                    let from = placed.start + f64::from(from);
+                    let to = to.map_or(placed.end, |to| placed.start + f64::from(to));
+                    if to > from {
+                        screen.moving.push((from, to.min(placed.end)));
+                    }
+                }
             }
         }
 
@@ -250,4 +259,60 @@ impl Screen {
             .map(|pair| (pair[0], pair[1]))
             .collect()
     }
+}
+
+/// Animations à durée qui déplacent l'élément.
+const TIMED: [(AnimKind, f32); 4] = [
+    (AnimKind::FollowPath, 2.0),
+    (AnimKind::DrawAlong, 2.0),
+    (AnimKind::PushIn, 0.8),
+    (AnimKind::Flip, 0.9),
+];
+
+/// Passages où un élément bouge de lui-même, en secondes de scène : animations à durée,
+/// texte qui s'écrit, trait qui se dessine, mouvements de caméra. Sans fin : jusqu'au
+/// bout de la scène. `at` : arrivée de l'élément.
+fn lasting(element: &Element, at: f32) -> Vec<(f32, Option<f32>)> {
+    let mut spans = Vec::new();
+
+    for anim in &element.anim {
+        let Some(&(_, usual)) = TIMED.iter().find(|(kind, _)| *kind == anim.kind) else {
+            continue;
+        };
+        let start = anim.at.as_ref().map_or(at, At::seconds) + anim.delay;
+        spans.push((start, Some(start + anim.duration.unwrap_or(usual))));
+    }
+
+    if matches!(element.enter, Some(Entrance::Type | Entrance::Draw)) {
+        spans.push((at, Some(at + element.transition)));
+    }
+
+    if let Shape::Scene3d { camera, .. } = &element.shape {
+        for step in &camera.moves {
+            let start = step.at.as_ref().map_or(at, At::seconds);
+            let end = Some(start + step.duration);
+            match step.kind {
+                MoveKind::Orbit if step.speed.is_some_and(|s| s != 0.0) => {
+                    spans.push((start, None));
+                }
+                MoveKind::Orbit if step.yaw != 0.0 || step.pitch != 0.0 => {
+                    spans.push((start, end));
+                }
+                MoveKind::Pan if step.x != 0.0 || step.y != 0.0 => spans.push((start, end)),
+                MoveKind::Dolly if step.to.is_some() => spans.push((start, end)),
+                _ => {}
+            }
+        }
+    }
+
+    // Un élément retiré ne bouge plus.
+    let until = element.until.as_ref().map(At::seconds);
+    spans
+        .into_iter()
+        .map(|(from, to)| match (to, until) {
+            (Some(to), Some(until)) => (from, Some(to.min(until))),
+            (None, until) => (from, until),
+            (to, None) => (from, to),
+        })
+        .collect()
 }
