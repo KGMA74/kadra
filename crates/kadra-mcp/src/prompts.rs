@@ -26,7 +26,8 @@ pub fn settings(project: &Project, limits: Limits) -> Value {
 pub fn instructions(project: &Project, limits: Limits) -> String {
     let settings = settings(project, limits);
     format!(
-        "Kadra. Recheck get_project review_settings \
+        "Kadra is a video editor. You edit the timeline open on the user's screen. \
+        They see every change and can undo it. Recheck get_project review_settings \
         after changes. Initial settings: {settings}\n\
         Adapt to the brief: stack portrait titles, split landscape panels, center square cards. \
         Scale text px by short side / 1080. Check platform overlays for Shorts, TikTok and Reels \
@@ -36,8 +37,6 @@ pub fn instructions(project: &Project, limits: Limits) -> String {
 }
 
 const GUIDANCE: &str = "\
-You edit the timeline open on the \
-user's screen; they see every change and can undo it.
 Quality rules live in skills served by this server. Read them before acting:
 - skill://kadra/direction/SKILL.md before planning or cutting an edit;
 - skill://kadra/motion/SKILL.md and skill://kadra/typo-color/SKILL.md before create_scene or \
