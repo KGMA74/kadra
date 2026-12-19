@@ -1,7 +1,42 @@
 //! Textes lus par Claude : consigne du serveur et prompts.
 
-pub const INSTRUCTIONS: &str = "\
-Kadra is a vertical video editor (1080×1920, about 60 s). You edit the timeline open on the \
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use kadra_core::{model::Project, review::Limits};
+use serde_json::{json, Value};
+
+/// Le client compare cet objet entier après une édition ou une surcharge locale.
+pub fn settings(project: &Project, limits: Limits) -> Value {
+    let mut value = json!({
+        "schema": 1,
+        "width": project.width,
+        "height": project.height,
+        "destination": project.publish.destination,
+        "limits": limits,
+    });
+    // Ce jeton ne sert à détecter les changements que pendant une session.
+    // DefaultHasher ne garantit pas la même valeur entre versions de Rust.
+    let mut version = DefaultHasher::new();
+    value.to_string().hash(&mut version);
+    value["version"] = json!(format!("{:016x}", version.finish()));
+    value
+}
+
+/// Consignes initiales du serveur. Le projet peut changer pendant la session.
+pub fn instructions(project: &Project, limits: Limits) -> String {
+    let settings = settings(project, limits);
+    format!(
+        "Kadra. Recheck get_project review_settings \
+        after changes. Initial settings: {settings}\n\
+        Adapt to the brief: stack portrait titles, split landscape panels, center square cards. \
+        Scale text px by short side / 1080. Check platform overlays for Shorts, TikTok and Reels \
+        (assume them for portrait only when destination is unset).\n\
+        {GUIDANCE}"
+    )
+}
+
+const GUIDANCE: &str = "\
+You edit the timeline open on the \
 user's screen; they see every change and can undo it.
 Quality rules live in skills served by this server. Read them before acting:
 - skill://kadra/direction/SKILL.md before planning or cutting an edit;
@@ -80,20 +115,20 @@ left whole.
 Finish with the time saved. Answer in my language.";
 
 pub const MAKE_SHORT: &str = "\
-Turn my raw footage into a finished vertical short.
+Turn my raw footage into a finished short in the project's format.
 New projects start neutral: propose set_project finish in one sentence explaining how it \
 serves the brief, and enable it only when requested or justified by the genre.
 0. Read skill://kadra/direction/SKILL.md, and the other skills before the steps they \
 cover.
 1. Read the project (get_project) and list the folder (list_files). Import what is missing.
 2. Look at every video with preview_media before deciding anything.
-3. Tell me your plan in a few lines: hook, order of the scenes, target duration under 60 s.
+3. Tell me your plan in a few lines: hook, order of the scenes, duration for the brief.
 4. Build the rough cut with edit_batch: strongest shot first, no dead time, voice aligned \
 with the picture, music lower than the voice.
 5. If someone speaks, clean the voice with clean_voice. Then remove silences with cut_ranges, \
 and name each scene with add_marker.
-6. Reframe landscape or badly centred shots with set_framing.
-7. Add a hook as on-screen text in the first two seconds, between y = 0.2 and y = 0.6. If \
+6. Reframe shots that do not fit the canvas with set_framing.
+7. Check the opening against review_settings.limits.hook_s and the brief. If \
 someone speaks, transcribe the voice, correct it with fix_transcript, and call add_captions, \
 last of all.
 8. Write a title, a description and hashtags with set_publish.
@@ -101,3 +136,72 @@ last of all.
 and fix what is wrong.
 Finish with a short summary (review score, what you fixed), and offer to export only at 0 \
 review errors. Answer in my language.";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instructions_follow_format_and_limits() {
+        let mut p = Project::new("Test");
+        let limits = Limits {
+            voice_margin_db: 9.25,
+            ..Limits::default()
+        };
+        let before = instructions(&p, limits);
+        p.width = 1440;
+        let after = instructions(&p, limits);
+        assert_ne!(before, after);
+        assert_ne!(
+            settings(&p, limits)["version"],
+            settings(&p, Limits::default())["version"]
+        );
+        assert!(after.contains("1440") && after.contains("9.25"));
+        assert!(after.chars().count() <= 4_000);
+    }
+
+    #[test]
+    fn instructions_keep_tool_rules() {
+        let text = instructions(&Project::new("Test"), Limits::default());
+        for phrase in [
+            "`start` is the position on the timeline",
+            "in_point",
+            "out_point",
+            "open project",
+            "list_projects",
+            "open_project",
+            "create_project",
+            "fields \"summary\"",
+            "replace_range",
+            "add_captions with start and end",
+            "never rebuild the rest",
+            "list_markers",
+            "add_marker",
+            "transcribe a vocabulary",
+            "list_files",
+            "preview_media",
+            "same track cannot overlap",
+            "edit_batch",
+            "one undo step",
+            "all or nothing",
+            "only the final state has to be valid",
+            "cut_ranges",
+            "whole timeline",
+            "create_scene",
+            "list_primitives first",
+            "title_reveal",
+            "lower_third",
+            "stat_counter",
+            "list_build",
+            "quote_card",
+            "compare",
+            "cta_end",
+            "get_scene and update_scene",
+            "avoid_overlap",
+            "import_media and export",
+            "Never ask again after a refusal",
+        ] {
+            assert!(text.contains(phrase), "Consigne absente : {phrase}");
+        }
+    }
+}

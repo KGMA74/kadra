@@ -1,0 +1,17 @@
+{
+  "direction-3": "Cut on the word or the action, not after it; remove breaths and dead air.",
+  "direction-4": "Prefer J/L cuts: the next voice line starts 0.1–0.3 s before the picture changes.",
+  "direction-5": "Hook in the first 1.5 s: the most surprising claim, question or visual. Never a logo or a greeting.",
+  "direction-6": "Change something on screen every 1.5–3 s (cut, scene, punch-in, new element).",
+  "direction-7": "Review static shots over 3 s. Hold a result for reading and add movement only with purpose.",
+  "typo-color-1": "Text contrast ≥ 4.5:1 against what is actually behind it; ≥ 3:1 only for large text. Check with get_frames.",
+  "typo-color-3": "Prefer at most 2 type families in the whole video, captions included; hierarchy comes from size and weight.",
+  "typo-color-4": "Comfort examples in 1080×1920: title 110–150 px, subtitle 56–72 px, label 40–48 px. Below 42 px at this scale, check readability. This is a warning.",
+  "typo-color-8": "Check estimated platform margins on the target device: Shorts, TikTok and Reels cover about the bottom 20% and the right 12%. Re-measure on current app screenshots each quarter.",
+  "motion-9": "Slide distance 40–120 px in 1080×1920.",
+  "captions-4": "Contrast ≥ 4.5:1 (outline or box if the background varies).",
+  "review-2": "Call get_frames at 0.3 s, 1.5 s, each cut, the middle of each scene and the last second (batches of 8). For each frame: is the main message readable in 1 second? Fix confirmed clipping, hidden text or text outside the frame. Verify estimated overlaps and comfort warnings.",
+  "review-4": "Judge the hook as a stranger: would you stop scrolling? If not, rework the first 1.5 s.",
+  "audio-2": "True peak ≤ −1 dBTP at export.",
+  "audio-5": "Voice ≥ 12 dB above music while speaking (analyze_mix margin_db); passages under 8 dB are warnings."
+}

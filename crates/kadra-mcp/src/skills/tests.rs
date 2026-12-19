@@ -93,3 +93,24 @@ fn a_local_file_replaces_the_embedded_skill() {
     std::fs::write(&file, "oops").unwrap();
     assert!(read(uri, Some(dir.path())).unwrap().contains("# Motion"));
 }
+
+#[test]
+fn skills_read_shared_thresholds() {
+    let l = kadra_core::review::Limits::default();
+    let thresholds = [
+        format!("{}px", l.min_text_px),
+        format!("{}px", l.large_text_px),
+        format!("{}db", l.voice_margin_db),
+        format!("{}dbtp", l.max_peak_dbtp),
+        format!("{}:1", l.min_contrast),
+        format!("{}:1", l.large_contrast),
+    ];
+    assert_eq!(SKILLS.len(), 6);
+    for (name, text) in SKILLS {
+        let normalized = text.to_lowercase().replace('−', "-").replace(' ', "");
+        assert!(text.contains("review_settings.limits"));
+        for threshold in &thresholds {
+            assert!(!normalized.contains(threshold), "{name}: {threshold}");
+        }
+    }
+}

@@ -178,3 +178,57 @@ fn today_is_a_date() {
     assert_eq!(date.len(), 10);
     assert!(date.starts_with("20"), "{date}");
 }
+
+#[test]
+fn rule_id_survives_rewording() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = propose(dir.path(), draft("typo-color-4", BIGGER)).unwrap();
+    accept(dir.path(), p.id, "").unwrap();
+    let text = current(dir.path(), "typo-color").unwrap();
+    assert!(find_rule(&text, "typo-color-4").unwrap().contains("48–54"));
+}
+
+#[test]
+fn patch_replays_on_clean_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let draft = Draft {
+        limit: Some("voice_margin_db=9".into()),
+        ..draft(LABELS, BIGGER)
+    };
+    let p = propose(dir.path(), draft).unwrap();
+    accept(dir.path(), p.id, "").unwrap();
+    let patch = std::fs::read_to_string(export(dir.path()).unwrap()).unwrap();
+    let files: Vec<_> = patch.split("--- a/").skip(1).collect();
+    assert_eq!(files.len(), 2);
+    for file in files {
+        let mut lines = file.lines();
+        let path = lines.next().unwrap();
+        assert_eq!(lines.next().unwrap(), format!("+++ b/{path}"));
+        let header = lines.next().unwrap();
+        let clean = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(path),
+        )
+        .unwrap();
+        let old: Vec<_> = lines
+            .clone()
+            .filter(|l| !l.starts_with('+'))
+            .map(|l| &l[1..])
+            .collect();
+        let new: Vec<_> = lines
+            .filter(|l| !l.starts_with('-'))
+            .map(|l| &l[1..])
+            .collect();
+        assert_eq!(old, clean.lines().collect::<Vec<_>>());
+        assert_eq!(header, format!("@@ -1,{} +1,{} @@", old.len(), new.len()));
+        if path.ends_with(".rs") {
+            assert!(new.join("\n").contains("voice_margin_db: 9.0"));
+        } else {
+            assert_eq!(
+                new.join("\n") + "\n",
+                current(dir.path(), "typo-color").unwrap()
+            );
+        }
+    }
+}

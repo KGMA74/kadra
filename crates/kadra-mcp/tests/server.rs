@@ -1058,3 +1058,21 @@ async fn the_finish_adds_whooshes_well_under_the_voice() {
     assert_eq!(kept[0].id.to_string(), manual["clip_id"].as_str().unwrap());
     assert_eq!(kept[0].start, 3.0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn project_settings_track_destination() {
+    let Some(h) = start().await else { return };
+    let before = h.ok("get_project", json!({})).await;
+    h.ok(
+        "set_publish",
+        json!({
+            "destination": "web"
+        }),
+    )
+    .await;
+    let after = h.ok("get_project", json!({})).await;
+    let settings = &after["review_settings"];
+    assert_eq!(settings["destination"], "web");
+    assert_eq!(settings["limits"]["voice_margin_db"], 8.0);
+    assert_ne!(settings["version"], before["review_settings"]["version"]);
+}

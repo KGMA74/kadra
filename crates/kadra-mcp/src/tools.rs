@@ -135,6 +135,7 @@ impl KadraServer {
         }
 
         let mut value = json!({
+            "review_settings": prompts::settings(&state.project, self.engine.review_limits()),
             "revision": state.revision,
             "duration": state.duration,
             "folder": state.dir,
@@ -502,7 +503,7 @@ impl KadraServer {
                        can judge the balance without hearing it: one value every `step` seconds, \
                        -60 for silence, no list when there is no such sound. while_speaking.margin_db is \
                        how far the voice is above the music: 12 dB or more is comfortable. \
-                       masked lists the passages under 8 dB, where the words get lost: lower \
+                       masked lists the passages below voice_margin_db: lower \
                        the music there with set_audio, or use set_track duck_db.",
         annotations(
             read_only_hint = true,
@@ -1318,8 +1319,8 @@ impl KadraServer {
     }
 
     #[tool(
-        description = "Write the title, description and hashtags used to publish the video on \
-                       YouTube Shorts and TikTok. Kadra shows them next to the exported video, \
+        description = "Set destination, title, description and hashtags for publication on \
+                       the web or social platforms. Kadra shows them next to the exported video, \
                        with copy buttons and checks; the user uploads it themselves. Fields left \
                        out keep their value. Write them in the language of the video.",
         annotations(
@@ -1611,7 +1612,10 @@ impl ServerHandler for KadraServer {
             .with_server_info(
                 Implementation::new("kadra", env!("CARGO_PKG_VERSION")).with_title("Kadra"),
             )
-            .with_instructions(prompts::INSTRUCTIONS)
+            .with_instructions(prompts::instructions(
+                &self.engine.state().project,
+                self.engine.review_limits(),
+            ))
     }
 
     async fn list_resources(

@@ -1072,6 +1072,11 @@ pub struct MakeShortsArgs {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetPublishArgs {
+    /// Target platform. shorts, tiktok and reels have overlays. Use web for plain video,
+    /// or an empty string to restore orientation-based inference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
+
     /// Video title, at most 100 characters: the hook in a few words, no hashtags.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -1166,7 +1171,7 @@ pub struct ProposeSkillChangeArgs {
     /// direction, motion, typo-color, captions, audio or review.
     pub skill: String,
 
-    /// The current rule, or enough of its text to find it. Leave empty to add a rule.
+    /// Rule ID from the preceding comment (e.g. typo-color-4) or a quote. Empty to add.
     #[serde(default)]
     pub rule: String,
 
@@ -1182,8 +1187,7 @@ pub struct ProposeSkillChangeArgs {
     #[serde(default)]
     pub evidence: String,
 
-    /// review_edit threshold changed with the rule, as name=value: min_text_px, safe_bottom,
-    /// safe_right, max_families, max_accents, static_shot_s, hook_s or dead_time_s.
-    #[serde(default)]
+    /// Optional name=value from get_project review_settings.limits, e.g. voice_margin_db=9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
 }

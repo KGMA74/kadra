@@ -83,7 +83,7 @@ pub fn list(data_dir: &Path) -> Vec<Proposal> {
 
 /// Inscrit une proposition. N'écrit rien d'autre que `PROPOSALS.md`.
 pub fn propose(data_dir: &Path, draft: Draft) -> Result<Proposal, String> {
-    let draft = Draft {
+    let mut draft = Draft {
         skill: draft.skill.trim().trim_start_matches("kadra-").to_string(),
         rule: one_line(&draft.rule),
         change: one_line(&draft.change),
@@ -102,6 +102,16 @@ pub fn propose(data_dir: &Path, draft: Draft) -> Result<Proposal, String> {
 
     if !draft.rule.is_empty() {
         let line = find_rule(&text, &draft.rule)?;
+        // Mémoriser l'identifiant même quand Claude cite le texte courant.
+        if let Some(id) = text
+            .lines()
+            .zip(text.lines().skip(1))
+            .find(|(_, next)| next.trim() == line)
+            .and_then(|(prev, _)| prev.strip_prefix("<!-- rule:"))
+            .and_then(|id| id.strip_suffix(" -->"))
+        {
+            draft.rule = id.to_string();
+        }
         if tag(&line).is_some_and(|(_, level)| level == "standard") {
             return Err(format!(
                 "\"{}\" is a standard rule: it changes only when its source does",
@@ -227,12 +237,27 @@ pub fn export(data_dir: &Path) -> Result<PathBuf, String> {
 
     let limits = current_limits(data_dir);
     if limits != Limits::default() {
-        let json = serde_json::to_string(&limits).map_err(|e| e.to_string())?;
+        // Reproduire les seuils dans la même copie propre que les skills.
+        let path = "crates/kadra-core/src/review/defaults.rs";
+        let source = include_str!("../../../kadra-core/src/review/defaults.rs");
+        let values = serde_json::to_value(limits).map_err(|e| e.to_string())?;
+        let old = serde_json::to_value(Limits::default()).map_err(|e| e.to_string())?;
+        let n = source.lines().count();
         patch.push_str(&format!(
-            "review_edit limits changed too (crates/kadra-core/src/review.rs, Limits): {json}\n"
+            "--- a/{path}\n+++ b/{path}\n@@ -1,{n} +1,{n} @@\n"
         ));
+        for line in source.lines() {
+            let name = line.trim().split(':').next().unwrap_or_default();
+            if values[name] != old[name] {
+                patch.push_str(&format!(
+                    "-{line}\n+            {name}: {},\n",
+                    values[name]
+                ));
+            } else {
+                patch.push_str(&format!(" {line}\n"));
+            }
+        }
     }
-    patch.push('\n');
 
     for (name, original) in SKILLS {
         let Ok(local) = std::fs::read_to_string(local_path(data_dir, name)) else {
@@ -290,7 +315,8 @@ fn apply(text: &str, proposal: &Proposal) -> Result<(String, Bump), String> {
                     .map(|n| format!("{}. ", n + 1))
                     .unwrap_or("- ".into());
                 let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
-                out.insert(at + 1, format!("{next}{}", proposal.change));
+                out.insert(at + 1, format!("<!-- rule:local-{} -->", proposal.id));
+                out.insert(at + 2, format!("{next}{}", proposal.change));
                 (out, Bump::Minor)
             }
 
@@ -303,6 +329,9 @@ fn apply(text: &str, proposal: &Proposal) -> Result<(String, Bump), String> {
                 let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
                 if remove {
                     out.remove(at);
+                    if at > 0 && out[at - 1].starts_with("<!-- rule:") {
+                        out.remove(at - 1);
+                    }
                     (out, Bump::Major)
                 } else {
                     let prefix = match numbered(&line) {
@@ -336,6 +365,15 @@ fn apply(text: &str, proposal: &Proposal) -> Result<(String, Bump), String> {
 /// La ligne de règle que désigne `rule` : une seule doit lui correspondre.
 fn find_rule(text: &str, rule: &str) -> Result<String, String> {
     let wanted = untagged(rule);
+    let marker = format!("<!-- rule:{wanted} -->");
+    if let Some((_, tail)) = text.split_once(&marker) {
+        return tail
+            .trim_start()
+            .lines()
+            .next()
+            .map(String::from)
+            .ok_or_else(|| "rule not found".into());
+    }
     let found: Vec<&str> = rules_of(text)
         .into_iter()
         .filter(|line| line.contains(wanted.as_str()))
@@ -343,7 +381,18 @@ fn find_rule(text: &str, rule: &str) -> Result<String, String> {
 
     match found.as_slice() {
         [line] => Ok((*line).to_string()),
-        [] => Err(format!("no rule of this skill contains \"{wanted}\"")),
+        [] => {
+            // Citations des règles remplacées au lot 2.
+            let old: std::collections::BTreeMap<String, String> =
+                serde_json::from_str(include_str!("legacy.json")).map_err(|e| e.to_string())?;
+            let mut ids = old.iter().filter(|(id, line)| {
+                line.contains(&wanted) && text.contains(&format!("<!-- rule:{id} -->"))
+            });
+            if let (Some((id, _)), None) = (ids.next(), ids.next()) {
+                return find_rule(text, id);
+            }
+            Err(format!("no rule of this skill contains {wanted}"))
+        }
         _ => Err(format!(
             "several rules contain \"{wanted}\": quote more of it"
         )),
