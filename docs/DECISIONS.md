@@ -29,7 +29,8 @@ Chaque décision peut être renversée par l’utilisateur à tout moment.
 | D-4 | Premier lot | **Lot 0 : A3, A1, couverture du banc, D2.** Lot 1 : B1, essai B2, C2, B3. Suite : ordre de `RESPONSE-CODEX.md` §2, lots 2 à 4 | A1 protège des données dès le premier recalcul. D2 dépend de A3. B1 demande une décision de modèle, déjà prise ici (fondu sonore automatique par bord : automatique, désactivé ou manuel) |
 | D-5 | Anciens whooshs sans provenance | **Reprise explicite et annulable**, déclenchée par Claude au moment où il resynchronise la finition d’un projet. Jamais d’appropriation silencieuse au chargement. Le résultat dit quels clips ont été repris | Concédé à Codex : la reprise automatique risquait d’effacer un bruitage manuel |
 | D-6 | Usage visé à court terme | **Vidéos à voix off d’abord** (short vertical et explication en 16:9). Un pilote filmé sera fait quand un vrai brief le demandera | Ce sont les huit projets réels de l’utilisateur |
-| D-7 | Texte coupé ou caché | **Débordement mesuré = erreur** en largeur ou, sur une face de plaque 3D, en hauteur | Masquage 3D au lot 2 (VPS confirmé, VALIDATION C2). Vérifier visuellement les occultations et sorties de cadre en attendant |
+| D-7 | Texte coupé ou caché | **Débordement mesuré = erreur** en largeur ou, sur une face de plaque 3D, en hauteur | Masquage 3D au lot suivant avec C1 (VPS confirmé, VALIDATION C2). Vérifier visuellement les occultations et sorties de cadre en attendant |
+| D-8 | Consignes MCP (A6) | Conserver toutes les règles d’usage des outils | Le contenu prime sur le budget expérimental de 1 500 caractères. Tester leur présence et un plafond de 4 000 caractères avec les réglages générés. |
 
 ### Conventions pour l’implémentation
 

@@ -57,7 +57,7 @@ Répartir les fichiers communs par blocs fonctionnels. Les chemins du cœur sont
 la fin de « ouvert ». Le retrait du seul objet rétablit les deux dernières lettres
 et la partie cachée du « e ». Les mesures de VALIDATION montrent une perte de 37,8 %
 à 11,5 s et de 37,6 % à 15 s. La revue signale le débordement à 640 × 62 et épargne
-les plaques de 820 × 62 et 560 × 116 sur deux lignes. D-7 réserve au lot 2 le cas
+les plaques de 820 × 62 et 560 × 116 sur deux lignes. D-7 réserve au lot suivant avec C1 le cas
 « texte de plaque caché par un objet 3D plus proche de la caméra ».
 Aucun changement de détection ni de conversion des unités dans cette vérification.
 
@@ -101,3 +101,51 @@ de review/tests.rs entre les deux premiers commits.
   de silence. Avec une pause de seulement une seconde, la remontée à 1 200 ms était
   encore en cours. Les seuils de baisse attendue sont inchangés.
 - Interface inchangée. La validation sur copies de projets réels reste à faire par Claude.
+
+## Lot 2
+
+### Réalisation
+
+A5 donne priorité à la destination et sépare la zone présumée du cadre.
+A7 partage les seuils, conserve les anciennes citations et exporte les valeurs modifiées.
+A6 livre les réglages au démarrage et à chaque lecture. D1a décline le rythme selon
+le genre et le cadre, avec lecture des résultats et méthode J/L.
+
+### Écarts et suite
+
+A6. Le premier essai à 1 500 caractères supprimait des règles d’usage des outils.
+D-8 rétablit les consignes de main et porte le plafond de contrôle à 4 000 caractères.
+Le format, la destination et les seuils restent générés. Le jeton de version sert à
+détecter les changements pendant la session et peut varier entre versions de Rust.
+
+Le réglage passe par `set_publish`. Les polices système demandent une vérification visuelle
+quand leur contour est inconnu. Aucun changement de seuil pour StaticShot et DeadTime.
+D-2 reste en vigueur, sans comparaison D2. Le masquage 3D rejoint C1 au lot suivant.
+
+### Commits proposés à Claude
+
+1. `Review text against publication overlays and measured frame bounds`
+   — dans `crates/kadra-core/src`, model.rs, intent.rs, command/tests.rs, scene.rs,
+   scene/pen.rs, review.rs, review/text.rs et review/tests.rs pour A5.
+2. `Share effective review limits across text and audio checks`
+   — dans le même dossier, reste de review.rs et review/text.rs, review/defaults.rs,
+   review/sound.rs, engine/output.rs, engine/review.rs et render/mix.rs.
+3. `Generate MCP guidance and preserve skill rule identities across edits`
+   — dans `crates/kadra-mcp`, les six skills, src/args.rs, src/prompts.rs, src/tools.rs,
+   src/skills/{legacy.json,proposals.rs,proposals/tests.rs,tests.rs} et tests/server.rs.
+4. `Document publication review and defer plate occlusion to C1`
+   — docs/{ARCHITECTURE,DECISIONS,IMPLEMENTATION,TODO,VALIDATION}.md.
+
+### Vérifications du lot 2
+
+- `cargo fmt --all` et `cargo clippy --workspace --all-targets -- -D warnings` réussis
+  après la dernière correction.
+- `cargo test -p kadra-mcp --lib` réussi, 20 tests.
+- `cargo test --workspace` lancé une fois après reprise. Seul échec observé, la liste
+  des champs de set_publish omettait destination. Correction dans intent.rs puis
+  `cargo test -p kadra-mcp --test server` réussi, 19 tests et un ignoré.
+  Pas de second passage global. Détail dans VALIDATION.md.
+- Interface Angular inchangée. Aucun contrôle TypeScript ou Prettier lancé.
+- `git diff --check` réussi. Aucun commit ni envoi.
+- Après D-8, formatage et Clippy réussis. `cargo test -p kadra-mcp` passe avec 21 tests
+  unitaires et 19 tests serveur réussis, un ignoré. Claude relancera la suite complète.

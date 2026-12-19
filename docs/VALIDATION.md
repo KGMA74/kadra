@@ -89,3 +89,23 @@ Le débordement à 640 reste un défaut distinct.
   estimation varie de −117,3 px (« Le 11/11 à 11 h 11 ») à +73,5 px (« W comme wagon »).
   L’instantané caption_metrics_against_estimate indique largeur et écart signé.
   Les astérisques sont exclus du calcul dans les deux cas.
+
+## Lot 2 — 19 décembre 2026
+
+Exécution en série avec CARGO_BUILD_JOBS=1 et RUST_TEST_THREADS=1 après interruption.
+
+- A5. Même texte en bas à droite en portrait, paysage et carré, puis destination explicite
+  Shorts et portrait web. Contrôle du franchissement de cadre en paysage avec Inter.
+- A7. Six ressources contrôlées, anciennes citations et identifiants testés. Le test de patch
+  compare les lignes sources aux fichiers propres et reconstruit le skill et la marge modifiée
+  à partir des hunks, sans commande Git d'écriture.
+- A6. Format, surcharge, version, règles d’usage et plafond de 4 000 caractères (D-8).
+  Le test serveur
+  relit la destination après set_publish. L'attention d'un client réel reste à mesurer.
+- D1a. En-têtes, sources et niveaux contrôlés. Pas de comparaison D2 ni de jugement humain.
+
+L'unique passage workspace après reprise a validé 261 tests du core, 22 tests moteur et
+20 tests unitaires MCP. Le serveur a signalé un échec sur le champ destination. Après ajout
+à la liste des champs autorisés dans intent.rs, la suite serveur ciblée passe avec 19 succès
+et un test ignoré. Au total sur ces suites, 322 succès après correction et 5 tests ignorés.
+Les doctests n'ont pas été atteints lors du passage global.

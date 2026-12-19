@@ -212,3 +212,22 @@ plaque. La revue déduit le biseau du maillage et compare aussi le tracé des gl
 aux limites verticales de la face. Les cartes bancaires ajustent leurs propres champs par Ink::fit.
 Les sous-titres gardent une boîte de hauteur approximative et une largeur estimée si
 la police manque. Aucun changement de lignes n’est écrit dans le projet.
+
+## Destination et consignes de revue (lot 2)
+
+`set_publish` passe par la commande annulable SetPublish. Le champ facultatif
+`publish.destination` se retire par une chaîne vide. Les noms sont normalisés en minuscules.
+Seuls `shorts`, `tiktok` et `reels` activent les zones présumées. Sans destination, le portrait
+les active. `web` les désactive même en portrait. OutsideSafeZone reste un avertissement.
+TextOutsideFrame est une erreur indépendante du support. La revue utilise les contours
+centrés des polices livrées et la position de l'ancre, sans simuler les mouvements de libass.
+
+Les valeurs de référence sont dans `review/defaults.rs`. Les surcharges de `skills/limits.json`
+alimentent la revue, l'analyse du mixage et les consignes initiales.
+`get_project.review_settings` expose le schéma 1, les dimensions, la destination et `limits`.
+Comparer `version` entre lectures, même si la révision de montage reste stable. Ce jeton opaque
+dépend du contenu et peut aussi changer entre versions du serveur.
+
+Le commentaire `<!-- rule:typo-color-4 -->` donne la clé à fournir dans le champ `rule`
+de `propose_skill_change`. Une citation reste acceptée. `skills/legacy.json` conserve les
+formulations remplacées. Le patch exporte aussi les changements de valeurs par défaut.
