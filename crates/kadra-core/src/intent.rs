@@ -642,6 +642,35 @@ impl EditIntent {
 
     /// Construit la commande et indique le clip créé ou modifié.
     pub fn into_command(self, project: &Project) -> Result<(Box<dyn EditCommand>, Option<Uuid>)> {
+        let target = match &self {
+            Self::ReplaceMedia { clip_id, .. }
+            | Self::MoveClip { clip_id, .. }
+            | Self::TrimClip { clip_id, .. }
+            | Self::SplitClip { clip_id, .. }
+            | Self::UpdateText { clip_id, .. }
+            | Self::SetAudio { clip_id, .. }
+            | Self::SetFraming { clip_id, .. }
+            | Self::SetTransform { clip_id, .. }
+            | Self::SetKeyframes { clip_id, .. }
+            | Self::SetEffects { clip_id, .. }
+            | Self::SetTransition { clip_id, .. }
+            | Self::SetSpeed { clip_id, .. } => Some(*clip_id),
+            _ => None,
+        };
+        let (command, id) = self.build_command(project)?;
+        if let Some(target) = target {
+            if let Some(generator) = project.clip(target)?.1.generated_by {
+                // Détacher avant la coupe pour protéger aussi la moitié droite.
+                let label = command.label();
+                let commands: Vec<Box<dyn EditCommand>> =
+                    vec![Box::new(Detach(target, generator)), command];
+                return Ok((Box::new(Batch::new(label, commands)), id));
+            }
+        }
+        Ok((command, id))
+    }
+
+    fn build_command(self, project: &Project) -> Result<(Box<dyn EditCommand>, Option<Uuid>)> {
         Ok(match self {
             Self::AddClip {
                 media_id,
@@ -1202,7 +1231,35 @@ fn fitted(
     Ok(clip)
 }
 
+struct Detach(Uuid, crate::model::Generator);
+
+impl Detach {
+    fn clip<'a>(&self, project: &'a mut Project) -> Result<&'a mut Clip> {
+        project
+            .tracks
+            .iter_mut()
+            .flat_map(|t| &mut t.clips)
+            .find(|c| c.id == self.0)
+            .ok_or_else(|| Error::invalid("clip introuvable"))
+    }
+}
+
+impl EditCommand for Detach {
+    fn apply(&mut self, project: &mut Project) -> Result<()> {
+        self.clip(project)?.generated_by = None;
+        Ok(())
+    }
+    fn undo(&mut self, project: &mut Project) -> Result<()> {
+        self.clip(project)?.generated_by = Some(self.1);
+        Ok(())
+    }
+    fn label(&self) -> String {
+        "Retouche manuelle".into()
+    }
+}
+
 fn place_copy(mut clip: Clip, track_id: Uuid, start: f64) -> (Box<dyn EditCommand>, Option<Uuid>) {
+    clip.generated_by = None;
     clip.id = Uuid::new_v4();
     clip.start = start;
     let id = clip.id;

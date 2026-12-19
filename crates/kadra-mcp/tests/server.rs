@@ -511,7 +511,7 @@ async fn text_frame_and_render() {
     assert_eq!(frames.content.len(), 4);
     h.fails("get_frames", json!({"times": []})).await;
 
-    // Un texte jaune, contour noir, à 0,5 s : rien à redire. Trop petit, c'est une erreur.
+    // Un texte jaune, contour noir, à 0,5 s : rien à redire. Sous le seuil de confort, avertir.
     let review = h.ok("review_edit", json!({})).await;
     assert_eq!(review["score"], 100, "{review}");
     h.ok(
@@ -522,7 +522,7 @@ async fn text_frame_and_render() {
     let review = h.ok("review_edit", json!({})).await;
     assert!(review["score"].as_u64().unwrap() < 100, "{review}");
     assert!(
-        review["errors"][0]
+        review["warnings"][0]
             .as_str()
             .unwrap()
             .contains("text_too_small"),
@@ -739,6 +739,7 @@ async fn switches_projects() {
 
     h.answer_next(true);
     let made = h.ok("create_project", name.clone()).await;
+    assert!(h.engine.state().project.finish.is_none());
     assert_eq!(made["name"], "WariLink : pub", "{made}");
     let project = h.ok("get_project", json!({})).await;
     assert_eq!(project["project"]["width"], 720, "{project}");

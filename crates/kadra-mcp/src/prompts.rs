@@ -11,8 +11,11 @@ update_scene;
 - skill://kadra/audio/SKILL.md before set_audio or adding music;
 - skill://kadra/review/SKILL.md before offering to export. Never offer export while \
 review_edit reports errors.
-Rules tagged \"standard\" are hard limits. Rules tagged \"heuristic\" are defaults: follow them \
+Source levels describe guidance. Only review errors block export proposals. \
+Rules tagged \"heuristic\" are defaults: follow them \
 unless the user's style says otherwise.
+New projects start neutral: propose set_project finish in one sentence explaining how it \
+serves the brief, and enable it only when requested or justified by the genre.
 Tool rules:
 - Answer, and write on-screen text, in the user's language.
 - All times are in seconds. `start` is the position on the timeline; `in_point` and \
@@ -78,6 +81,8 @@ Finish with the time saved. Answer in my language.";
 
 pub const MAKE_SHORT: &str = "\
 Turn my raw footage into a finished vertical short.
+New projects start neutral: propose set_project finish in one sentence explaining how it \
+serves the brief, and enable it only when requested or justified by the genre.
 0. Read skill://kadra/direction/SKILL.md, and the other skills before the steps they \
 cover.
 1. Read the project (get_project) and list the folder (list_files). Import what is missing.

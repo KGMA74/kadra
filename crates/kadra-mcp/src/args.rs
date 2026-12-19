@@ -943,6 +943,9 @@ pub struct SetProjectArgs {
     /// Re-send it after changing cuts: it rebuilds the whooshes of the SFX track.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finish: Option<FinishArg>,
+    /// With finish only, explicitly reclaim these legacy SFX whoosh clip IDs for replacement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reclaim_whooshes: Vec<Uuid>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

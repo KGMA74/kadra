@@ -529,7 +529,11 @@ impl KadraServer {
         description = "Check the edit before offering to export: scene animations, fonts, \
                        colors, text size, safe zones, contrast, overlapping texts, pace (static \
                        shots, slow hook, dead air), loudness, music over the voice and clicks. \
-                       Returns a score out of 100, errors and warnings, one line each with the \
+                       Returns checked and unverified controls. Missing checks never \
+                       imply success. \
+                       Score starts at 100, minus 12 per error and 4 per warning, up to three \
+                       occurrences per code, floor 0. Verify suspected clipping or occlusion \
+                       in frames. Lists errors and warnings, one line each with the \
                        time range, the clip or scene, and the fix. Fix every error; fix each \
                        warning or say why it is intentional. Never offer to export while there \
                        are errors. Takes a few seconds: it renders some frames and measures the \
@@ -1332,9 +1336,10 @@ impl KadraServer {
 
     #[tool(
         description = "Change the name, frame rate (fps), canvas size or finish of the project. \
-                       Missing values do not change. The finish (on for new projects) gives the \
+                       Missing values do not change. The finish (off for new projects) gives the \
                        render a pro look: slow push-in on long shots, punch-in on chosen words, \
-                       grain, vignette, and whooshes on an SFX track.",
+                       grain, vignette, and whooshes on an SFX track. Only reclaim known legacy \
+                       whoosh IDs with reclaim_whooshes. Returns reclaimed_whooshes.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -1343,21 +1348,31 @@ impl KadraServer {
         )
     )]
     async fn set_project(&self, Parameters(args): Parameters<SetProjectArgs>) -> CallToolResult {
-        if args.finish.is_none() {
+        if args.finish.is_none() && args.reclaim_whooshes.is_empty() {
             return self.edit("set_project", String::new(), args).await;
         }
 
         // La finition se règle, puis ses whooshs suivent les coupes du montage.
         let work = async {
+            if args.finish.is_none() {
+                return Err(Error::invalid("finish required for reclaim_whooshes"));
+            }
             let intent = serde_json::from_value(serde_json::json!({
                 "type": "set_project",
                 "name": args.name, "fps": args.fps, "width": args.width,
                 "height": args.height, "finish": args.finish,
             }))
             .map_err(|e| Error::invalid(e.to_string()))?;
-            self.engine.edit(intent, Origin::Mcp)?;
-            let whooshes = self.engine.sync_whooshes(Origin::Mcp).await?;
-            Ok(json!({ "finish": self.engine.state().project.finish, "whooshes": whooshes }))
+
+            let whooshes = self
+                .engine
+                .sync_with_legacy(Origin::Mcp, &args.reclaim_whooshes, Some(intent))
+                .await?;
+            Ok(json!({
+                "finish": self.engine.state().project.finish,
+                "whooshes": whooshes,
+                "reclaimed_whooshes": args.reclaim_whooshes,
+            }))
         };
 
         self.run("set_project", "finition", false, work).await

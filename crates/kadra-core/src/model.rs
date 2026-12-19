@@ -173,6 +173,9 @@ pub struct Track {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
+    /// Seule la finition peut remplacer ces clips.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated_by: Option<Generator>,
     pub id: Uuid,
     pub media_id: Option<Uuid>,
 
@@ -386,6 +389,12 @@ pub fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Generator {
+    FinishWhoosh,
+}
+
 impl Clip {
     /// Durée sur la timeline.
     pub fn duration(&self) -> f64 {
@@ -404,6 +413,7 @@ impl Clip {
     pub fn of_media(media_id: Uuid, start: f64, in_point: f64, out_point: f64) -> Self {
         Self {
             id: Uuid::new_v4(),
+            generated_by: None,
             media_id: Some(media_id),
             start,
             in_point,
