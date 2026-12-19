@@ -31,6 +31,7 @@ Chaque décision peut être renversée par l’utilisateur à tout moment.
 | D-6 | Usage visé à court terme | **Vidéos à voix off d’abord** (short vertical et explication en 16:9). Un pilote filmé sera fait quand un vrai brief le demandera | Ce sont les huit projets réels de l’utilisateur |
 | D-7 | Texte coupé ou caché | **Débordement mesuré = erreur** en largeur ou, sur une face de plaque 3D, en hauteur | Masquage 3D au lot suivant avec C1 (VPS confirmé, VALIDATION C2). Vérifier visuellement les occultations et sorties de cadre en attendant |
 | D-8 | Consignes MCP (A6) | Conserver toutes les règles d’usage des outils | Le contenu prime sur le budget expérimental de 1 500 caractères. Tester leur présence et un plafond de 4 000 caractères avec les réglages générés. |
+| D-9 | Lot 5 | **Défauts de revue vus en retouchant vps-k3s-wireguard, plus la mise en évidence des actions de Claude dans l’interface.** Pas de saut de tête de lecture : seulement un surlignage du clip touché, un badge et un message bref | Demande explicite de l’utilisateur. Déplacer la tête de lecture couperait sa propre lecture : le surlignage montre l’action sans lui prendre la main |
 
 ### Conventions pour l’implémentation
 
