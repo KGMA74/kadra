@@ -16,10 +16,10 @@ const ONGOING: [AnimKind; 5] = [
     AnimKind::Pulse,
 ];
 
-pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
+pub(super) fn check(inputs: &Inputs) -> (Vec<Issue>, Option<bool>) {
     let duration = inputs.project.duration();
     if duration <= 0.0 {
-        return Vec::new();
+        return (Vec::new(), None);
     }
 
     let screen = Screen::of(inputs);
@@ -49,7 +49,7 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
             Issue::new(
                 IssueCode::StaticShot,
                 format!(
-                    "{:.1} s without a cut, scene, keyframe or zoom. Check for movement \
+                    "{:.1} s without visible movement. Check for subtle changes \
                      in the footage or a deliberate reading pause before changing the shot.",
                     end - start
                 ),
@@ -76,11 +76,13 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
         }
     }
 
-    issues
+    (issues, screen.verified)
 }
 
 /// Ce qui change à l'écran : des instants et des passages en mouvement.
 struct Screen {
+    verified: Option<bool>,
+    unknown: Vec<(f64, f64)>,
     /// Coupes, entrées de scènes, d'éléments et de textes.
     moments: Vec<f64>,
     /// Zoom progressif, images clés, animations continues.
@@ -92,6 +94,8 @@ struct Screen {
 impl Screen {
     fn of(inputs: &Inputs) -> Self {
         let mut screen = Self {
+            verified: None,
+            unknown: vec![],
             moments: Vec::new(),
             moving: Vec::new(),
             first_shown: None,
@@ -106,6 +110,14 @@ impl Screen {
                 match track.kind {
                     TrackKind::Video if !track.hidden => {
                         screen.moments.extend([clip.start, clip.end()]);
+                        if let Some(media) =
+                            clip.media_id.and_then(|id| inputs.project.media(id).ok())
+                        {
+                            if !media.still && media.scene.is_none() {
+                                let samples = inputs.measures.motion.get(&media.id);
+                                screen.source(clip, samples.map(Vec::as_slice).unwrap_or_default());
+                            }
+                        }
 
                         let main = track.role == TrackRole::Main;
                         let pushed = inputs.project.finish.as_ref();
@@ -159,6 +171,36 @@ impl Screen {
         screen
     }
 
+    fn source(&mut self, clip: &crate::model::Clip, samples: &[Motion]) {
+        self.verified.get_or_insert(true);
+        let time = |t: f64| clip.start + (t - clip.in_point) / clip.speed;
+        let first = (clip.in_point * 4.).floor() as usize;
+        let last = (clip.out_point * 4.).ceil() as usize;
+        if first >= samples.len() {
+            self.verified = Some(false);
+            self.unknown.push((clip.start, clip.end()));
+            return;
+        }
+        // Une fin de proxy manquante donne un seul intervalle inconnu.
+        for i in first..last.min(samples.len() + 1) {
+            let a = (i as f64 / 4.).max(clip.in_point);
+            let b = if i == samples.len() {
+                clip.out_point
+            } else {
+                ((i + 1) as f64 / 4.).min(clip.out_point)
+            };
+            let span = (time(a), time(b));
+            match samples.get(i) {
+                Some(Motion::Moving) => self.moving.push(span),
+                Some(Motion::Still) => {}
+                _ => {
+                    self.verified = Some(false);
+                    self.unknown.push(span);
+                }
+            }
+        }
+    }
+
     fn hooked(&self, limit: f64) -> bool {
         self.first_shown.is_some_and(|t| t < limit)
             || self.moving.iter().any(|(start, _)| *start < limit)
@@ -189,13 +231,22 @@ impl Screen {
             marks.push(end.min(duration));
         }
 
+        for &(a, b) in &self.unknown {
+            marks.extend([a, b]);
+        }
         marks.extend([0.0, duration]);
         marks.sort_by(f64::total_cmp);
         marks.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
 
         marks
             .windows(2)
-            .filter(|pair| pair[1] - pair[0] > limit)
+            .filter(|pair| {
+                pair[1] - pair[0] > limit
+                    && !self
+                        .unknown
+                        .iter()
+                        .any(|&(a, b)| pair[0] < b && pair[1] > a)
+            })
             .map(|pair| (pair[0], pair[1]))
             .collect()
     }

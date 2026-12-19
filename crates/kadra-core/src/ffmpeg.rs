@@ -83,6 +83,8 @@ pub struct MediaInfo {
     pub transparent: bool,
 }
 
+mod motion;
+
 impl Ffmpeg {
     /// Cherche les sidecars (avec ou sans suffixe de plateforme) dans `dirs`, puis
     /// dans le PATH.

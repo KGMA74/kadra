@@ -49,6 +49,7 @@ impl Engine {
         let behind = self.backdrops(&project, &dir).await;
 
         let measures = Measures {
+            motion: self.ffmpeg.motion_profiles(&dir, &project).await,
             mix,
             loudness,
             behind,

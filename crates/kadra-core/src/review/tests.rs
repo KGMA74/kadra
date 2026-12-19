@@ -86,7 +86,10 @@ fn a_clean_edit_scores_100() {
     let report = review(&clean(), &[], &[], &Measures::default());
     assert_eq!(codes_of(&report), []);
     assert_eq!(report.score, 100);
-    assert_eq!(report.unverified, ["mix", "loudness", "rendered_backdrops"]);
+    assert_eq!(
+        report.unverified,
+        ["source_motion", "mix", "loudness", "rendered_backdrops"]
+    );
 }
 
 #[test]
@@ -249,8 +252,9 @@ fn texts_on_top_of_each_other() {
 
 #[test]
 fn pace_of_the_edit() {
-    // Un seul plan de 7,5 s.
+    // Un seul plan de 7,5 s sur une image fixe.
     let mut p = clean();
+    p.media[0].still = true;
     let mut long = p.tracks[1].clips[0].clone();
     long.out_point = long.in_point + 7.5;
     p.tracks[1].clips = vec![long];
@@ -577,4 +581,47 @@ fn packed_text_meets_caption() {
         p.tracks[0].clips[0].text.as_mut().unwrap().y = 0.7;
         assert!(!overlaps(&p), "{layout}");
     }
+}
+
+#[test]
+fn intentional_middle() {
+    let mut report = Report::new(vec![
+        Issue::new(IssueCode::StaticShot, "Still").during(0., 6.)
+    ]);
+    report.apply_intentions(&[crate::model::Marker {
+        id: uuid::Uuid::new_v4(),
+        time: 1.,
+        end: Some(5.),
+        name: "Plan".into(),
+        reason: Some("Pause".into()),
+        accepts: vec![IssueCode::StaticShot],
+    }]);
+    assert_eq!(report.intentional[0].at, Some((1., 5.)));
+    assert_eq!(report.warnings[0].at, Some((0., 1.)));
+    assert_eq!(report.warnings[1].at, Some((5., 6.)));
+}
+
+#[test]
+fn source_motion_trim_speed() {
+    let mut p = clean();
+    p.tracks[1].clips.truncate(1);
+    let mut samples = vec![Motion::Moving; 80];
+    samples[20..52].fill(Motion::Still);
+    let m = Measures {
+        motion: HashMap::from([(p.media[0].id, samples)]),
+        ..Default::default()
+    };
+    let fixed = |p: &Project| codes_of(&review(p, &[], &[], &m)).contains(&IssueCode::StaticShot);
+    let clip = &mut p.tracks[1].clips[0];
+    clip.in_point = 5.;
+    clip.out_point = 13.;
+    clip.speed = 2.;
+    assert!(fixed(&p));
+    p.tracks[1].clips[0].speed = 3.;
+    assert!(!fixed(&p));
+    let clip = &mut p.tracks[1].clips[0];
+    clip.speed = 1.;
+    clip.in_point = 13.;
+    clip.out_point = 20.;
+    assert!(!fixed(&p));
 }

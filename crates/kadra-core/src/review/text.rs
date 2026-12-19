@@ -444,6 +444,21 @@ fn scene_texts(inputs: &Inputs, boxes: &[Vec<crate::scene::TextBox>]) -> Vec<Iss
                 .on(placed.clip_id.to_string()),
             );
         }
+        for text in
+            crate::scene::occlusions(&placed.scene, inputs.project.width, inputs.project.height)
+        {
+            issues.push(
+                Issue::new(
+                    IssueCode::SceneTextOccluded,
+                    format!(
+                        "A closer 3D object may hide {text:?} in {:?}. Check the projection.",
+                        placed.name
+                    ),
+                )
+                .during(placed.start, placed.end)
+                .on(placed.clip_id.to_string()),
+            );
+        }
         let mut small = Vec::new();
         let mut low = Vec::new();
 

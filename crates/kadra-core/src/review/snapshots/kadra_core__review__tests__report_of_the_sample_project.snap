@@ -10,20 +10,12 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     "finish"
   ],
   "unverified": [
+    "source_motion",
     "mix",
     "loudness",
     "rendered_backdrops"
   ],
-  "score": 96,
+  "score": 100,
   "errors": [],
-  "warnings": [
-    {
-      "code": "static_shot",
-      "at": [
-        4.0,
-        8.0
-      ],
-      "message": "4.0 s without a cut, scene, keyframe or zoom. Check for movement in the footage or a deliberate reading pause before changing the shot."
-    }
-  ]
+  "warnings": []
 }

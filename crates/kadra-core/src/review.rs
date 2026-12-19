@@ -30,7 +30,7 @@ pub enum Severity {
     Warning,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IssueCode {
     /// Plus d'une animation d'entrée sur un élément de scène.
@@ -63,11 +63,25 @@ pub enum IssueCode {
     /// Son coupé net, sans fondu : un clic.
     AbruptCut,
     SceneTextOverflow,
+    SceneTextOccluded,
     /// Une transition ou une entrée de scène sans le whoosh de la finition.
     WhooshOff,
 }
 
 impl IssueCode {
+    pub(crate) fn acceptable(self) -> bool {
+        matches!(
+            self,
+            Self::StaticShot
+                | Self::SlowHook
+                | Self::DeadTime
+                | Self::TooManyEntrances
+                | Self::TooManyEmphasis
+                | Self::TooManyFonts
+                | Self::TooManyAccents
+                | Self::WhooshOff
+        )
+    }
     pub fn severity(self) -> Severity {
         match self {
             Self::TextOutsideFrame
@@ -127,9 +141,49 @@ pub struct Report {
     pub score: u32,
     pub errors: Vec<Issue>,
     pub warnings: Vec<Issue>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub intentional: Vec<Issue>,
 }
 
 impl Report {
+    fn apply_intentions(&mut self, markers: &[crate::model::Marker]) {
+        for m in markers.iter().filter(|m| !m.accepts.is_empty()) {
+            let (Some(end), Some(reason)) = (m.end, m.reason.as_deref()) else {
+                continue;
+            };
+            let mut remaining = Vec::new();
+            for mut issue in std::mem::take(&mut self.warnings) {
+                let Some((a, b)) = issue.at else {
+                    remaining.push(issue);
+                    continue;
+                };
+                if !issue.code.acceptable()
+                    || !m.accepts.contains(&issue.code)
+                    || a >= end
+                    || b <= m.time
+                {
+                    remaining.push(issue);
+                    continue;
+                }
+                if a < m.time {
+                    let mut left = issue.clone();
+                    left.at = Some((a, m.time));
+                    remaining.push(left);
+                }
+                if b > end {
+                    let mut right = issue.clone();
+                    right.at = Some((end, b));
+                    remaining.push(right);
+                }
+                issue.at = Some((a.max(m.time), b.min(end)));
+                issue.message = format!("{} (intentional: {reason})", issue.message);
+                self.intentional.push(issue);
+            }
+            self.warnings = remaining;
+        }
+        self.score = score(&self.errors, &self.warnings);
+    }
+
     pub fn new(issues: Vec<Issue>) -> Self {
         let (errors, warnings): (Vec<Issue>, Vec<Issue>) = issues
             .into_iter()
@@ -141,6 +195,7 @@ impl Report {
             score: score(&errors, &warnings),
             errors,
             warnings,
+            intentional: Vec::new(),
         }
     }
 }
@@ -188,9 +243,17 @@ pub struct Limits {
 
 mod defaults;
 
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, serde::Deserialize)]
+pub enum Motion {
+    Still,
+    Moving,
+    Unknown,
+}
+
 /// Ce qui se mesure en rendant le montage.
 #[derive(Default)]
 pub struct Measures {
+    pub motion: HashMap<Uuid, Vec<Motion>>,
     pub mix: Option<MixReport>,
 
     /// Son du montage avant la mise au volume de l'export.
@@ -215,14 +278,31 @@ pub fn check(inputs: &Inputs) -> Report {
     let mut issues = Vec::new();
     issues.extend(scenes::check(inputs));
     issues.extend(text::check(inputs));
-    issues.extend(pace::check(inputs));
+    let (pace, status) = pace::check(inputs);
+    issues.extend(pace);
     issues.extend(sound::check(inputs));
     issues.extend(finish::check(inputs));
 
     let mut report = Report::new(issues);
+    report.apply_intentions(&inputs.project.markers);
     report
         .checked
         .extend(["timeline", "pace", "audio_edges", "finish"]);
+    match status {
+        Some(true) => report.checked.push("source_motion"),
+        Some(false) => {
+            report.unverified.push("source_motion");
+            if inputs
+                .measures
+                .motion
+                .values()
+                .any(|samples| samples.contains(&Motion::Unknown))
+            {
+                report.unverified.push("source_motion_unknown");
+            }
+        }
+        None => {}
+    }
     if !inputs.scenes.is_empty() {
         report.checked.push("scene_rules");
     }
