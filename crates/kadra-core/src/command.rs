@@ -580,11 +580,15 @@ impl EditCommand for CutRanges {
 
         // Les repères suivent la coupe.
         for (start, end) in merge_ranges(&self.ranges)?.into_iter().rev() {
-            for marker in &mut project.markers {
-                if marker.time > start {
-                    marker.time = (marker.time - (end - start)).max(start);
-                }
-            }
+            project.markers.retain_mut(|m| {
+                m.remap(|t| {
+                    if t > start {
+                        (t - (end - start)).max(start)
+                    } else {
+                        t
+                    }
+                })
+            });
         }
 
         Ok(())

@@ -545,3 +545,83 @@ fn release_is_a_project_setting() {
     .unwrap();
     assert_eq!(p.duck_release_ms, Some(1500));
 }
+
+#[test]
+fn marker_range_edits() {
+    use serde_json::json;
+    let mut p = sample();
+    run(
+        &mut p,
+        json!({
+            "type":"add_marker",
+            "time":2,
+            "end":6,
+            "reason":"Pause",
+            "accepts":["static_shot"]
+        }),
+    )
+    .unwrap();
+    let before = p.clone();
+    let media = p.media[0].id;
+    let mut check = |edit, expected| {
+        let (command, _) = EditIntent::from_json(edit)
+            .unwrap()
+            .into_command(&p)
+            .unwrap();
+        let mut history = History::default();
+        history.execute(&mut p, command, Origin::Mcp).unwrap();
+        assert_eq!(
+            p.markers.first().map(|m| (m.time, m.end.unwrap())),
+            expected
+        );
+        history.undo(&mut p).unwrap();
+        assert_eq!(p, before);
+    };
+    for (start, end, expected) in [(0, 1, Some((1., 5.))), (3, 5, Some((2., 4.))), (1, 7, None)] {
+        check(
+            json!({
+                "type":"cut_ranges",
+                "ranges":[{
+                    "start":start,
+                    "end":end
+                }]
+            }),
+            expected,
+        );
+    }
+    check(
+        json!({
+            "type":"replace_range",
+            "start":3,
+            "end":5,
+            "fit":"ripple",
+            "media_id":media,
+            "in_point":17
+        }),
+        Some((2., 7.)),
+    );
+}
+
+#[test]
+fn marker_compatibility() {
+    use serde_json::json;
+    let mut p = sample();
+    let old = json!({
+        "id":Uuid::new_v4(),
+        "time":1.0,
+        "name":"Plan"
+    });
+    let marker: Marker = serde_json::from_value(old.clone()).unwrap();
+    assert_eq!(serde_json::to_value(marker).unwrap(), old);
+    assert!(run(
+        &mut p,
+        json!({
+            "type":"add_marker",
+            "time":1,
+            "end":2,
+            "reason":"Test",
+            "accepts":["loudness_off"]
+        })
+    )
+    .is_err());
+}

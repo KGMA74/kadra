@@ -317,7 +317,7 @@ impl KadraServer {
 
     #[tool(
         description = "The markers of the timeline, which name its scenes. Each one gives the \
-                       start and end of its scene (up to the next marker), ready for \
+                       start and end of its scene (explicit end or next marker), ready for \
                        replace_range, get_frames or add_captions. revision is that of the \
                        project: edits sent at the same time as this call may not be in it yet, \
                        so wait for the answer of add_marker before reading the list.",
@@ -337,12 +337,19 @@ impl KadraServer {
                 .enumerate()
                 .map(|(i, marker)| {
                     let next = markers.get(i + 1).map_or(state.duration, |m| m.time);
-                    json!({
-                        "marker_id": marker.id,
-                        "name": marker.name,
-                        "start": marker.time,
-                        "end": next.max(marker.time),
-                    })
+                    let mut value = json!({
+                                            "marker_id": marker.id,
+                                            "name": marker.name,
+                                            "start": marker.time,
+                                            "end": marker.end.unwrap_or(next.max(marker.time)),
+                    });
+                    if let Some(reason) = &marker.reason {
+                        value["reason"] = json!(reason);
+                    }
+                    if !marker.accepts.is_empty() {
+                        value["accepts"] = json!(marker.accepts);
+                    }
+                    value
                 })
                 .collect();
 

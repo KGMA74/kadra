@@ -181,13 +181,17 @@ pub fn review(report: &Report) -> Value {
             .collect()
     };
 
-    json!({
+    let mut value = json!({
         "score": report.score,
         "checked": report.checked,
         "unverified": report.unverified,
         "errors": lines(&report.errors),
         "warnings": lines(&report.warnings),
-    })
+    });
+    if !report.intentional.is_empty() {
+        value["intentional"] = json!(lines(&report.intentional));
+    }
+    value
 }
 
 /// Paroles par phrases, coupées aussi aux pauses et tous les douze mots. Avec `numbered`,

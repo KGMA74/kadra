@@ -62,6 +62,21 @@ pub struct Marker {
     pub id: Uuid,
     pub time: f64,
     pub name: String,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepts: Vec<crate::review::IssueCode>,
+}
+
+impl Marker {
+    pub(crate) fn remap(&mut self, map: impl Fn(f64) -> f64) -> bool {
+        self.time = map(self.time);
+        self.end = self.end.map(map);
+        self.end.is_none_or(|end| end > self.time)
+    }
 }
 
 pub const MAX_MARKERS: usize = 200;
@@ -789,6 +804,21 @@ impl Project {
                 return Err(Error::invalid("un repère est hors de la timeline"));
             }
 
+            if marker
+                .end
+                .is_some_and(|end| !(end > marker.time && end <= MAX_PROJECT_DURATION))
+            {
+                return Err(Error::invalid("fin de plage invalide"));
+            }
+            if !marker.accepts.is_empty()
+                && (marker.end.is_none()
+                    || marker.reason.as_deref().is_none_or(|s| s.trim().is_empty())
+                    || marker.accepts.iter().any(|code| !code.acceptable()))
+            {
+                return Err(Error::invalid(
+                    "une intention exige une plage, un motif et des suggestions autorisées",
+                ));
+            }
             if marker.name.trim().is_empty() || marker.name.chars().count() > 60 {
                 return Err(Error::invalid(
                     "le nom d'un repère fait de 1 à 60 caractères",

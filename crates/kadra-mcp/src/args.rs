@@ -195,6 +195,17 @@ pub struct AddMarkerArgs {
 
     /// At most 60 characters, in the user's language (default: "Scène" and a number).
     pub name: Option<String>,
+
+    /// Exclusive range end in timeline seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+    /// Explain the editorial choice when accepting suggestions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Requires end and reason. Use [] to revoke. Allowed: static_shot, slow_hook, dead_time,
+    /// too_many_entrances, too_many_emphasis, too_many_fonts, too_many_accents, whoosh_off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -203,6 +214,17 @@ pub struct UpdateMarkerArgs {
     pub marker_id: Uuid,
     pub time: Option<f64>,
     pub name: Option<String>,
+
+    /// Exclusive range end in timeline seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+    /// Explain the editorial choice when accepting suggestions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Requires end and reason. Use [] to revoke. Allowed: static_shot, slow_hook, dead_time,
+    /// too_many_entrances, too_many_emphasis, too_many_fonts, too_many_accents, whoosh_off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]

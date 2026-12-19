@@ -96,12 +96,18 @@ pub enum EditIntent {
     AddMarker {
         time: f64,
         name: Option<String>,
+        end: Option<f64>,
+        reason: Option<String>,
+        accepts: Option<Vec<crate::review::IssueCode>>,
     },
 
     UpdateMarker {
         marker_id: Uuid,
         time: Option<f64>,
         name: Option<String>,
+        end: Option<f64>,
+        reason: Option<String>,
+        accepts: Option<Vec<crate::review::IssueCode>>,
     },
 
     RemoveMarker {
@@ -310,8 +316,14 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
             "trim_music",
         ]],
     ),
-    ("add_marker", &[&["time", "name"]]),
-    ("update_marker", &[&["marker_id", "time", "name"]]),
+    (
+        "add_marker",
+        &[&["time", "name", "end", "reason", "accepts"]],
+    ),
+    (
+        "update_marker",
+        &[&["marker_id", "time", "name", "end", "reason", "accepts"]],
+    ),
     ("remove_marker", &[&["marker_id"]]),
     ("move_clip", &[&["clip_id", "track_id", "start"]]),
     (
@@ -807,10 +819,19 @@ impl EditIntent {
                 )
             }
 
-            Self::AddMarker { time, name } => {
+            Self::AddMarker {
+                time,
+                name,
+                end,
+                reason,
+                accepts,
+            } => {
                 let mut markers = project.markers.clone();
                 let name = name.unwrap_or_else(|| format!("Scène {}", markers.len() + 1));
                 markers.push(Marker {
+                    end,
+                    reason,
+                    accepts: accepts.unwrap_or_default(),
                     id: Uuid::new_v4(),
                     time,
                     name: name.trim().into(),
@@ -823,6 +844,9 @@ impl EditIntent {
             }
 
             Self::UpdateMarker {
+                end,
+                reason,
+                accepts,
                 marker_id,
                 time,
                 name,
@@ -834,6 +858,11 @@ impl EditIntent {
                     .ok_or(Error::MarkerNotFound(marker_id))?;
 
                 marker.time = time.unwrap_or(marker.time);
+                marker.end = end.or(marker.end);
+                marker.reason = reason.or_else(|| marker.reason.take());
+                if let Some(codes) = accepts {
+                    marker.accepts = codes;
+                }
                 if let Some(name) = name {
                     marker.name = name.trim().into();
                 }

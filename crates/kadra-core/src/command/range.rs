@@ -71,14 +71,15 @@ impl ReplaceRange {
         tracks.extend(shorten_music(project, &tracks, self.trim_music));
 
         let mut markers = project.markers.clone();
-        for marker in &mut markers {
-            marker.time = if marker.time >= self.end - EPSILON {
-                (marker.time + shift).max(0.0)
-            } else {
-                // Un repère de la partie perdue recule avec elle.
-                marker.time.min((self.end + shift).max(self.start))
-            };
-        }
+        markers.retain_mut(|m| {
+            m.remap(|t| {
+                if t >= self.end - EPSILON {
+                    (t + shift).max(0.0)
+                } else {
+                    t.min((self.end + shift).max(self.start))
+                }
+            })
+        });
 
         (tracks, markers)
     }
