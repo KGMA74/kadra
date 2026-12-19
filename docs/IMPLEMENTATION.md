@@ -236,3 +236,32 @@ les changements de `review.rs` et `review/tests.rs` par chantier.
 - `cargo fmt --all` et `cargo clippy --workspace --all-targets -- -D warnings` réussis.
 - `cargo test --workspace` lancé une seule fois pour cette seconde moitié. 333 tests
   réussis, 6 ignorés, aucun échec. Interface inchangée.
+
+## Lot 4 — D-4
+
+### Réalisation et écarts
+
+- AbruptCut exploite les niveaux de la source et conserve le diagnostic prudent si
+  la mesure manque. Tests du côté conservé, du silence, du cosinus et du cache.
+- A2 tolère le bruit de compression. Test déterministe sur deux images avec bruit
+  léger et déplacement simulé. Ancien cache invalidé par version.
+- Manifestes réels .kadra.json. Mesures sur sorties temporaires, sans lancer
+  review_edit sur les originaux. Les onze temps sont des positions de montage.
+  Plusieurs coupes restent sonores. Voir VALIDATION.md pour les deux horloges
+  et les distributions des quatre projets.
+
+### Commits proposés
+
+Chemins Rust relatifs à crates/kadra-core/src.
+
+- `Measure retained audio at unfaded cuts and cache source levels` —
+  engine/review.rs, ffmpeg.rs, ffmpeg/edges.rs, review.rs, review/sound.rs,
+  review/tests.rs.
+- `Tolerate compression noise in source motion profiles` — ffmpeg/motion.rs.
+- `Document real project calibration and lot 4 checks` — docs/TODO.md,
+  docs/ARCHITECTURE.md, docs/VALIDATION.md, docs/IMPLEMENTATION.md.
+
+### Vérifications
+
+- cargo fmt --all et cargo clippy --workspace --all-targets -- -D warnings réussis.
+- cargo test --workspace exécuté une seule fois. 336 réussis, 6 ignorés, aucun échec.

@@ -151,3 +151,57 @@ Le bruit dépasse la cible de 2 s par minute à froid. Le zoom sur noir ne chang
 pixel. Le travelling lent présente des pas sans changement après réduction. Les
 intervalles sont en quarts de seconde, le dernier reprend la dernière différence.
 La luminance seule ne détecte pas un changement de teinte à luminance constante.
+
+## Lot 4 — Mesures réelles du 19 décembre 2026
+
+Lecture seule des manifestes `.kadra.json` (nom réel de project.json), de la source
+et des proxy_path vidéo MP4. Décodage FFmpeg 9.1 dans le répertoire temporaire.
+Aucune revue lancée dans ces projets pour préserver leurs caches.
+
+### Mon short, pq-film.mp4
+
+RMS / crête en dBFS sur 20 ms avant et après, stéréo 48 kHz. Les secondes fournies
+désignent le montage. Après une suppression, une même jonction a deux positions
+source. Les deux premières mesures prennent les secondes indiquées littéralement
+dans le fichier pour permettre la comparaison. Les deux dernières utilisent les
+bornes exactes des clips, côté conservé, qui déterminent les alertes.
+
+| s | avant | après | sortie source → entrée (s) | avant sortie | après entrée |
+|---|---|---|---|---|---|
+|8,96|−26,8/−21,6|−26,9/−22,0|8,96275 → 9,388125|−26,7/−21,6|−31,1/−26,9|
+|12,34|−16,4/−10,0|−18,3/−12,2|12,766667|−24,9/−14,1|−25,5/−15,1|
+|14,20|−91,7/−83,8|−92,8/−83,9|14,620480 → 15,079792|−∞/−∞|−∞/−∞|
+|33,75|−22,1/−11,9|−22,4/−10,4|34,630792 → 35,06|−23,1/−12,8|−27,9/−17,3|
+|35,23|−29,8/−20,8|−29,8/−21,2|36,542167 → 36,880958|−32,0/−25,6|−33,4/−25,3|
+|36,38|−32,7/−25,0|−32,4/−25,6|38,033333|−27,0/−16,3|−27,5/−17,8|
+|37,25|−33,9/−26,5|−33,2/−27,9|38,903333 → 39,363333|−46,3/−37,8|−83,6/−74,6|
+|40,19|−76,0/−65,2|−78,6/−68,1|42,303333 → 42,713333|−82,6/−72,1|−43,4/−36,6|
+|41,38|−141,1/−123,9|−112,5/−94,9|43,903333 → 44,593333|−94,2/−87,7|−32,1/−19,1|
+|43,39|−42,2/−32,3|−47,1/−37,9|46,6|−25,7/−17,0|−27,2/−16,9|
+|46,56|−25,2/−14,1|−26,0/−16,7|49,77 → 50,36|−25,5/−19,1|−31,1/−21,4|
+
+Les bords faibles culminent à −43,4 RMS et −36,6 en crête. Les autres bords
+discontinus atteignent au moins −33,4 RMS et −26,9 en crête. On retient −35 RMS
+ou −30 en crête pour préserver aussi les transitoires courts. À 41,38 seule
+l’entrée reste audible. Les raccords continus restent soumis à audio_edges.
+Les lectures de 40 ms retrouvent les RMS du décodage continu à 0,1 dB près sur tous les bords intérieurs. Ces niveaux indiquent un risque, sans prouver un claquement.
+
+### A2
+
+Paires successives à 4 Hz, gris 64 × 36, filtre area, sans répéter le dernier état.
+changed compte les écarts absolus ≥ 8, total additionne tous les écarts.
+Quantiles empiriques P10 / P25 / P50 / P75 / P95.
+
+| Projet | n | changed | total | fixe / inconnu / mobile |
+|---|---:|---|---|---|
+|Mon short|693|14 / 81 / 182 / 461 / 1816|1056 / 3078 / 6394 / 17933 / 78252|26 / 12 / 655|
+|warilink|636|0 / 0 / 13 / 71 / 344|4 / 51 / 558 / 1792 / 13701|263 / 47 / 326|
+|warilink-video2|132|0 / 49 / 109 / 274 / 437|257 / 1579 / 4582 / 8317 / 21457|23 / 2 / 107|
+|warilink-video3|224|2 / 27 / 75 / 118 / 195|105 / 849 / 3129 / 5040 / 11597|34 / 6 / 184|
+
+Le bas de distribution de video2 dépasse déjà l’ancien plafond de 230 au P10.
+Le P10 de video3 tolère deux pixels changés. Le plafond fixe (8 et 400) laisse
+une marge à ces deux profils. Le mouvement commence à 14 pixels ou 600 unités,
+près de la médiane de warilink et sous les premiers quartiles de video2 et video3.
+67/1685 paires (4 %) restent indécises. Ce taux mesure la couverture, sans
+annotation manuelle des plans ni garantie de disparition du statut par projet.

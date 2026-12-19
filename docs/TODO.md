@@ -246,3 +246,10 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] C1 — estimation du masquage du texte de plaque par un objet 3D plus proche de la caméra.
   Cas du VPS avec et sans l’objet (VALIDATION, C2).
 - [ ] Vérifier les coupes sur le corpus, les masquages en mouvement et les polices système.
+
+## Lot 4 — Défauts constatés sur projets réels
+
+- [x] Filtrer AbruptCut par RMS et crête du côté conservé, mettre les mesures en
+  cache et signaler les contrôles sans mesure.
+- [x] Recalibrer A2 sur les quatre projets et tester le bruit léger sur plan fixe.
+  Mesures, seuils et limites dans VALIDATION.md.

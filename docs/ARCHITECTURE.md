@@ -268,3 +268,17 @@ Le cache `.kadra/motion/<uuid>.json` porte une version et les chemins, tailles e
 de modification de la source et du proxy. La revue convertit les intervalles du média
 en temps du montage avec les bornes du clip et sa vitesse. Les intervalles inconnus
 interrompent les passages fixes. Sans mesure, `source_motion` figure dans `unverified`.
+
+## Lot 4 — Revue des coupes et des plans fixes
+
+Le moteur partage avec la revue la sélection des bords audio discontinus sans
+fondu suffisant. FFmpeg décode 20 ms de chaque côté en stéréo 48 kHz dans le
+temps source. Le cache .kadra/audio-edges/<uuid>-<bits du temps>.json contient
+les deux couples RMS/crête et une signature versionnée (chemin, taille, date).
+Seul le côté conservé décide du risque, après une entrée ou avant une sortie.
+Une mesure manquante conserve l’alerte structurelle et place audio_edges dans
+unverified. Sans bord candidat, le contrôle structurel suffit.
+
+Le cache de mouvement passe à v2 pour recalculer les états. Sur 2 304 pixels,
+Still accepte au plus 8 écarts ≥ 8 et une somme ≤ 400. Moving commence à 14
+écarts ou une somme de 600. Entre ces bornes, Unknown interrompt le plan fixe.
