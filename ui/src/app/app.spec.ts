@@ -240,8 +240,26 @@ class FakeBackend {
     ]);
   measureSkillProposal = () =>
     Promise.resolve({
-      before: [{ name: 'démo', score: 92, errors: 0, warnings: 2 }],
-      after: [{ name: 'démo', score: 80, errors: 1, warnings: 2 }],
+      before: [
+        {
+          name: 'démo',
+          score: 92,
+          errors: 0,
+          warnings: 2,
+          checked: ['timeline'],
+          unverified: ['mix'],
+        },
+      ],
+      after: [
+        {
+          name: 'démo',
+          score: 80,
+          errors: 1,
+          warnings: 2,
+          checked: ['timeline'],
+          unverified: ['mix'],
+        },
+      ],
       changes_limits: true,
     });
   acceptSkillProposal = (id: number, bench: string) => {
@@ -666,6 +684,7 @@ describe('App', () => {
     panel.querySelector<HTMLButtonElement>('.actions .btn')?.click();
     await settle();
     expect(panel.querySelector('.bench')?.textContent).toContain('80');
+    expect(panel.querySelector('.bench')?.textContent).toContain('Non vérifié · Mixage');
 
     accept?.click();
     await settle();

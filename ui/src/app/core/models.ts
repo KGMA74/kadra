@@ -418,6 +418,8 @@ export interface SkillProposal {
 
 /** Note d'un projet du banc d'essai. */
 export interface BenchScore {
+  checked: string[];
+  unverified: string[];
   name: string;
   score: number;
   errors: number;

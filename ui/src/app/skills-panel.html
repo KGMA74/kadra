@@ -54,6 +54,7 @@
 
       @if (p.status === 'pending') {
         @if (benches()[p.id]; as bench) {
+          <p>{{ 'Projets' | t }} · {{ bench.before.length }}</p>
           @if (bench.before.length === 0) {
             <p class="muted">
               {{ "Le banc d'essai est vide : copiez-y quelques projets de référence." | t }}
@@ -67,7 +68,13 @@
               </tr>
               @for (score of bench.before; track score.name) {
                 <tr>
-                  <td>{{ score.name }}</td>
+                  <td>
+                    {{ score.name }}
+                    <div class="muted">{{ 'Vérifié' | t }} · {{ controls(score.checked) }}</div>
+                    <div class="muted">
+                      {{ 'Non vérifié' | t }} · {{ controls(score.unverified) }}
+                    </div>
+                  </td>
                   <td class="num">{{ score.score }}</td>
                   <td class="num">{{ after(bench, score.name) }}</td>
                 </tr>

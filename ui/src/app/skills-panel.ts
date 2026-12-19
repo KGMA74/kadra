@@ -81,6 +81,22 @@ export class SkillsPanel {
     return t(labels[status]);
   }
 
+  /** Libellés des contrôles du banc d’essai dans la langue de l’interface. */
+  protected controls(names: string[]): string {
+    const labels: Record<string, string> = {
+      timeline: t('Chronologie'),
+      pace: t('Rythme'),
+      audio_edges: t('Coupes audio'),
+      finish: t('Finition'),
+      scene_rules: t('Règles de scène'),
+      mix: t('Mixage'),
+      loudness: t('Niveau sonore'),
+      rendered_backdrops: t('Fonds rendus'),
+      sampled_backdrops: t('Fonds échantillonnés'),
+    };
+    return names.map((name) => labels[name] ?? name).join(', ');
+  }
+
   /** Note d'un projet après le changement, à côté de celle d'avant. */
   protected after(bench: Bench, name: string): number | undefined {
     return bench.after.find((s) => s.name === name)?.score;
