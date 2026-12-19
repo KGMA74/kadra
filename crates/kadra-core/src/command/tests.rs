@@ -284,8 +284,8 @@ fn update_text() {
 fn set_audio() {
     let p = sample();
     let id = p.tracks[3].clips[0].id;
-    check(p.clone(), SetAudio::new(id, -12.0, 0.5, 1.0));
-    check_refused(p, SetAudio::new(id, 40.0, 0.0, 0.0));
+    check(p.clone(), SetAudio::new(id, -12.0, 0.5, 1.0, [None; 2]));
+    check_refused(p, SetAudio::new(id, 40.0, 0.0, 0.0, [None; 2]));
 }
 
 #[test]
@@ -532,7 +532,7 @@ fn batch_is_one_step_and_all_or_nothing() {
     let commands = |db: f64| -> Vec<Box<dyn EditCommand>> {
         vec![
             Box::new(RemoveClip::new(video, true)),
-            Box::new(SetAudio::new(music, db, 0.0, 0.0)),
+            Box::new(SetAudio::new(music, db, 0.0, 0.0, [None; 2])),
         ]
     };
 
@@ -566,8 +566,12 @@ fn new_command_clears_redo() {
     let id = p.tracks[3].clips[0].id;
 
     let set = |h: &mut History, p: &mut Project, db| {
-        h.execute(p, Box::new(SetAudio::new(id, db, 0.0, 0.0)), Origin::Ui)
-            .unwrap()
+        h.execute(
+            p,
+            Box::new(SetAudio::new(id, db, 0.0, 0.0, [None; 2])),
+            Origin::Ui,
+        )
+        .unwrap()
     };
 
     set(&mut h, &mut p, -1.0);
@@ -588,8 +592,12 @@ fn undo_mcp_stops_at_user_edit() {
         (-3.0, Origin::Mcp),
         (-4.0, Origin::Mcp),
     ] {
-        h.execute(&mut p, Box::new(SetAudio::new(id, db, 0.0, 0.0)), origin)
-            .unwrap();
+        h.execute(
+            &mut p,
+            Box::new(SetAudio::new(id, db, 0.0, 0.0, [None; 2])),
+            origin,
+        )
+        .unwrap();
 
         if db == -2.0 {
             expected = p.clone();

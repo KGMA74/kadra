@@ -1218,8 +1218,10 @@ async fn music_goes_down_under_the_voice() {
     let dir = temp.path().join("mix");
 
     let (speech, music) = (temp.path().join("voix.wav"), temp.path().join("fond.wav"));
-    voice(&speech);
-    let source = "aevalsrc=0.2*sin(2*PI*200*t):d=3:s=48000";
+    // Trois secondes de pause pour mesurer le niveau après le relâchement complet.
+    let voice = "aevalsrc='0.4*sin(2*PI*440*t)*(lt(t,1)+gte(t,4))':d=5:s=48000";
+    generate(&speech, &["-f", "lavfi", "-i", voice]);
+    let source = "aevalsrc=0.2*sin(2*PI*200*t):d=5:s=48000";
     generate(&music, &["-f", "lavfi", "-i", source]);
 
     let engine = open(ffmpeg.clone(), &dir);
@@ -1251,9 +1253,9 @@ async fn music_goes_down_under_the_voice() {
         }
 
         let report = engine.analyze_mix().await.unwrap();
-        assert_eq!(report.voice_db.len(), 6, "{report:?}");
+        assert_eq!(report.voice_db.len(), 10, "{report:?}");
         assert!(report.voice_db[2] < -50.0, "silence au milieu : {report:?}");
-        lowered.push(report.music_db[3] - report.music_db[1]);
+        lowered.push(report.music_db[7] - report.music_db[1]);
     }
 
     assert!(lowered[0] > 5.0, "{lowered:?}");

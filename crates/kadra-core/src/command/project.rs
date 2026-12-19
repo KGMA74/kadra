@@ -157,6 +157,7 @@ impl EditCommand for SetPublish {
 pub struct ProjectSettings {
     pub name: String,
     pub fps: u32,
+    pub duck_release_ms: Option<u32>,
     pub width: u32,
     pub height: u32,
     pub finish: Option<Finish>,
@@ -167,6 +168,7 @@ impl ProjectSettings {
         Self {
             name: project.name.clone(),
             fps: project.fps,
+            duck_release_ms: project.duck_release_ms,
             width: project.width,
             height: project.height,
             finish: project.finish.clone(),
@@ -176,6 +178,7 @@ impl ProjectSettings {
     fn set(&self, project: &mut Project) {
         project.name.clone_from(&self.name);
         project.fps = self.fps;
+        project.duck_release_ms = self.duck_release_ms;
         project.width = self.width;
         project.height = self.height;
         project.finish.clone_from(&self.finish);

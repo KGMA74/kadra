@@ -512,3 +512,36 @@ fn batch_names_the_action_that_breaks_the_edit() {
         .unwrap();
     assert_eq!(p.clip(ids[1].unwrap()).unwrap().0.name, "Titres");
 }
+
+#[test]
+fn audio_edges_are_independent() {
+    let mut p = sample();
+    let id = p.tracks[1].clips[0].id;
+    run(
+        &mut p,
+        serde_json::json!({
+            "type": "set_audio",
+            "clip_id": id,
+            "audio_fade_in": "disabled",
+            "audio_fade_out": { "manual": 0.15 }
+        }),
+    )
+    .unwrap();
+    let clip = p.clip(id).unwrap().1;
+    assert_eq!(clip.audio_edges(&p), [(true, 0.0), (true, 0.15)]);
+    assert_eq!((clip.fade_in, clip.fade_out), (0.0, 0.0));
+}
+
+#[test]
+fn release_is_a_project_setting() {
+    let mut p = sample();
+    run(
+        &mut p,
+        serde_json::json!({
+            "type": "set_project",
+            "duck_release_ms": 1500
+        }),
+    )
+    .unwrap();
+    assert_eq!(p.duck_release_ms, Some(1500));
+}

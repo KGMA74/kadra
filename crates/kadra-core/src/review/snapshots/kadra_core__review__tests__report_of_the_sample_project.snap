@@ -14,7 +14,7 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
     "loudness",
     "rendered_backdrops"
   ],
-  "score": 84,
+  "score": 96,
   "errors": [],
   "warnings": [
     {
@@ -24,42 +24,6 @@ expression: "serde_json::to_string_pretty(&report).unwrap()"
         8.0
       ],
       "message": "4.0 s without a cut, scene, keyframe or zoom. Check for movement in the footage or a deliberate reading pause before changing the shot."
-    },
-    {
-      "code": "abrupt_cut",
-      "at": [
-        0.0,
-        4.0
-      ],
-      "target": "clip",
-      "message": "The sound of \"scene.mp4\" starts and ends in the middle of the file without a fade: it may click. Add a fade of at least 0.01 s (set_audio fade_in, fade_out)."
-    },
-    {
-      "code": "abrupt_cut",
-      "at": [
-        4.0,
-        8.0
-      ],
-      "target": "clip",
-      "message": "The sound of \"scene.mp4\" starts and ends in the middle of the file without a fade: it may click. Add a fade of at least 0.01 s (set_audio fade_in, fade_out)."
-    },
-    {
-      "code": "abrupt_cut",
-      "at": [
-        0.5,
-        6.5
-      ],
-      "target": "clip",
-      "message": "The sound of \"voix.wav\" ends in the middle of the file without a fade: it may click. Add a fade of at least 0.01 s (set_audio fade_in, fade_out)."
-    },
-    {
-      "code": "abrupt_cut",
-      "at": [
-        0.0,
-        8.0
-      ],
-      "target": "clip",
-      "message": "The sound of \"musique.mp3\" ends in the middle of the file without a fade: it may click. Add a fade of at least 0.01 s (set_audio fade_in, fade_out)."
     }
   ]
 }

@@ -697,6 +697,18 @@ pub struct SetAudioArgs {
 
     /// Fade out, in seconds (picture and sound).
     pub fade_out: Option<f64>,
+    /// Sound only. "automatic" softens cuts, "disabled" cuts dry, {"manual": seconds} sets a fade.
+    pub audio_fade_in: Option<AudioFade>,
+    /// Same modes for the end of the clip.
+    pub audio_fade_out: Option<AudioFade>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioFade {
+    Automatic,
+    Disabled,
+    Manual(f64),
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, JsonSchema)]
@@ -933,6 +945,8 @@ pub struct SetProjectArgs {
 
     /// Frames per second, usually 30 or 60.
     pub fps: Option<u32>,
+    /// Music ducking release in milliseconds (1 to 9000).
+    pub duck_release_ms: Option<u32>,
 
     /// Canvas size in pixels, even numbers. 1080×1920 is vertical, 1920×1080 landscape,
     /// 1080×1080 square.

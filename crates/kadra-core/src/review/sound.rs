@@ -1,7 +1,7 @@
 //! Son : volume de l'export, voix couverte par la musique, coupes sans fondu.
 
 use super::*;
-use crate::model::{Clip, TrackKind};
+use crate::model::TrackKind;
 
 /// Ce que vise l'export (ITU-R BS.1770, cible pratiquée par YouTube et Spotify).
 const TARGET_LUFS: f64 = -14.0;
@@ -16,9 +16,6 @@ const SILENCE_LUFS: f64 = -60.0;
 
 /// Un fondu plus court ne s'entend pas comme un fondu.
 const MIN_FADE: f64 = 0.01;
-
-/// Les bords d'un média ne sont pas une coupe.
-const EDGE: f64 = 0.05;
 
 pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
     let mut issues = Vec::new();
@@ -98,7 +95,7 @@ fn abrupt(inputs: &Inputs) -> Vec<Issue> {
             continue;
         }
 
-        for (index, clip) in track.clips.iter().enumerate() {
+        for clip in &track.clips {
             let Some(media) = clip.media_id.and_then(|id| project.media(id).ok()) else {
                 continue;
             };
@@ -106,18 +103,8 @@ fn abrupt(inputs: &Inputs) -> Vec<Issue> {
                 continue;
             }
 
-            let previous = index.checked_sub(1).and_then(|i| track.clips.get(i));
-            let next = track.clips.get(index + 1);
-
-            let cut_in = clip.in_point > EDGE
-                && clip.fade_in < MIN_FADE
-                && clip.transition.is_none()
-                && !follows(previous, clip);
-            let cut_out = clip.out_point < media.duration - EDGE
-                && clip.fade_out < MIN_FADE
-                && !next.is_some_and(|n| follows(Some(clip), n) || n.transition.is_some());
-
-            let edge = match (cut_in, cut_out) {
+            let [(start, a), (end, b)] = clip.audio_edges(project);
+            let edge = match (start && a < MIN_FADE, end && b < MIN_FADE) {
                 (true, true) => "starts and ends",
                 (true, false) => "starts",
                 (false, true) => "ends",
@@ -129,8 +116,8 @@ fn abrupt(inputs: &Inputs) -> Vec<Issue> {
                     IssueCode::AbruptCut,
                     format!(
                         "The sound of \"{}\" {edge} in the middle of the file without a fade: \
-                         it may click. Add a fade of at least 0.01 s (set_audio fade_in, \
-                         fade_out).",
+                         it may click. Check set_audio audio_fade_in and audio_fade_out. \
+                         Use automatic or a manual fade of at least 0.01 s.",
                         media.file_name()
                     ),
                 )
@@ -141,13 +128,4 @@ fn abrupt(inputs: &Inputs) -> Vec<Issue> {
     }
 
     issues
-}
-
-/// `next` reprend la source là où `clip` s'arrête, sans trou : le son continue.
-fn follows(clip: Option<&Clip>, next: &Clip) -> bool {
-    clip.is_some_and(|clip| {
-        clip.media_id == next.media_id
-            && (clip.end() - next.start).abs() < 0.02
-            && (clip.out_point - next.in_point).abs() < 0.02
-    })
 }

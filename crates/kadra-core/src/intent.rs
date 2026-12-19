@@ -13,8 +13,8 @@ use crate::{
         UpdateText,
     },
     model::{
-        hex_color, Animation, Clip, Easing, Finish, Fit, Framing, Keyframe, Marker, MediaItem,
-        Project, Property, Publish, TextStyle, Track, TrackKind, TrackRole, Transition,
+        hex_color, Animation, AudioFade, Clip, Easing, Finish, Fit, Framing, Keyframe, Marker,
+        MediaItem, Project, Property, Publish, TextStyle, Track, TrackKind, TrackRole, Transition,
         TransitionKind, MIN_CLIP_DURATION, SPEED_RANGE,
     },
     styles,
@@ -145,6 +145,8 @@ pub enum EditIntent {
         volume_db: Option<f64>,
         fade_in: Option<f64>,
         fade_out: Option<f64>,
+        audio_fade_in: Option<AudioFade>,
+        audio_fade_out: Option<AudioFade>,
     },
 
     SetFraming {
@@ -226,6 +228,7 @@ pub enum EditIntent {
     SetProject {
         name: Option<String>,
         fps: Option<u32>,
+        duck_release_ms: Option<u32>,
         width: Option<u32>,
         height: Option<u32>,
         #[serde(default)]
@@ -321,7 +324,14 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("update_text", &[&["clip_id"], TEXT_FIELDS]),
     (
         "set_audio",
-        &[&["clip_id", "volume_db", "fade_in", "fade_out"]],
+        &[&[
+            "clip_id",
+            "volume_db",
+            "fade_in",
+            "fade_out",
+            "audio_fade_in",
+            "audio_fade_out",
+        ]],
     ),
     (
         "set_framing",
@@ -356,7 +366,14 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("move_track", &[&["track_id", "index"]]),
     (
         "set_project",
-        &[&["name", "fps", "width", "height", "finish"]],
+        &[&[
+            "name",
+            "fps",
+            "duck_release_ms",
+            "width",
+            "height",
+            "finish",
+        ]],
     ),
     ("set_script", &[&["script"]]),
     (
@@ -912,6 +929,8 @@ impl EditIntent {
                 volume_db,
                 fade_in,
                 fade_out,
+                audio_fade_in,
+                audio_fade_out,
             } => {
                 let clip = project.clip(clip_id)?.1;
                 let command = SetAudio::new(
@@ -919,6 +938,7 @@ impl EditIntent {
                     volume_db.unwrap_or(clip.volume_db),
                     fade_in.unwrap_or(clip.fade_in),
                     fade_out.unwrap_or(clip.fade_out),
+                    [audio_fade_in, audio_fade_out],
                 );
 
                 (Box::new(command), Some(clip_id))
@@ -1104,12 +1124,14 @@ impl EditIntent {
             Self::SetProject {
                 name,
                 fps,
+                duck_release_ms,
                 width,
                 height,
                 finish,
             } => {
                 let mut settings = ProjectSettings::of(project);
                 settings.fps = fps.unwrap_or(settings.fps);
+                settings.duck_release_ms = duck_release_ms.or(settings.duck_release_ms);
                 settings.width = width.unwrap_or(settings.width);
                 settings.height = height.unwrap_or(settings.height);
                 if let Some(name) = name {

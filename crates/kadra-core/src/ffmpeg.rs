@@ -495,7 +495,7 @@ fn input<'a>(options: &[&'a str], source: &'a Path) -> Vec<&'a OsStr> {
         .collect()
 }
 
-fn find_tool(dir: &Path, tool: &str) -> Option<PathBuf> {
+pub(crate) fn find_tool(dir: &Path, tool: &str) -> Option<PathBuf> {
     let plain = dir.join(format!("{tool}{EXE}"));
     if plain.is_file() {
         return Some(plain);

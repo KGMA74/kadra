@@ -63,13 +63,14 @@ impl Builder<'_> {
             effects += &format!(",volume={:.2}dB", clip.volume_db);
         }
 
-        if clip.fade_in > 0.0 {
-            effects += &format!(",afade=t=in:st=0:d={:.6}", clip.fade_in);
+        let [(_, fade_in), (_, fade_out)] = clip.audio_edges(self.project);
+        if fade_in > 0.0 {
+            effects += &format!(",afade=t=in:st=0:d={:.6}", fade_in);
         }
 
-        if clip.fade_out > 0.0 {
-            let at = (duration - clip.fade_out).max(0.0);
-            effects += &format!(",afade=t=out:st={at:.6}:d={:.6}", clip.fade_out);
+        if fade_out > 0.0 {
+            let at = (duration - fade_out).max(0.0);
+            effects += &format!(",afade=t=out:st={at:.6}:d={:.6}", fade_out);
         }
 
         if delay > 0 {
@@ -139,15 +140,16 @@ impl Builder<'_> {
 
     /// Baisse la musique quand la voix parle.
     fn duck(&mut self, music: &str, voice: &str, duck_db: Option<f64>) -> String {
+        let release = self.project.duck_release_ms.unwrap_or(400);
         let compressor = match duck_db {
-            None => "threshold=0.03:ratio=8:attack=20:release=400".to_owned(),
+            None => format!("threshold=0.03:ratio=8:attack=20:release={release}"),
 
             // Un compresseur qui coupe presque tout, mêlé au son d'origine : l'atténuation
             // dépend alors du mélange, et à peine du volume de la voix.
             Some(duck_db) => {
                 let kept = 10_f64.powf(-duck_db / 20.0);
                 let mix = ((1.0 - kept) / (1.0 - SQUASHED)).clamp(0.0, 1.0);
-                format!("threshold=0.01:ratio=20:attack=20:release=400:mix={mix:.3}")
+                format!("threshold=0.01:ratio=20:attack=20:release={release}:mix={mix:.3}")
             }
         };
 

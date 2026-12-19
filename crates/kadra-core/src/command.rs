@@ -390,7 +390,8 @@ clip_command!(
         clip_id: Uuid,
         volume_db: f64,
         fade_in: f64,
-        fade_out: f64
+        fade_out: f64,
+        audio: [Option<crate::model::AudioFade>; 2]
     },
     "Régler le son et les fondus",
     |this, saved, project| {
@@ -400,6 +401,8 @@ clip_command!(
             clip.volume_db = this.volume_db;
             clip.fade_in = this.fade_in;
             clip.fade_out = this.fade_out;
+            clip.audio_fade_in = this.audio[0].or(clip.audio_fade_in);
+            clip.audio_fade_out = this.audio[1].or(clip.audio_fade_out);
 
             Ok(())
         })

@@ -30,6 +30,8 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub fps: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck_release_ms: Option<u32>,
     pub width: u32,
     pub height: u32,
 
@@ -188,6 +190,10 @@ pub struct Clip {
     pub volume_db: f64,
     pub fade_in: f64,
     pub fade_out: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_fade_in: Option<AudioFade>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_fade_out: Option<AudioFade>,
 
     /// 2 : deux fois plus vite.
     #[serde(default = "normal_speed")]
@@ -395,7 +401,63 @@ pub enum Generator {
     FinishWhoosh,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioFade {
+    Automatic,
+    Disabled,
+    Manual(f64),
+}
+
 impl Clip {
+    /// Sans réglage explicite, le son suit les anciens fondus communs.
+    pub(crate) fn audio_edges(&self, project: &Project) -> [(bool, f64); 2] {
+        let Some((track, _)) = project.clip(self.id).ok() else {
+            return [(false, 0.0); 2];
+        };
+        let Some(media) = self.media_id.and_then(|id| project.media(id).ok()) else {
+            return [(false, 0.0); 2];
+        };
+        let i = track
+            .clips
+            .iter()
+            .position(|c| c.id == self.id)
+            .unwrap_or_default();
+        let previous = i.checked_sub(1).and_then(|i| track.clips.get(i));
+        let next = track.clips.get(i + 1);
+        let follows = |a: &Clip, b: &Clip| {
+            a.media_id == b.media_id
+                && (a.end() - b.start).abs() < 0.02
+                && (a.out_point - b.in_point).abs() < 0.02
+        };
+        let edge = |mode, common, cut| {
+            let duration = match mode {
+                Some(AudioFade::Disabled) => 0.0,
+                Some(AudioFade::Manual(s)) => s,
+                Some(AudioFade::Automatic) if cut && common == 0.0 => {
+                    0.02_f64.min(self.duration() / 2.0)
+                }
+                _ => common,
+            };
+            (cut, duration)
+        };
+        [
+            edge(
+                self.audio_fade_in,
+                self.fade_in,
+                self.in_point > 0.0
+                    && self.transition.is_none()
+                    && !previous.is_some_and(|p| follows(p, self)),
+            ),
+            edge(
+                self.audio_fade_out,
+                self.fade_out,
+                self.out_point < media.duration - EPSILON
+                    && !next.is_some_and(|n| follows(self, n) || n.transition.is_some()),
+            ),
+        ]
+    }
+
     /// Durée sur la timeline.
     pub fn duration(&self) -> f64 {
         self.source_duration() / self.speed
@@ -421,6 +483,8 @@ impl Clip {
             volume_db: 0.0,
             fade_in: 0.0,
             fade_out: 0.0,
+            audio_fade_in: Some(AudioFade::Automatic),
+            audio_fade_out: Some(AudioFade::Automatic),
             speed: 1.0,
             framing: Framing::default(),
             transform: Transform::default(),
@@ -460,6 +524,7 @@ impl Clip {
         part.framing.zoom_end = self.zoom_at(time);
         part.keys_before(time - self.start);
         part.fade_out = 0.0;
+        part.audio_fade_out = part.audio_fade_out.map(|_| AudioFade::Automatic);
         part.fit_fades();
         part
     }
@@ -472,6 +537,7 @@ impl Clip {
         part.framing.zoom = self.zoom_at(time);
         part.keys_after(time - self.start);
         part.fade_in = 0.0;
+        part.audio_fade_in = part.audio_fade_in.map(|_| AudioFade::Automatic);
         part.transition = None;
         part.rebase_text();
         part.fit_fades();
@@ -491,6 +557,12 @@ impl Clip {
 
     /// Réduit fondus et transition pour qu'ils tiennent dans la durée du clip.
     pub fn fit_fades(&mut self) {
+        let duration = self.duration();
+        for edge in [&mut self.audio_fade_in, &mut self.audio_fade_out] {
+            if let Some(AudioFade::Manual(s)) = edge {
+                *s = s.min(duration);
+            }
+        }
         let total = self.fade_in + self.fade_out;
         let duration = self.duration().max(0.0);
 
@@ -550,6 +622,7 @@ impl Project {
             id: Uuid::new_v4(),
             name: name.into(),
             fps: 30,
+            duck_release_ms: Some(1200),
             width: 1080,
             height: 1920,
             tracks: vec![
@@ -643,6 +716,12 @@ impl Project {
 
     /// Vérifie tous les invariants. Appelé au chargement et après chaque commande.
     pub fn validate(&self) -> Result<()> {
+        if self
+            .duck_release_ms
+            .is_some_and(|r| !(1..=9000).contains(&r))
+        {
+            return Err(Error::invalid("relâchement hors limites"));
+        }
         if !(1..=120).contains(&self.fps) {
             return Err(Error::invalid("la cadence doit être entre 1 et 120 i/s"));
         }
@@ -819,6 +898,12 @@ impl Project {
 
         if clip.fade_in < 0.0
             || clip.fade_out < 0.0
+            || [clip.audio_fade_in, clip.audio_fade_out]
+                .iter()
+                .any(|edge| {
+                    matches!(edge, Some(AudioFade::Manual(s))
+if !s.is_finite() || *s <= 0.0 || *s > clip.duration())
+                })
             || clip.fade_in + clip.fade_out > clip.duration() + EPSILON
         {
             return Err(Error::invalid("les fondus dépassent la durée du clip"));
