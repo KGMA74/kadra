@@ -355,6 +355,7 @@ fn music_over_the_voice() {
 fn cuts_without_fades() {
     let mut p = clean();
     p.tracks[1].clips[1].fade_in = 0.0;
+    p.tracks[1].clips[1].audio_fade_in = None;
     let report = review(&p, &[], &[], &Measures::default());
     assert_eq!(codes_of(&report), [IssueCode::AbruptCut]);
     assert_eq!(report.score, 96);
@@ -478,4 +479,39 @@ fn whooshes_follow_the_cuts() {
     p.tracks[1].clips[1].start = 2.0;
     p.tracks[1].clips[0].out_point = 2.0;
     assert!(codes(&p).contains(&IssueCode::WhooshOff));
+}
+
+#[test]
+fn automatic_cut_needs_no_warning() {
+    let mut p = clean();
+    p.tracks[1].clips[1].fade_in = 0.0;
+    assert!(!codes(&p).contains(&IssueCode::AbruptCut));
+}
+
+#[test]
+fn overflow_blocks_scene() {
+    let p = clean();
+    let s = placed(
+        json!({
+            "children": [
+                {
+                    "type": "rect",
+                    "width": 640,
+                    "height": 180
+                },
+                {
+                    "type": "text",
+                    "text": "initié depuis la maison · reste ouvert",
+                    "size": 40
+                }
+            ]
+        }),
+        0.0,
+        2.0,
+    );
+    let report = review(&p, &[s], &[], &Measures::default());
+    assert!(report
+        .errors
+        .iter()
+        .any(|i| i.code == IssueCode::SceneTextOverflow));
 }

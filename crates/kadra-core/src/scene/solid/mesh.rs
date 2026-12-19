@@ -55,6 +55,15 @@ pub struct Plate {
     pub reeded: bool,
 }
 
+impl Plate {
+    /// Retrait du bord arrondi sur chaque côté de la face texturée.
+    pub fn inset(self) -> f32 {
+        let depth = self.thickness.max(0.5) / 2.0;
+        let side = self.width.min(self.height).max(1.0);
+        self.bevel.clamp(0.1, depth.min(side / 4.0))
+    }
+}
+
 /// Point du contour, et sa direction vers l'extérieur.
 type Edge = ([f32; 2], [f32; 2]);
 
@@ -62,7 +71,7 @@ impl Mesh {
     pub fn plate(plate: Plate) -> Self {
         let (w, h) = (plate.width.max(1.0), plate.height.max(1.0));
         let depth = plate.thickness.max(0.5) / 2.0;
-        let bevel = plate.bevel.clamp(0.1, depth.min(w.min(h) / 4.0));
+        let bevel = plate.inset();
         // Un coin plus serré que le bord adouci se retournerait sur lui-même.
         let radius = plate.radius.clamp(bevel, w.min(h) / 2.0);
 

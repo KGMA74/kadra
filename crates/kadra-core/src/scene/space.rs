@@ -615,6 +615,33 @@ impl Shine {
     }
 }
 #[cfg(test)]
+impl Texture {
+    pub(super) fn green_bounds(&self) -> [f32; 4] {
+        let mut bounds = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        for (index, pixel) in self.pixels.iter().enumerate() {
+            let [r, g, b, a] = pixel.to_le_bytes();
+            if g <= r || g <= b || a < 128 {
+                continue;
+            }
+            let x = ((index % self.width) as f32 + 0.5 - self.width as f32 / 2.0) / self.scale;
+            let y = ((index / self.width) as f32 + 0.5 - self.height as f32 / 2.0) / self.scale;
+            bounds = [
+                bounds[0].min(x),
+                bounds[1].min(y),
+                bounds[2].max(x),
+                bounds[3].max(y),
+            ];
+        }
+        bounds
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::scene::{

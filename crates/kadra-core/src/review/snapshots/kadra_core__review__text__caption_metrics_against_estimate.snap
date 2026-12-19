@@ -1,0 +1,24 @@
+---
+source: crates/kadra-core/src/review/text.rs
+expression: "widths.join(\"\\n\")"
+---
+Il lit ici. 139.5 -102.5
+*WWW*, mode d’emploi 457.3 +61.3
+Maman, on y va ? 357.2 +5.2
+L’île est là. 211.3 -74.7
+À midi pile 215.0 -27.0
+Ça coûte 19,90 € 334.2 -17.8
+Où est le *Wi-Fi* ? 324.2 -49.8
+Un, deux… trois ! 333.4 -40.6
+VIVRE EN VILLE 287.4 -20.6
+Tout a changé. 304.8 -3.2
+J’ai *déjà* vu ça. 305.4 -46.6
+Le 11/11 à 11 h 11 278.7 -117.3
+On recommence ? 373.5 +43.5
+Zoom sur *Mumbai* 372.7 +42.7
+Milieu de la nuit 321.9 -52.1
+Plus vite, *maintenant* ! 462.8 -43.2
+C’est la fin. 226.6 -59.4
+W comme wagon 359.5 +73.5
+Il suffit d’un clic. 332.1 -107.9
+MERCI À TOUS ! 305.2 -2.8

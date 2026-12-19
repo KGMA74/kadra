@@ -61,6 +61,7 @@ pub enum IssueCode {
     VoiceMasked,
     /// Son coupé net, sans fondu : un clic.
     AbruptCut,
+    SceneTextOverflow,
     /// Une transition ou une entrée de scène sans le whoosh de la finition.
     WhooshOff,
 }
@@ -68,7 +69,7 @@ pub enum IssueCode {
 impl IssueCode {
     pub fn severity(self) -> Severity {
         match self {
-            Self::LowContrast | Self::LoudnessOff => Severity::Error,
+            Self::SceneTextOverflow | Self::LowContrast | Self::LoudnessOff => Severity::Error,
             _ => Severity::Warning,
         }
     }

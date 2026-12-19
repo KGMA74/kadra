@@ -263,8 +263,113 @@ struct Slot {
     lifted: bool,
 }
 
+/// Dimensions au repos, avant la transformation commune du groupe.
+pub(crate) fn overflows(scene: &Scene, width: u32, height: u32) -> Vec<String> {
+    let mut issues = Vec::new();
+    if let Ok(canvas) = Canvas::prepare(scene, width, height, false) {
+        let area = Area {
+            frame: (width as f32 / canvas.unit, height as f32 / canvas.unit),
+            on_screen: false,
+        };
+        canvas.inspect(&scene.root, area, 0.0, &mut issues);
+    }
+    issues
+}
+
 impl<'a> Canvas<'a> {
+    fn inspect(&self, parent: &Element, area: Area, inset: f32, issues: &mut Vec<String>) {
+        let board = matches!(parent.shape, Shape::Board { .. });
+        let area = if board {
+            Area {
+                frame: self.natural(parent, area),
+                on_screen: false,
+            }
+        } else {
+            area
+        };
+        let mut plates = Vec::new();
+        if board {
+            let (w, h) = area.frame;
+            plates.push((0.0, 0.0, (w - 2.0 * inset, h - 2.0 * inset)));
+        }
+        let free = matches!(
+            parent.shape,
+            Shape::Group {
+                layout: Layout::Free,
+                ..
+            }
+        );
+        for child in parent.children() {
+            let margin = match &parent.shape {
+                Shape::Solid {
+                    body,
+                    thickness,
+                    front,
+                    ..
+                } if matches!(child.shape, Shape::Board { .. }) => self
+                    .plate(*body, self.natural(parent, area), *thickness, front)
+                    .inset(),
+                _ => 0.0,
+            };
+            self.inspect(child, area, margin, issues);
+            if (!free && !board) || child.rotation != 0.0 || child.transform3d.is_some() {
+                continue;
+            }
+            let x = (child.x.unwrap_or(0.5) - 0.5) * area.frame.0;
+            let y = (child.y.unwrap_or(0.5) - 0.5) * area.frame.1;
+            match &child.shape {
+                Shape::Rect { .. }
+                | Shape::Card { .. }
+                | Shape::CardBack { .. }
+                | Shape::Solid {
+                    body: super::Body::Plane,
+                    ..
+                } => {
+                    plates.push((x, y, self.size(child, area)));
+                }
+                Shape::Text { text, align, .. } => {
+                    let Some(&(cx, cy, (w, h))) = plates.iter().rev().find(|(cx, cy, (w, h))| {
+                        (x - cx).abs() <= w / 2.0 && (y - cy).abs() <= h / 2.0
+                    }) else {
+                        continue;
+                    };
+                    let available = match align.unwrap_or_default() {
+                        Align::Left => cx + w / 2.0 - x,
+                        Align::Right => x - cx + w / 2.0,
+                        Align::Center => w - 2.0 * (x - cx).abs(),
+                    };
+                    // Les accents et les jambages dépassent parfois la hauteur des capitales.
+                    if board {
+                        if let Some(path) = self.ink(child, area).outline(text) {
+                            let b = path.bounds();
+                            let top = y - cy + b.top() * child.scale;
+                            let bottom = y - cy + b.bottom() * child.scale;
+                            if top < -h / 2.0 || bottom > h / 2.0 {
+                                issues.push(format!(
+                                    "Text {text:?} extends vertically from {top:.1} to {bottom:.1} \
+                                     on a face of height {h:.1} centered at zero."
+                                ));
+                                continue;
+                            }
+                        }
+                    }
+                    let measured = self.size(child, area).0;
+                    if measured > available + 0.5 {
+                        issues.push(format!(
+                            "Text {text:?} needs {measured:.1} px but only {available:.1} px fit."
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn new(scene: &'a Scene, width: u32, height: u32) -> Result<Self> {
+        Self::prepare(scene, width, height, true)
+    }
+
+    fn prepare(scene: &'a Scene, width: u32, height: u32, render: bool) -> Result<Self> {
         let wanted = scene.wanted();
         let missing = wanted
             .pictures
@@ -274,7 +379,7 @@ impl<'a> Canvas<'a> {
                 .drawings
                 .iter()
                 .find(|name| !scene.files.drawings.contains_key(*name)));
-        if let Some(name) = missing {
+        if let Some(name) = missing.filter(|_| render) {
             return Err(Error::invalid(format!(
                 "fichier introuvable dans le projet : {name}"
             )));
@@ -283,13 +388,17 @@ impl<'a> Canvas<'a> {
         let mut fonts = Vec::new();
         collect_fonts(&scene.root, &mut fonts);
 
-        let background = match scene.background.pixels(&scene.theme, width, height)? {
-            Some(pixels) => Some(
-                tiny_skia::IntSize::from_wh(width, height)
-                    .and_then(|size| Pixmap::from_vec(pixels, size))
-                    .ok_or_else(|| Error::invalid("taille d'image impossible"))?,
-            ),
-            None => None,
+        let background = if !render {
+            None
+        } else {
+            match scene.background.pixels(&scene.theme, width, height)? {
+                Some(pixels) => Some(
+                    tiny_skia::IntSize::from_wh(width, height)
+                        .and_then(|size| Pixmap::from_vec(pixels, size))
+                        .ok_or_else(|| Error::invalid("taille d'image impossible"))?,
+                ),
+                None => None,
+            }
         };
 
         Ok(Self {
@@ -1201,5 +1310,123 @@ fn collect_fonts<'a>(element: &'a Element, fonts: &mut Vec<&'a str>) {
     }
     for child in element.children() {
         collect_fonts(child, fonts);
+    }
+}
+
+#[cfg(test)]
+mod plate_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn plane(width: u32, height: u32, text: &str) -> Scene {
+        let mut s = Scene::read(json!({
+            "duration": 21,
+            "theme": {
+                "colors": { "vert": "#00ff00" }
+            },
+            "children": [{
+                "type": "scene3d",
+                "children": [{
+                    "anim": "swing_in",
+                    "at": 10.2,
+                    "children": [{
+                        "color": "vert",
+                        "size": 42,
+                        "text": text,
+                        "type": "text"
+                    }],
+                    "edge": "vert",
+                    "height": height,
+                    "position": [170,112,60],
+                    "radius": 12,
+                    "thickness": 10,
+                    "type": "plane",
+                    "until": 20.4,
+                    "width": width
+                }]
+            }]
+        }))
+        .unwrap();
+        s.settle(crate::scene::Voice::default()).unwrap();
+        s
+    }
+
+    fn bounds(scene: &Scene) -> [f32; 4] {
+        let canvas = Canvas::new(scene, 1920, 1080).unwrap();
+        let area = Area {
+            frame: (1920.0, 1080.0),
+            on_screen: false,
+        };
+        let world = scene.root.children().next().unwrap();
+        let solid = world.children().next().unwrap();
+        let Shape::Solid { front, .. } = &solid.shape else {
+            panic!()
+        };
+        let size = canvas.natural(solid, area);
+        canvas
+            .texture(front, 1.0, 1.0, Some(size), area, 15.0)
+            .unwrap()
+            .green_bounds()
+    }
+
+    #[test]
+    fn plane_texture_matches_review() {
+        let line = "initié depuis la maison · reste ouvert";
+        let split = "initié depuis la maison\nreste ouvert";
+        for (w, h, text) in [
+            (640, 62, line),
+            (820, 62, line),
+            (560, 116, split),
+            (820, 50, line),
+        ] {
+            let scene = plane(w, h, text);
+            let [left, top, right, bottom] = bounds(&scene);
+            assert!(left.is_finite());
+            let cut = left.abs().max(right) > w as f32 / 2.0 - 2.5
+                || top.abs().max(bottom) > h as f32 / 2.0 - 2.5;
+            assert_eq!(!overflows(&scene, 1920, 1080).is_empty(), cut, "{w} × {h}");
+        }
+    }
+
+    #[test]
+    fn projected_letters_match_a_larger_face() {
+        if solid::gpu::Gpu::shared().is_err() {
+            return;
+        }
+        let render = |w, h| {
+            let s = plane(w, h, "initié depuis la maison · reste ouvert");
+            Canvas::new(&s, 1920, 1080).unwrap().draw(15.0).unwrap()
+        };
+        let wide = render(980, 150);
+        let actual = render(820, 62);
+        let green = |p: &tiny_skia::PremultipliedColorU8| {
+            p.green() > p.red().saturating_add(80) && p.green() > p.blue().saturating_add(80)
+        };
+        let mut total = 0;
+        let mut missing = 0;
+        let mut lost = 0;
+        for (i, pixel) in wide.pixels().iter().enumerate() {
+            // Exclure la tranche verte de la plaque de référence.
+            if (660..=1610).contains(&(i % 1920))
+                && (600..=710).contains(&(i / 1920))
+                && green(pixel)
+            {
+                total += 1;
+                if !green(&actual.pixels()[i]) {
+                    missing += 1;
+                    // Tolérer le lissage à la limite des lettres.
+                    let nearby = [i - 1920, i, i + 1920]
+                        .into_iter()
+                        .any(|j| actual.pixels()[j - 1..=j + 1].iter().any(green));
+                    if !nearby {
+                        lost += 1;
+                    }
+                }
+            }
+        }
+        println!("{lost} pixels absents, {missing} écarts sur {total} pixels");
+        assert_eq!(lost, 0);
+        assert!(total > 1000);
+        assert!(missing * 100 < total);
     }
 }

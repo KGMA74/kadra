@@ -724,3 +724,77 @@ fn collect_sizes(value: &Value, sizes: &mut Vec<f64>) {
         _ => {}
     }
 }
+
+fn plaque(width: u32, text: &str) -> Scene {
+    scene(json!({
+        "duration": 1,
+        "children": [
+            {
+                "type": "rect",
+                "width": width,
+                "height": 180,
+                "color": "#000000"
+            },
+            {
+                "type": "text",
+                "text": text,
+                "size": 40,
+                "color": "#ffffff"
+            }
+        ]
+    }))
+}
+
+const PHRASE: &str = "initié depuis la maison · reste ouvert";
+
+#[test]
+fn narrow_plate_needs_two_lines() {
+    assert_eq!(overflows(&plaque(640, PHRASE), 1080, 1080).len(), 1);
+    let lines = PHRASE.replace(" · ", "\n");
+    assert!(overflows(&plaque(640, &lines), 1080, 1080).is_empty());
+}
+
+#[test]
+fn wide_plate_matches_pixels() {
+    let scene = plaque(820, PHRASE);
+    let frame = &frames(&scene, 1080, 1080, 2)[1];
+    let whites = (0..1080)
+        .filter(|x| {
+            (480..600).any(|y| {
+                let i = (y * 1080 + x) * 4;
+                frame[i] > 245 && frame[i + 3] > 245
+            })
+        })
+        .collect::<Vec<usize>>();
+    let span = whites.last().unwrap() - whites.first().unwrap() + 1;
+    assert!(span > 640, "{span}");
+    assert_eq!(
+        !overflows(&scene, 1080, 1080).is_empty(),
+        span > 820,
+        "{span}"
+    );
+}
+
+#[test]
+fn plane_respects_text_scale_and_left_margin() {
+    let check = |scale| {
+        let s = scene(json!({
+            "children": [{
+                "type": "plane",
+                "width": 820,
+                "height": 180,
+                "children": [{
+                    "type": "text",
+                    "text": PHRASE,
+                    "size": 40,
+                    "align": "left",
+                    "x": 0.25,
+                    "scale": scale
+                }]
+            }]
+        }));
+        overflows(&s, 1080, 1080)
+    };
+    assert_eq!(check(1.0).len(), 1);
+    assert!(check(0.5).is_empty());
+}

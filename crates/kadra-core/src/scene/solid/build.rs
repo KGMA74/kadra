@@ -243,7 +243,7 @@ impl Canvas<'_> {
         }
     }
 
-    fn plate(
+    pub(in crate::scene) fn plate(
         &self,
         body: Body,
         (width, height): (f32, f32),

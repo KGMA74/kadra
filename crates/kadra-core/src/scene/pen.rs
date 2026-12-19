@@ -136,6 +136,18 @@ pub(super) struct Ink<'a> {
     pub color: Rgba,
 }
 
+pub(crate) fn caption_width(font: &str, size: f64, line: &str) -> Option<f64> {
+    let face = Face::parse(fonts::bundled(font)?.data, 0).ok()?;
+    let spare = Face::parse(fonts::scene_font(SPARE)?, 0).ok()?;
+    let ink = Ink {
+        face: &face,
+        spare: &spare,
+        size: size as f32,
+        color: WHITE,
+    };
+    Some(f64::from(ink.width(line)))
+}
+
 impl Ink<'_> {
     /// Police qui a cette lettre, la lettre, et l'échelle de la police.
     fn glyph(&self, c: char) -> Option<(&Face<'static>, GlyphId, f32)> {

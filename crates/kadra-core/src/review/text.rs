@@ -131,6 +131,12 @@ fn quoted(content: &str) -> String {
     }
 }
 
+fn caption_width(style: &TextStyle, line: &str) -> f64 {
+    let shown = line.replace('*', "");
+    crate::scene::caption_width(&style.font, style.size, &shown)
+        .unwrap_or_else(|| shown.chars().count() as f64 * style.size * 0.55)
+}
+
 /// Boîte approchée d'un texte, en fractions de l'image.
 pub(super) struct Place {
     pub(super) left: f64,
@@ -144,12 +150,14 @@ impl Place {
         let (w, h) = (f64::from(project.width), f64::from(project.height));
         let lines: Vec<&str> = style.content.lines().collect();
         // Les astérisques ne marquent que les mots en couleur : ils ne s'affichent pas.
-        let shown = |line: &&str| line.chars().filter(|c| *c != '*').count();
-        let longest = lines.iter().map(shown).max().unwrap_or(0) as f64;
+        let longest = lines
+            .iter()
+            .map(|line| caption_width(style, line))
+            .fold(0.0, f64::max);
 
         // Une ligne trop longue passe à la ligne : 90 % de la largeur au plus.
-        let width = (longest * style.size * 0.55).min(w * 0.9);
-        let wrapped = (longest * style.size * 0.55 / (w * 0.9)).ceil().max(1.0);
+        let width = longest.min(w * 0.9);
+        let wrapped = (longest / (w * 0.9)).ceil().max(1.0);
         let height = lines.len().max(1) as f64 * wrapped * style.size * 1.25;
 
         Self {
@@ -375,6 +383,18 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
     let width = f64::from(inputs.project.width);
 
     for placed in inputs.scenes {
+        for detail in
+            crate::scene::overflows(&placed.scene, inputs.project.width, inputs.project.height)
+        {
+            issues.push(
+                Issue::new(
+                    IssueCode::SceneTextOverflow,
+                    format!("In scene {:?}: {detail}", placed.name),
+                )
+                .during(placed.start, placed.end)
+                .on(placed.clip_id.to_string()),
+            );
+        }
         let mut small = Vec::new();
         let mut low = Vec::new();
 
@@ -562,4 +582,47 @@ pub(super) fn channels_luminance(r: u8, g: u8, b: u8) -> f64 {
 pub(super) fn ratio(a: f64, b: f64) -> f64 {
     let (light, dark) = if a > b { (a, b) } else { (b, a) };
     (light + 0.05) / (dark + 0.05)
+}
+
+#[test]
+fn caption_metrics_against_estimate() {
+    let lines = [
+        "Il lit ici.",
+        "*WWW*, mode d’emploi",
+        "Maman, on y va ?",
+        "L’île est là.",
+        "À midi pile",
+        "Ça coûte 19,90 €",
+        "Où est le *Wi-Fi* ?",
+        "Un, deux… trois !",
+        "VIVRE EN VILLE",
+        "Tout a changé.",
+        "J’ai *déjà* vu ça.",
+        "Le 11/11 à 11 h 11",
+        "On recommence ?",
+        "Zoom sur *Mumbai*",
+        "Milieu de la nuit",
+        "Plus vite, *maintenant* !",
+        "C’est la fin.",
+        "W comme wagon",
+        "Il suffit d’un clic.",
+        "MERCI À TOUS !",
+    ];
+    let widths = lines.map(|line| {
+        let shown = line.replace('*', "");
+        let style = TextStyle {
+            font: "Poppins".into(),
+            size: 40.0,
+            ..Default::default()
+        };
+        let measured = caption_width(&style, line);
+        let estimate = shown.chars().count() as f64 * 22.0;
+        let fallback = TextStyle {
+            font: "Arial".into(),
+            ..style
+        };
+        assert!((caption_width(&fallback, line) - estimate).abs() < 0.001);
+        format!("{line} {measured:.1} {:+.1}", measured - estimate)
+    });
+    insta::assert_snapshot!(widths.join("\n"));
 }
