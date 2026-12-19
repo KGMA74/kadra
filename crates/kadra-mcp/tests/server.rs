@@ -1038,4 +1038,22 @@ async fn the_finish_adds_whooshes_well_under_the_voice() {
     h.ok("set_project", json!({ "finish": false })).await;
     let project = h.engine.state().project;
     assert_eq!((project.finish.is_none(), count(&project)), (true, 0));
+
+    // Un bruitage posé à la main sur la piste SFX survit à la finition, dans les deux sens.
+    let sfx = project.tracks.iter().find(|t| t.name == "SFX").unwrap().id;
+    let manual = h
+        .ok(
+            "add_clip",
+            json!({"media_id": voice.id, "track_id": sfx, "start": 3.0}),
+        )
+        .await;
+    h.ok("set_project", json!({ "finish": true })).await;
+    assert_eq!(count(&h.engine.state().project), 2);
+
+    h.ok("set_project", json!({ "finish": false })).await;
+    let project = h.engine.state().project;
+    let kept = &project.tracks.iter().find(|t| t.id == sfx).unwrap().clips;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].id.to_string(), manual["clip_id"].as_str().unwrap());
+    assert_eq!(kept[0].start, 3.0);
 }

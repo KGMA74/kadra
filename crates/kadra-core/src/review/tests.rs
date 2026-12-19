@@ -267,6 +267,19 @@ fn pace_of_the_edit() {
     p.finish.as_mut().unwrap().push_in = false;
     assert!(codes(&p).contains(&IssueCode::StaticShot));
 
+    // Des clés de volume ne font rien bouger à l'image ; une clé d'échelle, si.
+    let key = |property, time| crate::model::Keyframe {
+        property,
+        time,
+        value: 1.0,
+        easing: Default::default(),
+    };
+    use crate::model::Property::{Scale, Volume};
+    p.tracks[1].clips[0].keyframes = vec![key(Volume, 0.0), key(Volume, 7.0)];
+    assert!(codes(&p).contains(&IssueCode::StaticShot));
+    p.tracks[1].clips[0].keyframes = vec![key(Scale, 0.0), key(Scale, 7.0)];
+    assert!(!codes(&p).contains(&IssueCode::StaticShot));
+
     let mut p = clean();
     p.tracks[0].clips[0].start = 2.0;
     assert_eq!(codes(&p), [IssueCode::SlowHook]);

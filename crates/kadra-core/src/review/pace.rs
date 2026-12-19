@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    model::{TrackKind, TrackRole},
+    model::{Property, TrackKind, TrackRole},
     scene::{AnimKind, At},
 };
 
@@ -114,9 +114,11 @@ impl Screen {
                             screen.moving.push((clip.start, clip.end()));
                         }
 
+                        // Seules les clés qui se voient font bouger l'image : pas le volume.
                         let keys = clip
                             .keyframes
                             .iter()
+                            .filter(|k| Property::VISUAL.contains(&k.property))
                             .map(|k| clip.start + k.time / clip.speed);
                         let (first, last) =
                             keys.fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(t), b.max(t)));

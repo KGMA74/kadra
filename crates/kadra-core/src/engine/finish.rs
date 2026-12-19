@@ -25,8 +25,16 @@ impl Engine {
         };
 
         let track = sfx_track(&project);
+        // Seuls les whooshs de la finition sont refaits : un bruitage posé à la main sur la
+        // même piste reste.
+        let generated = |media: Option<Uuid>| {
+            media.is_some_and(|id| project.media.iter().any(|m| m.id == id && is_whoosh(m)))
+        };
         let old: Vec<Uuid> = track
-            .map(|t| t.clips.iter().map(|c| c.id).collect())
+            .map(|t| {
+                let clips = t.clips.iter().filter(|c| generated(c.media_id));
+                clips.map(|c| c.id).collect()
+            })
             .unwrap_or_default();
         if times.is_empty() && old.is_empty() {
             return Ok(0);
@@ -65,10 +73,23 @@ impl Engine {
                 }
             };
 
+            // Les bruitages gardés occupent leur place : pas de whoosh par-dessus.
+            let kept: Vec<(f64, f64)> = track
+                .map(|t| {
+                    let clips = t.clips.iter().filter(|c| !generated(c.media_id));
+                    clips.map(|c| (c.start, c.end())).collect()
+                })
+                .unwrap_or_default();
+
             for time in &times {
                 // Le whoosh culmine sur la coupe ; au tout début, il est rogné.
                 let start = (time - WHOOSH_LEAD).max(0.0);
                 let skipped = start - (time - WHOOSH_LEAD);
+                let end = start + media.duration - skipped;
+                if kept.iter().any(|(a, b)| *a < end && *b > start) {
+                    continue;
+                }
+
                 let mut clip = Clip::of_media(media.id, start, skipped, media.duration);
                 clip.volume_db = WHOOSH_DB;
                 // Rogné, il démarre au milieu du son : un fondu évite le clic.
@@ -81,8 +102,12 @@ impl Engine {
             }
         }
 
+        let placed = actions.len() - old.len();
+        if actions.is_empty() {
+            return Ok(0);
+        }
         self.edit_batch(actions, Some("Whooshs de la finition".into()), origin)?;
-        Ok(times.len())
+        Ok(placed)
     }
 }
 
