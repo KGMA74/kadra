@@ -103,7 +103,7 @@ pub fn product(a: &Mat4, b: &Mat4) -> Mat4 {
     [0, 1, 2, 3].map(|j| [0, 1, 2, 3].map(|i| (0..4).map(|k| a[k][i] * b[j][k]).sum()))
 }
 
-fn apply(m: &Mat4, p: [f32; 3]) -> [f32; 4] {
+pub(super) fn apply(m: &Mat4, p: [f32; 3]) -> [f32; 4] {
     [0, 1, 2, 3].map(|i| m[0][i] * p[0] + m[1][i] * p[1] + m[2][i] * p[2] + m[3][i])
 }
 

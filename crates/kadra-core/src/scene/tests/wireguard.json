@@ -1,0 +1,876 @@
+{
+  "children": [
+    {
+      "camera": {
+        "distance": 2100,
+        "moves": [
+          {
+            "at": 0,
+            "duration": 11,
+            "pitch": 0,
+            "type": "orbit",
+            "yaw": 16
+          },
+          {
+            "at": 11.7,
+            "duration": 1,
+            "type": "pan",
+            "x": 0,
+            "y": 0.2
+          },
+          {
+            "at": 11.7,
+            "duration": 1,
+            "to": 2400,
+            "type": "dolly"
+          }
+        ],
+        "pitch": 20,
+        "yaw": -10
+      },
+      "children": [
+        {
+          "anim": {
+            "pop": {}
+          },
+          "at": 0.5,
+          "children": [
+            {
+              "bevel": 8,
+              "color": "#D9CBA9",
+              "depth": 300,
+              "finish": "matte",
+              "height": 330,
+              "type": "box",
+              "width": 250
+            },
+            {
+              "bevel": 4,
+              "color": "orange",
+              "depth": 14,
+              "finish": "matte",
+              "height": 60,
+              "position": [
+                0,
+                130,
+                146
+              ],
+              "type": "box",
+              "width": 252
+            },
+            {
+              "bevel": 4,
+              "color": "#B8A984",
+              "depth": 12,
+              "finish": "matte",
+              "height": 40,
+              "position": [
+                0,
+                -120,
+                150
+              ],
+              "type": "box",
+              "width": 190
+            },
+            {
+              "bevel": 4,
+              "color": "#B8A984",
+              "depth": 12,
+              "finish": "matte",
+              "height": 40,
+              "position": [
+                0,
+                -68,
+                150
+              ],
+              "type": "box",
+              "width": 190
+            },
+            {
+              "color": "orange",
+              "finish": "matte",
+              "height": 12,
+              "position": [
+                75,
+                50,
+                152
+              ],
+              "radius": 20,
+              "transform3d": {
+                "rotate_x": 90
+              },
+              "type": "cylinder"
+            }
+          ],
+          "position": [
+            -600,
+            112,
+            0
+          ],
+          "scale": 0.76,
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 0.7,
+          "children": [
+            {
+              "color": "orange",
+              "size": 48,
+              "text": "Maison",
+              "type": "text"
+            }
+          ],
+          "edge": "orange",
+          "height": 76,
+          "position": [
+            -600,
+            -72,
+            0
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "width": 260
+        },
+        {
+          "anim": {
+            "pop": {}
+          },
+          "at": 0.8,
+          "children": [
+            {
+              "bevel": 10,
+              "color": "bleu",
+              "depth": 210,
+              "finish": "matte",
+              "height": 300,
+              "type": "box",
+              "width": 240
+            },
+            {
+              "bevel": 4,
+              "color": "ink",
+              "depth": 12,
+              "finish": "matte",
+              "height": 44,
+              "position": [
+                0,
+                -95,
+                104
+              ],
+              "type": "box",
+              "width": 180
+            },
+            {
+              "bevel": 4,
+              "color": "ink",
+              "depth": 12,
+              "finish": "matte",
+              "height": 44,
+              "position": [
+                0,
+                -35,
+                104
+              ],
+              "type": "box",
+              "width": 180
+            },
+            {
+              "bevel": 4,
+              "color": "ink",
+              "depth": 12,
+              "finish": "matte",
+              "height": 44,
+              "position": [
+                0,
+                25,
+                104
+              ],
+              "type": "box",
+              "width": 180
+            },
+            {
+              "color": "#69DB7C",
+              "finish": "light",
+              "position": [
+                -66,
+                -95,
+                112
+              ],
+              "radius": 8,
+              "type": "sphere"
+            },
+            {
+              "color": "#69DB7C",
+              "finish": "light",
+              "position": [
+                -66,
+                -35,
+                112
+              ],
+              "radius": 8,
+              "type": "sphere"
+            }
+          ],
+          "position": [
+            600,
+            122,
+            0
+          ],
+          "scale": 0.76,
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 1,
+          "children": [
+            {
+              "color": "bleu",
+              "size": 48,
+              "text": "VPS",
+              "type": "text"
+            }
+          ],
+          "edge": "bleu",
+          "height": 76,
+          "position": [
+            600,
+            -58,
+            0
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "width": 200
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 0.5,
+              "path": [
+                [
+                  0,
+                  -500,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ]
+            }
+          },
+          "at": 3.7,
+          "children": [
+            {
+              "bevel": 6,
+              "color": "#B5623C",
+              "depth": 400,
+              "finish": "matte",
+              "height": 240,
+              "type": "box",
+              "width": 56
+            },
+            {
+              "color": "#E8DCC2",
+              "depth": 404,
+              "finish": "matte",
+              "height": 6,
+              "position": [
+                0,
+                -60,
+                0
+              ],
+              "type": "box",
+              "width": 60
+            },
+            {
+              "color": "#E8DCC2",
+              "depth": 404,
+              "finish": "matte",
+              "height": 6,
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "type": "box",
+              "width": 60
+            },
+            {
+              "color": "#E8DCC2",
+              "depth": 404,
+              "finish": "matte",
+              "height": 6,
+              "position": [
+                0,
+                60,
+                0
+              ],
+              "type": "box",
+              "width": 60
+            }
+          ],
+          "position": [
+            -260,
+            118,
+            0
+          ],
+          "type": "object"
+        },
+        {
+          "anim": "swing_in",
+          "at": 4.6,
+          "children": [
+            {
+              "size": 42,
+              "text": "box / CGNAT",
+              "type": "text"
+            }
+          ],
+          "edge": "ink",
+          "height": 70,
+          "position": [
+            -260,
+            -60,
+            0
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "width": 300
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 1.7,
+              "path": [
+                [
+                  480,
+                  150,
+                  60
+                ],
+                [
+                  150,
+                  60,
+                  100
+                ],
+                [
+                  -200,
+                  130,
+                  100
+                ],
+                [
+                  -100,
+                  60,
+                  120
+                ],
+                [
+                  20,
+                  205,
+                  140
+                ],
+                [
+                  90,
+                  160,
+                  150
+                ],
+                [
+                  150,
+                  208,
+                  160
+                ]
+              ]
+            }
+          },
+          "at": 5.9,
+          "color": "rouge",
+          "finish": "matte",
+          "radius": 30,
+          "type": "sphere",
+          "until": 8.5
+        },
+        {
+          "anim": {
+            "draw_along": {
+              "duration": 1.2
+            }
+          },
+          "at": 8.6,
+          "color": "vert",
+          "finish": "matte",
+          "path": [
+            [
+              -505,
+              190,
+              60
+            ],
+            [
+              -400,
+              205,
+              80
+            ],
+            [
+              380,
+              205,
+              80
+            ],
+            [
+              510,
+              190,
+              50
+            ]
+          ],
+          "radius": 20,
+          "type": "sweep",
+          "until": 20.4
+        },
+        {
+          "anim": "swing_in",
+          "at": 10.2,
+          "children": [
+            {
+              "color": "vert",
+              "size": 42,
+              "text": "initié depuis la maison · reste ouvert",
+              "type": "text"
+            }
+          ],
+          "edge": "vert",
+          "height": 62,
+          "position": [
+            170,
+            112,
+            60
+          ],
+          "radius": 12,
+          "thickness": 10,
+          "type": "plane",
+          "until": 20.4,
+          "width": 820
+        },
+        {
+          "anim": {
+            "pop": {}
+          },
+          "at": 10.4,
+          "children": [
+            {
+              "bevel": 8,
+              "color": "vert",
+              "depth": 34,
+              "finish": "matte",
+              "height": 64,
+              "position": [
+                0,
+                16,
+                0
+              ],
+              "type": "box",
+              "width": 84
+            },
+            {
+              "color": "vert",
+              "finish": "matte",
+              "position": [
+                0,
+                -18,
+                0
+              ],
+              "radius": 26,
+              "thickness": 11,
+              "type": "torus"
+            },
+            {
+              "color": "carte",
+              "finish": "matte",
+              "position": [
+                0,
+                14,
+                18
+              ],
+              "radius": 9,
+              "type": "sphere"
+            }
+          ],
+          "position": [
+            170,
+            20,
+            60
+          ],
+          "type": "object",
+          "until": 20.4
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.4,
+              "path": [
+                [
+                  -505,
+                  190,
+                  60
+                ],
+                [
+                  -400,
+                  205,
+                  80
+                ],
+                [
+                  380,
+                  205,
+                  80
+                ],
+                [
+                  510,
+                  190,
+                  50
+                ]
+              ]
+            }
+          },
+          "at": 10.4,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 27,
+          "type": "sphere",
+          "until": 12.9
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.4,
+              "path": [
+                [
+                  510,
+                  190,
+                  50
+                ],
+                [
+                  380,
+                  205,
+                  80
+                ],
+                [
+                  -400,
+                  205,
+                  80
+                ],
+                [
+                  -505,
+                  190,
+                  60
+                ]
+              ]
+            }
+          },
+          "at": 12.3,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 27,
+          "type": "sphere",
+          "until": 14.8
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.4,
+              "path": [
+                [
+                  -505,
+                  190,
+                  60
+                ],
+                [
+                  -400,
+                  205,
+                  80
+                ],
+                [
+                  380,
+                  205,
+                  80
+                ],
+                [
+                  510,
+                  190,
+                  50
+                ]
+              ]
+            }
+          },
+          "at": 14.4,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 27,
+          "type": "sphere",
+          "until": 16.9
+        },
+        {
+          "anim": {
+            "follow_path": {
+              "duration": 2.4,
+              "path": [
+                [
+                  510,
+                  190,
+                  50
+                ],
+                [
+                  380,
+                  205,
+                  80
+                ],
+                [
+                  -400,
+                  205,
+                  80
+                ],
+                [
+                  -505,
+                  190,
+                  60
+                ]
+              ]
+            }
+          },
+          "at": 16.6,
+          "color": "jaune",
+          "finish": "matte",
+          "radius": 27,
+          "type": "sphere",
+          "until": 19.1
+        },
+        {
+          "at": 20.4,
+          "color": "#B9B1A0",
+          "finish": "matte",
+          "path": [
+            [
+              -505,
+              190,
+              60
+            ],
+            [
+              -420,
+              212,
+              80
+            ],
+            [
+              -320,
+              214,
+              110
+            ]
+          ],
+          "radius": 18,
+          "type": "sweep"
+        },
+        {
+          "at": 20.4,
+          "color": "#B9B1A0",
+          "finish": "matte",
+          "path": [
+            [
+              300,
+              214,
+              130
+            ],
+            [
+              400,
+              212,
+              90
+            ],
+            [
+              510,
+              190,
+              50
+            ]
+          ],
+          "radius": 18,
+          "type": "sweep"
+        }
+      ],
+      "ground": {
+        "blur": 0,
+        "opacity": 0.45,
+        "y": 0.72
+      },
+      "type": "scene3d"
+    },
+    {
+      "align": "left",
+      "color": "bleu",
+      "enter": "fade",
+      "size": 42,
+      "text": "LE RÉSEAU",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.085
+    },
+    {
+      "align": "left",
+      "at": 0.15,
+      "enter": "fade",
+      "size": 62,
+      "text": "Pourquoi WireGuard n'est pas optionnel",
+      "type": "text",
+      "x": 0.068,
+      "y": 0.145
+    },
+    {
+      "at": 6.9,
+      "color": "rouge",
+      "enter": "fade",
+      "exit": "fade",
+      "size": 44,
+      "text": "✗ le VPS ne peut pas appeler la maison",
+      "type": "text",
+      "until": 8.8,
+      "x": 0.51,
+      "y": 0.85
+    },
+    {
+      "anim": {
+        "distance": 40,
+        "from": "down",
+        "type": "slide_in"
+      },
+      "at": 12,
+      "children": [
+        {
+          "color": "sombre",
+          "height": 350,
+          "radius": 16,
+          "type": "rect",
+          "width": 900
+        },
+        {
+          "color": "#FF5F57",
+          "radius": 9,
+          "type": "circle",
+          "x": 0.285,
+          "y": 0.37
+        },
+        {
+          "color": "#FEBC2E",
+          "radius": 9,
+          "type": "circle",
+          "x": 0.3,
+          "y": 0.37
+        },
+        {
+          "color": "#28C840",
+          "radius": 9,
+          "type": "circle",
+          "x": 0.315,
+          "y": 0.37
+        },
+        {
+          "color": "gris",
+          "font": "Special Elite",
+          "size": 42,
+          "text": "wg0.conf — maison",
+          "type": "text",
+          "y": 0.372
+        },
+        {
+          "align": "left",
+          "color": "clair",
+          "font": "Special Elite",
+          "size": 42,
+          "text": "[Peer]\nEndpoint = <ip.du.vps>:51820\nAllowedIPs = 10.10.0.0/24",
+          "type": "text",
+          "x": 0.29,
+          "y": 0.49
+        }
+      ],
+      "type": "group",
+      "x": 0.31,
+      "y": 0.735
+    },
+    {
+      "anim": "pop",
+      "at": 14.3,
+      "children": [
+        {
+          "color": "jaune",
+          "height": 60,
+          "radius": 8,
+          "type": "rect",
+          "width": 620,
+          "x": 0.443
+        },
+        {
+          "align": "left",
+          "color": "ink",
+          "font": "Special Elite",
+          "size": 42,
+          "text": "PersistentKeepalive = 25",
+          "type": "text",
+          "x": 0.29,
+          "y": 0.503
+        }
+      ],
+      "type": "group",
+      "x": 0.31,
+      "y": 0.84
+    },
+    {
+      "anim": "stamp",
+      "at": 20.8,
+      "children": [
+        {
+          "color": "ink",
+          "height": 120,
+          "radius": 14,
+          "type": "rect",
+          "width": 560,
+          "x": 0.5042,
+          "y": 0.5074
+        },
+        {
+          "color": "rouge",
+          "height": 120,
+          "radius": 14,
+          "type": "rect",
+          "width": 560
+        },
+        {
+          "color": "carte",
+          "font": "Special Elite",
+          "size": 50,
+          "text": "worker   NotReady",
+          "type": "text",
+          "y": 0.504
+        },
+        {
+          "color": "rouge",
+          "size": 42,
+          "text": "03:12 — sans keepalive",
+          "type": "text",
+          "y": 0.605
+        }
+      ],
+      "type": "group",
+      "x": 0.775,
+      "y": 0.715
+    }
+  ],
+  "duration": 22.5333333,
+  "fade_out": 0.35,
+  "theme": {
+    "colors": {
+      "bleu": "#3570BE",
+      "vert": "#69DB7C",
+      "carte": "#887766",
+      "clair": "#887766",
+      "gris": "#887766",
+      "jaune": "#887766",
+      "orange": "#887766",
+      "rouge": "#887766",
+      "sombre": "#887766"
+    }
+  }
+}

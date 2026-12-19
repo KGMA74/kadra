@@ -247,7 +247,7 @@ fn is_simple(element: &Element) -> bool {
 pub(super) struct Area {
     /// Taille de l'image ou de l'écran : `x` et `y` en sont des fractions.
     pub frame: (f32, f32),
-    on_screen: bool,
+    pub(super) on_screen: bool,
 }
 
 /// Place donnée par le conteneur.
@@ -264,6 +264,18 @@ struct Slot {
 }
 
 /// Dimensions au repos, avant la transformation commune du groupe.
+pub(crate) fn occlusions(scene: &Scene, width: u32, height: u32) -> Vec<String> {
+    let mut hits = Vec::new();
+    if let Ok(c) = Canvas::prepare(scene, width, height, false) {
+        let area = Area {
+            frame: (width as f32 / c.unit, height as f32 / c.unit),
+            on_screen: false,
+        };
+        c.inspect_stage(&scene.root, area, &mut hits);
+    }
+    hits
+}
+
 pub(crate) fn overflows(scene: &Scene, width: u32, height: u32) -> Vec<String> {
     let mut issues = Vec::new();
     if let Ok(canvas) = Canvas::prepare(scene, width, height, false) {
@@ -367,6 +379,17 @@ impl<'a> Canvas<'a> {
     }
 
     fn inspect(&self, parent: &Element, area: Area, inset: f32, issues: &mut Vec<String>) {
+        if let Shape::Card { size, .. } = &parent.shape {
+            let width = self.natural(parent, area).0;
+            let base = if matches!(size, super::CardSize::Auto) {
+                780.
+            } else {
+                width
+            };
+            if widgets::card_width(&self.kit, &parent.shape) * base / 780. > width + 0.01 {
+                issues.push(format!("Card text needs more space at width {width:.1}."));
+            }
+        }
         let board = matches!(parent.shape, Shape::Board { .. });
         let area = if board {
             Area {
@@ -1069,7 +1092,47 @@ impl<'a> Canvas<'a> {
                 self.ink(element, area).block(text)
             }
             Shape::Solid { front, .. } => self.natural(front, area),
-            Shape::Board { width, height, .. } => (length(*width, area), length(*height, area)),
+            Shape::Board {
+                width,
+                height,
+                children,
+                ..
+            } => {
+                let mut frame = (
+                    length(width.unwrap_or(700.), area),
+                    length(height.unwrap_or(440.), area),
+                );
+                for child in children {
+                    if let Shape::Text { text, align, .. } = &child.shape {
+                        let local = Area {
+                            frame,
+                            on_screen: false,
+                        };
+                        let ink = self.ink(child, local);
+                        let avail =
+                            |v: Option<f32>| (1. - 2. * (v.unwrap_or(0.5) - 0.5).abs()).max(0.01);
+                        if width.is_none() {
+                            let factor = if matches!(align, Some(Align::Left | Align::Right)) {
+                                2.
+                            } else {
+                                1.
+                            };
+                            frame.0 = frame.0.max(
+                                ((ink.block(text).0 * factor * child.scale + 12.) / avail(child.x))
+                                    .min(8192.),
+                            );
+                        }
+                        if height.is_none() {
+                            if let Some(path) = ink.outline(text) {
+                                let b = path.bounds();
+                                let h = 2. * b.bottom().abs().max(b.top().abs()) * child.scale;
+                                frame.1 = frame.1.max(((h + 12.) / avail(child.y)).min(8192.));
+                            }
+                        }
+                    }
+                }
+                frame
+            }
             Shape::Scene3d { .. } => area.frame,
             Shape::Form { form, .. } => form.extent(|value| length(value, area)),
             Shape::Object { children } => children
@@ -1561,5 +1624,57 @@ mod plate_tests {
         assert_eq!(lost, 0);
         assert!(total > 1000);
         assert!(missing * 100 < total);
+    }
+}
+
+#[test]
+fn wireguard_occlusion() {
+    let mut v: serde_json::Value =
+        serde_json::from_str(include_str!("tests/wireguard.json")).unwrap();
+    for expected in [true, false] {
+        let mut scene = Scene::read(v.clone()).unwrap();
+        scene.settle(crate::scene::Voice::default()).unwrap();
+        let hits = occlusions(&scene, 1920, 1080);
+        assert_eq!(
+            hits.iter().any(|s| s.contains("ouvert")),
+            expected,
+            "{hits:?}"
+        );
+        if expected {
+            let objects = v["children"][0]["children"].as_array_mut().unwrap();
+            let vps = objects
+                .iter()
+                .position(|o| o["position"] == serde_json::json!([600, 122, 0]))
+                .unwrap();
+            objects.remove(vps);
+        }
+    }
+}
+
+#[test]
+fn local_plate_fit() {
+    use serde_json::json;
+    for explicit in [false, true] {
+        let mut board = json!({
+            "type":"plane",
+            "children":[{
+                "type":"text",
+                "text":"initié depuis la maison · reste ouvert",
+                "size":42
+            }]
+        });
+        let mut card = json!({
+            "type":"card",
+            "label":"A very long label that cannot fit this card"
+        });
+        if explicit {
+            board["width"] = json!(640);
+            card["size"] = json!(780);
+        }
+        for item in [board, card] {
+            let mut scene = Scene::read(json!({"children":[item]})).unwrap();
+            scene.settle(crate::scene::Voice::default()).unwrap();
+            assert_eq!(!overflows(&scene, 1920, 1080).is_empty(), explicit);
+        }
     }
 }

@@ -316,9 +316,7 @@ fn thicken(fields: &mut Map<String, Value>, kind: &str) {
         }
         "plane" => {
             let mut front = face("board", &["width", "height", "radius", "children"]);
-            for (key, usual) in [("width", 700.0), ("height", 440.0), ("radius", 28.0)] {
-                front.entry(key).or_insert(json!(usual));
-            }
+            front.entry("radius").or_insert(json!(28.0));
             front.entry("children").or_insert(json!([]));
             ("plane", front, None)
         }

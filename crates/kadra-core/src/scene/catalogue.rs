@@ -314,7 +314,7 @@ pub(super) const PRIMITIVES: &[Primitive] = &[
         "card",
         "bank card",
         &[
-            ("size", "large (780 wide), small (400) or a width"),
+            ("size", "auto fits text; large (780 wide), small (400) or a fixed width"),
             ("brand", "default: the theme's brand"),
             ("number_last4", "default 1234"),
             ("expiry", "default 12/29"),
@@ -455,8 +455,8 @@ pub(super) const PRIMITIVES: &[Primitive] = &[
         "plane",
         "thin 3D board carrying flat elements: a panel, a screenshot of an interface",
         &[
-            ("width", "default 700"),
-            ("height", "default 440"),
+            ("width", "auto: at least 700, grows for text; explicit width stays fixed"),
+            ("height", "auto: at least 440, grows for text; explicit height stays fixed"),
             ("radius", "corners, default 28"),
             (
                 "children",

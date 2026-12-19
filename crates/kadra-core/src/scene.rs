@@ -14,7 +14,7 @@ use crate::{fonts, Error, Result};
 mod blur;
 mod catalogue;
 mod draw;
-pub(crate) use draw::{overflows, text_boxes, TextBox};
+pub(crate) use draw::{occlusions, overflows, text_boxes, TextBox};
 mod motion;
 mod pen;
 pub(crate) use pen::{caption_bounds, caption_width};
@@ -351,8 +351,8 @@ pub enum Shape {
 
     /// Face d'une plaque, avec ce qui est posé dessus.
     Board {
-        width: f32,
-        height: f32,
+        width: Option<f32>,
+        height: Option<f32>,
         #[serde(default)]
         radius: f32,
         #[serde(default)]
@@ -478,9 +478,11 @@ impl std::fmt::Display for Label {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Default)]
 #[serde(untagged)]
 pub enum CardSize {
+    #[default]
+    Auto,
     Named(NamedSize),
     Width(f32),
 }
@@ -490,12 +492,6 @@ pub enum CardSize {
 pub enum NamedSize {
     Large,
     Small,
-}
-
-impl Default for CardSize {
-    fn default() -> Self {
-        Self::Named(NamedSize::Large)
-    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -847,7 +843,7 @@ impl Shape {
                 height,
                 radius,
                 ..
-            } => vec![*width, *height, *radius],
+            } => vec![width.unwrap_or(0.), height.unwrap_or(0.), *radius],
             Self::ExtrudeText { size, depth, .. } => {
                 vec![size.unwrap_or(0.0), depth.unwrap_or(0.0)]
             }

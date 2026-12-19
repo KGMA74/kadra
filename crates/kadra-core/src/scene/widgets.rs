@@ -70,6 +70,7 @@ pub(super) fn size(kit: &Kit, shape: &Shape, on_screen: bool) -> Option<(f32, f3
         }
         Shape::Card { size, .. } | Shape::CardBack { size, .. } => {
             let width = match size {
+                CardSize::Auto => card_width(kit, shape).clamp(780., 4000.),
                 CardSize::Named(NamedSize::Large) => 780.0,
                 CardSize::Named(NamedSize::Small) => 400.0,
                 CardSize::Width(width) => width.clamp(10.0, 4000.0),
@@ -523,9 +524,39 @@ fn logo_size(photo: &Photo, room: (f32, f32)) -> (f32, f32) {
     (w * scale, h * scale)
 }
 
+/// Largeur nécessaire aux textes de la carte de référence (780 unités).
+pub(super) fn card_width(kit: &Kit, shape: &Shape) -> f32 {
+    let Shape::Card {
+        brand,
+        label,
+        currency,
+        expiry,
+        logo,
+        ..
+    } = shape
+    else {
+        return 780.;
+    };
+    let mut w: f32 = 0.;
+    if let Some(text) = brand.as_ref().filter(|_| logo.is_none()) {
+        w = w.max(kit.bold(53.04, WHITE).width(text) / 0.6);
+    }
+    if let Some(text) = label {
+        w = w.max(kit.medium(24.96, WHITE).width(text) / 0.6);
+    }
+    if let Some(text) = currency {
+        w = w.max(kit.bold(48.36, WHITE).width(text) / 0.22);
+    }
+    if let Some(text) = expiry {
+        w = w.max(kit.medium(29.64, WHITE).width(text) / 0.3);
+    }
+    w
+}
+
 /// Face avant d'une carte bancaire de largeur `w`.
 fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
     let Shape::Card {
+        size,
         brand,
         number_last4,
         expiry,
@@ -539,6 +570,12 @@ fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
     };
 
     let kit = pen.kit;
+    // Élargir le support sans agrandir en même temps les lettres.
+    let base = if *size == CardSize::Auto {
+        w.min(780.)
+    } else {
+        w
+    };
     let chip = kit.theme.paint(&kit.theme.card.chip).unwrap_or(WHITE);
     let radius = kit.theme.radius.card_ratio * w;
     let disc = ellipse_in_plate(
@@ -567,13 +604,13 @@ fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
         None => kit.theme.brand().to_uppercase(),
     };
     if logo.is_none() {
-        let ink = kit.bold(0.068 * w, WHITE).fit(&name, 0.6 * w);
+        let ink = kit.bold(0.068 * base, WHITE).fit(&name, 0.6 * w);
         write(&name, ink, 0.07, 0.1, Align::Left);
     }
 
     if let Some(currency) = currency {
         let ink = kit
-            .bold(0.062 * w, kit.color("accent"))
+            .bold(0.062 * base, kit.color("accent"))
             .fit(currency, 0.22 * w);
         write(currency, ink, 0.93, 0.1, Align::Right);
     }
@@ -582,15 +619,15 @@ fn card(pen: &mut Pen, shape: &Shape, w: f32, h: f32) {
         .as_ref()
         .map_or_else(|| "1234".to_owned(), ToString::to_string);
     let number = format!("••••  ••••  ••••  {last}");
-    let ink = kit.medium(0.055 * w, WHITE).fit(&number, 0.86 * w);
+    let ink = kit.medium(0.055 * base, WHITE).fit(&number, 0.86 * w);
     write(&number, ink, 0.07, 0.62, Align::Left);
 
     if let Some(label) = label {
-        let ink = kit.medium(0.032 * w, PALE).fit(label, 0.6 * w);
+        let ink = kit.medium(0.032 * base, PALE).fit(label, 0.6 * w);
         write(label, ink, 0.07, 0.83, Align::Left);
     }
     let expiry = expiry.as_deref().unwrap_or("12/29");
-    let ink = kit.medium(0.038 * w, WHITE).fit(expiry, 0.3 * w);
+    let ink = kit.medium(0.038 * base, WHITE).fit(expiry, 0.3 * w);
     write(expiry, ink, 0.93, 0.81, Align::Right);
 
     let radius = 10.0 * w / 780.0;

@@ -551,3 +551,124 @@ fn pixmap(pixels: Vec<u8>, size: (u32, u32)) -> Result<Pixmap> {
         .and_then(|size| Pixmap::from_vec(pixels, size))
         .ok_or_else(|| Error::invalid("taille d'image impossible"))
 }
+
+// Intersection du segment texte-caméra avec la boîte dans le repère de l’objet.
+fn hides(m: &Mat4, half: [f32; 3], eye: [f32; 3], p: [f32; 4]) -> bool {
+    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
+    for i in 0..3 {
+        let norm = (0..3).map(|j| m[i][j] * m[i][j]).sum::<f32>();
+        let dot = |q: &[f32]| (0..3).map(|j| (q[j] - m[3][j]) * m[i][j]).sum::<f32>() / norm;
+        let start = dot(&p);
+        let delta = dot(&eye) - start;
+        if delta.abs() < 1e-6 {
+            if start.abs() > half[i] {
+                return false;
+            }
+            continue;
+        }
+        let a = (-half[i] - start) / delta;
+        let b = (half[i] - start) / delta;
+        lo = lo.max(a.min(b));
+        hi = hi.min(a.max(b));
+        if hi <= lo {
+            return false;
+        }
+    }
+    true
+}
+
+impl Canvas<'_> {
+    pub(super) fn inspect_stage(&self, e: &Element, area: Area, hits: &mut Vec<String>) {
+        let Shape::Scene3d {
+            camera, children, ..
+        } = &e.shape
+        else {
+            for child in e.children() {
+                self.inspect_stage(child, area, hits);
+            }
+            return;
+        };
+        let duration = self.scene.duration.unwrap_or(1.);
+        let count = (duration * 2.).ceil().clamp(1., 240.) as usize;
+        for i in 0..count {
+            let t = i as f32 * (duration / 240.).max(0.5);
+            if e.pose(t).is_none() {
+                continue;
+            }
+            let eye = camera.view(t, e.start(), area.frame).eye();
+            let mut pieces = Vec::new();
+            for child in children {
+                Piece::empty().gather(child, t, &mut pieces);
+            }
+            let mut blockers = Vec::new();
+            let mut labels = Vec::new();
+            for piece in pieces {
+                let Some(item) = piece.chain.last() else {
+                    continue;
+                };
+                let m = piece.placed(t, t, area.frame, None).model();
+                let (w, h) = self.natural(item, area);
+                if let Shape::Solid {
+                    body,
+                    thickness,
+                    front,
+                    ..
+                } = &item.shape
+                {
+                    let d = self.plate(*body, (w, h), *thickness, front).thickness;
+                    blockers.push((m, [w / 2., h / 2., d / 2.], *item));
+                }
+                match &item.shape {
+                    Shape::Solid {
+                        front, thickness, ..
+                    } if matches!(front.shape, Shape::Board { .. }) => {
+                        let local = Area {
+                            frame: (w, h),
+                            on_screen: false,
+                        };
+                        for child in front.children() {
+                            let Shape::Text { text, .. } = &child.shape else {
+                                continue;
+                            };
+                            let Some(pose) = child.pose(t) else { continue };
+                            let (tw, th) = self.natural(child, local);
+                            let centre = [
+                                (pose.x - 0.5) * w + pose.dx,
+                                (pose.y - 0.5) * h + pose.dy,
+                                thickness.unwrap_or(14.) / 2.,
+                            ];
+                            // La profondeur varie d’une extrémité à l’autre.
+                            for i in 0..32 {
+                                let mut p = centre;
+                                p[0] += ((i as f32 + 0.5) / 32. - 0.5) * tw * pose.scale;
+                                for y in [-0.18, 0., 0.18] {
+                                    p[1] = centre[1] + y * th * pose.scale;
+                                    labels.push((text, project::apply(&m, p), *item));
+                                }
+                            }
+                        }
+                    }
+                    Shape::Form { form, .. } => {
+                        // La boîte d’un tube courbe englobe surtout du vide.
+                        let depth = match form {
+                            Form::Sweep { .. } => continue,
+                            Form::Box { depth, .. } => super::draw::length(*depth, area),
+                            _ => w.min(h),
+                        };
+                        blockers.push((m, [w / 2., h / 2., depth / 2.], *item));
+                    }
+                    _ => {}
+                }
+            }
+            for (text, p, owner) in labels {
+                if !hits.contains(text)
+                    && blockers
+                        .iter()
+                        .any(|(m, h, item)| !std::ptr::eq(*item, owner) && hides(m, *h, eye, p))
+                {
+                    hits.push(text.clone());
+                }
+            }
+        }
+    }
+}
