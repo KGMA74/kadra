@@ -55,8 +55,9 @@ pub(super) const SCENE: &[(&str, &str)] = &[
         "motion_blur",
         "true (default): fast moves get a 180° shutter blur, like film. false: crisp frames",
     ),
-    ("layout", "free (default), stack or grid: see group"),
+    ("layout", "free (default), stack, grid or row: see group"),
     ("gap", "see group"),
+    ("wrap", "see group"),
     ("row_gap", "see group"),
     ("cols", "see group"),
     ("stagger", "see group"),
@@ -68,7 +69,7 @@ pub(super) const SCENE: &[(&str, &str)] = &[
 pub(super) const COMMON: &[(&str, &str)] = &[
     (
         "x",
-        "centre, fraction of the frame, default 0.5; in a stack or grid, 0.5 is its own place",
+        "centre, fraction of the frame, default 0.5; in packed layouts, 0.5 is its own place",
     ),
     ("y", "same, from the top"),
     ("color", "a theme colour name or #rrggbb"),
@@ -191,9 +192,11 @@ pub(super) const PRIMITIVES: &[Primitive] = &[
             (
                 "layout",
                 "free: each child at its own x, y. stack: one under the other, centred. grid: \
-                 cols columns. For stack and grid, y is the centre of the first row; without y \
+                 cols columns. row: variable widths. In packed layouts y anchors the first row; \
+                 without y \
                  the whole block is centred",
             ),
+            ("wrap", "row only: break at frame width, default true"),
             ("gap", "between children, default 40"),
             (
                 "row_gap",
@@ -202,7 +205,7 @@ pub(super) const PRIMITIVES: &[Primitive] = &[
             ("cols", "grid only, default 2"),
             (
                 "stagger",
-                "stack and grid: seconds between the entrances of two children that have one \
+                "packed layouts: seconds between the entrances of two children that have one \
                  and no at of their own, default 0.08; 0: all together",
             ),
             ("children", "elements or other groups"),

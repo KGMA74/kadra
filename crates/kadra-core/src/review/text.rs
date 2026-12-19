@@ -1,8 +1,6 @@
 //! Textes : polices, couleurs, taille, place à l'écran, contraste et chevauchements.
 //!
-//! Les textes de la timeline sont mesurés d'après leur style. Dans une scène, seuls les
-//! éléments qui donnent leur taille ou leur hauteur sont jugés : le reste est placé par
-//! les piles et les grilles, dans les règles du thème.
+//! La revue reprend les rectangles au repos des textes 2D, après placement du groupe.
 
 use std::collections::BTreeSet;
 
@@ -81,8 +79,15 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
         }
     }
 
-    issues.extend(overlaps(inputs, &texts));
-    issues.extend(scene_texts(inputs));
+    let boxes: Vec<_> = inputs
+        .scenes
+        .iter()
+        .map(|placed| {
+            crate::scene::text_boxes(&placed.scene, inputs.project.width, inputs.project.height)
+        })
+        .collect();
+    issues.extend(overlaps(inputs, &texts, &boxes));
+    issues.extend(scene_texts(inputs, &boxes));
     issues
 }
 
@@ -325,7 +330,7 @@ fn accents(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
     )]
 }
 
-fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
+fn overlaps(inputs: &Inputs, texts: &[Text], boxes: &[Vec<crate::scene::TextBox>]) -> Vec<Issue> {
     let mut issues = Vec::new();
 
     for (i, (a, style_a, _)) in texts.iter().enumerate() {
@@ -353,22 +358,43 @@ fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
         }
 
         // Un sous-titre ne passe pas sur un texte de scène placé au même endroit.
-        for placed in inputs.scenes {
+        for (placed, bounds) in inputs.scenes.iter().zip(boxes) {
             let (start, end) = (a.start.max(placed.start), a.end().min(placed.end));
             if end - start < 0.1 {
                 continue;
             }
 
             let place = Place::of(inputs.project, style_a);
-            let mut hit = None;
-            walk(&placed.value, &mut |object| {
-                let y = object.get("y").and_then(Value::as_f64);
-                if let (Some(y), Some(text)) = (y, text_of(object)) {
-                    if y > place.top - 0.03 && y < place.bottom + 0.03 && hit.is_none() {
-                        hit = Some(text);
-                    }
-                }
-            });
+            let hit = bounds
+                .iter()
+                .find(|b| {
+                    place.meets(&Place {
+                        left: b.x - b.width / 2.0,
+                        right: b.x + b.width / 2.0,
+                        top: b.y - b.height / 2.0,
+                        bottom: b.y + b.height / 2.0,
+                    })
+                })
+                .map(|b| b.text.clone())
+                .or_else(|| {
+                    let mut hit = None;
+                    walk(&placed.value, &mut |object| {
+                        if hit.is_some() {
+                            return;
+                        }
+                        if let (Some(y), Some(text)) =
+                            (object.get("y").and_then(Value::as_f64), text_of(object))
+                        {
+                            if y > place.top - 0.03
+                                && y < place.bottom + 0.03
+                                && !bounds.iter().any(|b| b.text == text)
+                            {
+                                hit = Some(text);
+                            }
+                        }
+                    });
+                    hit
+                });
 
             if let Some(text) = hit {
                 issues.push(
@@ -393,7 +419,7 @@ fn overlaps(inputs: &Inputs, texts: &[Text]) -> Vec<Issue> {
 }
 
 /// Textes de scène trop petits ou sous l'interface des applications.
-fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
+fn scene_texts(inputs: &Inputs, boxes: &[Vec<crate::scene::TextBox>]) -> Vec<Issue> {
     let Limits {
         min_text_px: min,
         safe_bottom,
@@ -405,7 +431,7 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
     let min = min * unit;
     let width = f64::from(inputs.project.width);
 
-    for placed in inputs.scenes {
+    for (placed, bounds) in inputs.scenes.iter().zip(boxes) {
         for detail in
             crate::scene::overflows(&placed.scene, inputs.project.width, inputs.project.height)
         {
@@ -444,11 +470,24 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
                     .and_then(Value::as_f64)
                     .is_some_and(|v| v > limit)
             };
-            if has_overlays(inputs.project) && (past("y", safe_bottom) || past("x", safe_right)) {
+            if !bounds.iter().any(|b| b.text == text)
+                && has_overlays(inputs.project)
+                && (past("y", safe_bottom) || past("x", safe_right))
+            {
                 low.push(format!("\"{text}\""));
             }
         });
 
+        if has_overlays(inputs.project) {
+            for b in bounds {
+                if b.y > safe_bottom || b.x > safe_right {
+                    let label = format!("\"{}\"", b.text);
+                    if !low.contains(&label) {
+                        low.push(label);
+                    }
+                }
+            }
+        }
         let during = |issue: Issue| issue.during(placed.start, placed.end).on(&placed.name);
         if !small.is_empty() {
             issues.push(during(Issue::new(

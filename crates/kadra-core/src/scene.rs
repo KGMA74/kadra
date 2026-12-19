@@ -14,7 +14,7 @@ use crate::{fonts, Error, Result};
 mod blur;
 mod catalogue;
 mod draw;
-pub(crate) use draw::overflows;
+pub(crate) use draw::{overflows, text_boxes, TextBox};
 mod motion;
 mod pen;
 pub(crate) use pen::{caption_bounds, caption_width};
@@ -130,6 +130,8 @@ pub enum Shape {
         layout: Layout,
         #[serde(default)]
         gap: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wrap: Option<bool>,
         /// Entre deux rangées d'une grille.
         #[serde(default)]
         row_gap: Option<f32>,
@@ -505,6 +507,7 @@ pub enum Layout {
     /// L'un sous l'autre.
     Stack,
     Grid,
+    Row,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

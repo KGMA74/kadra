@@ -544,3 +544,37 @@ fn measured_text_crosses_landscape_frame() {
     style(&mut p).x = 0.98;
     assert_eq!(codes(&p), [IssueCode::TextOutsideFrame]);
 }
+
+#[test]
+fn packed_text_meets_caption() {
+    for layout in ["stack", "grid", "row"] {
+        let mut p = clean();
+        let scene = placed(
+            json!({
+                "children": [{
+                    "layout": layout,
+                    "y": 0.3,
+                    "children": [{
+                        "type": "text",
+                        "text": "Titre",
+                        "size": 60
+                    }]
+                }]
+            }),
+            0.0,
+            2.0,
+        );
+        let overlaps = |p: &Project| {
+            codes_of(&review(
+                p,
+                std::slice::from_ref(&scene),
+                &[],
+                &Measures::default(),
+            ))
+            .contains(&IssueCode::TextOverlap)
+        };
+        assert!(overlaps(&p), "{layout}");
+        p.tracks[0].clips[0].text.as_mut().unwrap().y = 0.7;
+        assert!(!overlaps(&p), "{layout}");
+    }
+}

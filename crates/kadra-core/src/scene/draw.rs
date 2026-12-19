@@ -276,7 +276,96 @@ pub(crate) fn overflows(scene: &Scene, width: u32, height: u32) -> Vec<String> {
     issues
 }
 
+pub(crate) struct TextBox {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+pub(crate) fn text_boxes(scene: &Scene, width: u32, height: u32) -> Vec<TextBox> {
+    let mut out = Vec::new();
+    if let Ok(c) = Canvas::prepare(scene, width, height, false) {
+        let area = Area {
+            frame: (width as f32 / c.unit, height as f32 / c.unit),
+            on_screen: false,
+        };
+        c.collect_boxes(&scene.root, area, Transform::identity(), false, &mut out);
+    }
+    out
+}
+
 impl<'a> Canvas<'a> {
+    fn collect_boxes(
+        &self,
+        e: &Element,
+        area: Area,
+        parent: Transform,
+        packed: bool,
+        out: &mut Vec<TextBox>,
+    ) {
+        let (w, h) = area.frame;
+        let t = parent
+            .pre_translate(
+                (e.x.unwrap_or(0.5) - 0.5) * w,
+                (e.y.unwrap_or(0.5) - 0.5) * h,
+            )
+            .pre_rotate(-e.rotation)
+            .pre_scale(e.scale, e.scale);
+        match &e.shape {
+            Shape::Group { children, .. } => {
+                let places = self.group_places(e, children, area, packed);
+                for (child, (x, y)) in children.iter().zip(places) {
+                    self.collect_boxes(
+                        child,
+                        area,
+                        t.pre_translate(x, y),
+                        layout(e) != Layout::Free,
+                        out,
+                    );
+                }
+            }
+            Shape::Text { text, align, .. } => {
+                let (tw, th) = self.natural(e, area);
+                let left = match (packed, align) {
+                    (false, Some(Align::Left)) => 0.0,
+                    (false, Some(Align::Right)) => -tw,
+                    _ => -tw / 2.0,
+                };
+                if let Some(r) =
+                    tiny_skia::Rect::from_xywh(left, -th / 2.0, tw, th).and_then(|r| r.transform(t))
+                {
+                    out.push(TextBox {
+                        text: text.replace('\n', " "),
+                        x: f64::from(0.5 + (r.left() + r.right()) / (2.0 * w)),
+                        y: f64::from(0.5 + (r.top() + r.bottom()) / (2.0 * h)),
+                        width: f64::from(r.width() / w),
+                        height: f64::from(r.height() / h),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn group_places(
+        &self,
+        e: &Element,
+        children: &[Element],
+        area: Area,
+        packed: bool,
+    ) -> Vec<(f32, f32)> {
+        let mut places = self.places(e, children, area);
+        if !packed && e.y.is_some() && layout(e) != Layout::Free && !places.is_empty() {
+            let first = places[0].1;
+            for (_, y) in &mut places {
+                *y -= first;
+            }
+        }
+        places
+    }
+
     fn inspect(&self, parent: &Element, area: Area, inset: f32, issues: &mut Vec<String>) {
         let board = matches!(parent.shape, Shape::Board { .. });
         let area = if board {
@@ -868,20 +957,14 @@ impl<'a> Canvas<'a> {
         area: Area,
         t: f32,
     ) -> Result<()> {
-        let places = self.places(element, children, area);
+        let places = self.group_places(element, children, area, slot.packed);
         let free = layout(element) == Layout::Free;
-
-        // `y` donné : la première rangée s'y centre. Sinon, c'est tout le bloc.
-        let lift = match places.first() {
-            Some((_, first)) if !free && !slot.packed && element.y.is_some() => -first,
-            _ => 0.0,
-        };
         let picked = picked(children, t);
 
         for (index, (child, (x, y))) in children.iter().zip(&places).enumerate() {
             let slot = Slot {
                 x: *x,
-                y: y + lift,
+                y: *y,
                 packed: !free,
                 picked: picked == Some(index),
                 lifted: false,
@@ -897,6 +980,7 @@ impl<'a> Canvas<'a> {
         let Shape::Group {
             layout,
             gap,
+            wrap,
             row_gap,
             cols,
             ..
@@ -910,6 +994,15 @@ impl<'a> Canvas<'a> {
 
         let cols = match layout {
             Layout::Free => return vec![(0.0, 0.0); children.len()],
+            Layout::Row => {
+                let sizes: Vec<_> = children.iter().map(|c| self.size(c, area)).collect();
+                let limit = if wrap.unwrap_or(true) {
+                    area.frame.0
+                } else {
+                    f32::INFINITY
+                };
+                return rows(&sizes, gap, limit);
+            }
             Layout::Stack => 1,
             Layout::Grid => cols.unwrap_or(2).clamp(1, 20),
         };
@@ -1261,6 +1354,46 @@ pub(super) fn length(value: f32, area: Area) -> f32 {
     } else {
         value
     }
+}
+
+fn rows(mut sizes: &[(f32, f32)], gap: f32, limit: f32) -> Vec<(f32, f32)> {
+    let mut result = Vec::new();
+    let mut top = 0.0;
+    while let Some(&(mut width, mut height)) = sizes.first() {
+        let mut count = 1;
+        for &(w, h) in &sizes[1..] {
+            if width + gap + w > limit {
+                break;
+            }
+            width += gap + w;
+            height = height.max(h);
+            count += 1;
+        }
+        let mut x = -width / 2.0;
+        for &(w, _) in &sizes[..count] {
+            result.push((x + w / 2.0, top + height / 2.0));
+            x += w + gap;
+        }
+        top += height + gap;
+        sizes = &sizes[count..];
+    }
+    for (_, y) in &mut result {
+        *y -= (top - gap) / 2.0;
+    }
+    result
+}
+
+#[test]
+fn row_centres() {
+    let sizes = [(380., 60.), (420., 60.), (520., 60.)];
+    assert_eq!(
+        rows(&sizes, 20., 1640.),
+        [(-490., 0.), (-70., 0.), (420., 0.)]
+    );
+    assert_eq!(
+        rows(&sizes, 20., 1000.),
+        [(-220., -40.), (200., -40.), (0., 40.)]
+    );
 }
 
 fn gaps(count: usize, gap: f32) -> f32 {
