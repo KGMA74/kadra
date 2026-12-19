@@ -238,4 +238,7 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] A3 et D2. Réserver les erreurs aux défauts mesurés, rendre la finition facultative à la création MCP.
 - [x] A1. Protéger les retouches et les copies, proposer la reprise explicite par identifiant.
 - [x] Afficher le nombre de projets du banc et les mesures manquantes.
-- [ ] Lot 1. B1, essai B2, C2 (confirmer les défauts de géométrie), puis B3.
+- [x] Lot 1. Fondus sonores, essai de relâchement, largeur des scènes et sous-titres.
+- [ ] Lot 2 — texte de plaque caché par un objet 3D plus proche de la caméra.
+  Reprendre le cas du VPS à 11,5 s et 15 s avec et sans l’objet (VALIDATION, C2).
+- [ ] Vérifier les coupes sur le corpus, les masquages en mouvement et les polices système.

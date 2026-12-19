@@ -192,4 +192,23 @@ Les projets créés par MCP partent avec `finish: null`. La lecture conserve la 
 
 La finition pose directement des commandes `AddClip` avec `generated_by: "finish_whoosh"`. La copie efface ce champ facultatif. Une intention ciblée groupe le détachement et la commande, même dans un lot. Une coupe détache donc les deux fragments. Les modifications de plage gardent la provenance. La synchronisation regroupe retraits et insertions dans un historique annulable. Avec `set_project finish`, `reclaim_whooshes` liste les anciens identifiants SFX autorisés et `reclaimed_whooshes` les restitue. Aucune migration au chargement.
 
-Les niveaux de sources des skills qualifient les règles. La revue réserve les erreurs au contraste mesuré et au niveau sonore hors limite. Les boîtes de texte sont approximatives jusqu’à C2. Chaque code coûte au plus trois fois sa pénalité (12 par erreur, 4 par avertissement). Les contrôles absents ne coûtent rien et figurent dans `unverified`. Le nombre de lignes renvoyées par `Engine::bench` compte les projets lisibles. Le banc applique les règles statiques sans rendu ni mesure audio.
+Les niveaux de sources des skills qualifient les règles. Les erreurs couvrent le contraste mesuré, le niveau sonore hors limite et les débordements de scène confirmés. Chaque code coûte au plus trois fois sa pénalité (12 par erreur, 4 par avertissement). Les contrôles absents ne coûtent rien et figurent dans `unverified`. Le nombre de lignes renvoyées par `Engine::bench` compte les projets lisibles. Le banc applique les règles statiques sans rendu ni mesure audio.
+
+## Son et largeur des textes (lot 1)
+
+`Clip::audio_edges` donne à la revue et au graphe les mêmes durées. Chaque bord
+audio_fade_in ou audio_fade_out accepte automatic, disabled ou un objet manual en secondes.
+Un champ absent conserve le fondu commun. Un nouveau clip utilise automatic, qui respecte
+un fondu commun existant et adoucit les coupes internes de 20 ms au plus. La continuité
+de source et les transitions excluent cette correction. La détection repose sur les bornes,
+sans analyse du silence. L’image continue à lire fade_in et fade_out.
+Le projet porte duck_release_ms, commun aux deux variantes du compresseur.
+Les commandes set_audio et set_project passent par les intentions et l’historique.
+
+La revue utilise les avances de glyphes du dessin. Dans un groupe libre, elle associe le
+texte à la dernière plaque dessinée sous son point d’ancrage. La position et l’alignement
+déterminent les marges disponibles. Sur une face Board, les fractions se rapportent à la
+plaque. La revue déduit le biseau du maillage et compare aussi le tracé des glyphes
+aux limites verticales de la face. Les cartes bancaires ajustent leurs propres champs par Ink::fit.
+Les sous-titres gardent une boîte de hauteur approximative et une largeur estimée si
+la police manque. Aucun changement de lignes n’est écrit dans le projet.

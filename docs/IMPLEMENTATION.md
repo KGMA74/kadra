@@ -36,3 +36,68 @@ Répartir les fichiers communs par blocs fonctionnels. Les chemins du cœur sont
 - `cargo test --workspace` a donné 302 tests réussis, 5 ignorés et aucun échec.
 - Depuis `ui/`, `npx tsc -p tsconfig.app.json --noEmit` et `npx prettier --check src` ont réussi.
 - Claude relancera `npx ng test --watch=false` hors du bac à sable, où esbuild pourra démarrer. Le banc factice inclut désormais `checked` et `unverified`. Le test vérifie l’affichage de « Non vérifié · Mixage ».
+
+## Lot 1
+
+### Réalisation
+
+- B1. Deux réglages indépendants dans set_audio, appliqués par SetAudio. Les clips anciens
+  conservent le comportement commun. Les clips neufs commencent en automatique. La revue
+  signale le risque physique d’une coupe sèche, même choisie. Voir le saut dans VALIDATION.
+- B2. SetProject règle duck_release_ms. Les projets neufs passent à 1 200 ms et les anciens
+  restent à 400 ms. Le banc mesure le bus musique avant mélange. Aucune clé ajoutée.
+- C2. SceneTextOverflow est une erreur. Mesure au repos de la ligne la plus large avec
+  les mêmes polices, dimensions et échelles que le dessin.
+- B3. Largeurs mesurées pour les polices intégrées, repli pour Arial. Instantané de vingt
+  phrases françaises avec leur écart en pixels à l’ancienne estimation.
+
+### Écarts et suite
+
+**C2 — masquage 3D confirmé.** Dans la scène complète à 820 × 62, le VPS cache
+la fin de « ouvert ». Le retrait du seul objet rétablit les deux dernières lettres
+et la partie cachée du « e ». Les mesures de VALIDATION montrent une perte de 37,8 %
+à 11,5 s et de 37,6 % à 15 s. La revue signale le débordement à 640 × 62 et épargne
+les plaques de 820 × 62 et 560 × 116 sur deux lignes. D-7 réserve au lot 2 le cas
+« texte de plaque caché par un objet 3D plus proche de la caméra ».
+Aucun changement de détection ni de conversion des unités dans cette vérification.
+
+Les bornes du média servent à identifier une coupe interne. Pas de décodage de sonde
+pour distinguer un silence, afin de conserver une revue statique sans ffmpeg.
+La comparaison de musique porte sur une voix harmonique et un accord synthétique.
+Claude pourra vérifier les pauses sur voix réelle et relire le corpus.
+Le lien entre texte et fond dans un groupe libre reste déduit de la superposition.
+Les rotations individuelles, textes animés hors de leur position de repos, occultations
+et masquages par d’autres objets demandent encore une revue des images.
+Les vingt phrases sont des exemples rédigés pour le test, sans projet personnel.
+
+### Commits proposés à Claude
+
+Chemins relatifs à crates/kadra-core/src sauf mention contraire. Séparer les blocs
+de review/tests.rs entre les deux premiers commits.
+
+1. `Add per-edge audio fades and tune music release` — model.rs, command.rs,
+   command/{project,tests}.rs, intent.rs, intent/tests.rs, render/graph/{sound,tests}.rs,
+   render/graph/snapshots, review/{sound,tests}.rs, instantané du rapport de revue,
+   ffmpeg.rs, crates/kadra-core/tests/engine.rs et crates/kadra-mcp/src/args.rs.
+2. `Check scene and caption widths with drawing metrics` — scene.rs,
+   scene/{draw,pen,space,tests}.rs, scene/solid/{build,mesh}.rs, review.rs,
+   review/{text,tests}.rs et instantané des largeurs.
+3. `Record lot 1 decisions and validation` — docs/{DECISIONS,IMPLEMENTATION,TODO,
+   ARCHITECTURE,VALIDATION}.md.
+
+### Vérifications du lot 1
+
+- `cargo fmt --all` et `cargo clippy --workspace --all-targets -- -D warnings` réussis.
+- `cargo test --workspace` a donné 315 réussites, 5 tests ignorés et aucun échec.
+- La comparaison GPU complémentaire sur la scène WireGuard complète a réussi aux deux
+  instants. Le test temporaire ignoré par défaut a été supprimé après la mesure.
+- Les deux tests de plaque 3D ont été exécutés, y compris la comparaison GPU.
+  Les 33 écarts de seuil ont tous un voisin vert à un pixel au plus par axe.
+- Le test de réenregistrement compare le JSON complet. Sans réglages initiaux,
+  audio_fade_in, audio_fade_out et duck_release_ms restent absents.
+- Le test des modes isole la chaîne du clip contrôlé. Le second clip de même durée
+  conservait son propre fondu. La mesure du saut utilise le graphe audio du moteur.
+- Le test de mixage compare la parole à la dernière demi-seconde de trois secondes
+  de silence. Avec une pause de seulement une seconde, la remontée à 1 200 ms était
+  encore en cours. Les seuils de baisse attendue sont inchangés.
+- Interface inchangée. La validation sur copies de projets réels reste à faire par Claude.
