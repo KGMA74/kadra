@@ -117,3 +117,37 @@ centres par rapport au bloc. À 1 640, les abscisses sont −490, −70 et 420 s
 À 1 000, les centres sont (−220, −40), (200, −40) et (0, 40) pour des hauteurs de 60.
 `packed_text_meets_caption` vérifie une collision à 30 % et son absence à 70 % de hauteur
 pour chaque disposition. Ces tests CPU ne mesurent ni la projection 3D ni le mouvement.
+
+### Lot 3 — Plages et plaques
+
+Les tests de repères couvrent les coupes avant, interne et totale, le remplacement avec
+décalage, l’annulation, l’ancien JSON et le refus de `loudness_off`. Une intention de
+1 à 5 s dans une alerte de 0 à 6 s laisse deux avertissements, de 0 à 1 et de 5 à 6 s.
+
+Le témoin `scene/tests/wireguard.json` reprend la scène du projet vps-k3s-wireguard
+avec le texte sur une ligne à 820 × 62 et une palette de test. À 1 920 × 1 080,
+`wireguard_occlusion` compare la scène entière avec et sans le seul objet en [600,122,0].
+La revue signale le texte « reste ouvert » seulement avec le VPS. Ce test CPU complète
+la mesure GPU C2 sans mesurer de pixels. `local_plate_fit` compare les dimensions
+automatiques et imposées pour une plaque et une carte.
+
+### Lot 3 — Mouvement interne
+
+Mesure Windows avec le FFmpeg livré, via le test ignoré `benchmark_motion` exécuté
+explicitement. Chaque proxy synthétique H.264 dure 60 s à 960 × 540 et 24 i/s.
+Le temps à froid inclut le décodage, la comparaison à 4 i/s et l’écriture du cache.
+La génération des proxies est exclue. À chaud, le même profil est relu et comparé.
+Une exécution par signal, sans purge du cache disque du système.
+
+| Signal | Froid (ms) | Chaud (ms) | Fixe | Mobile | Inconnu |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Noir avec zoom intégré | 533,13 | 2,14 | 240 | 0 | 0 |
+| Bruit temporel | 2 973,23 | 2,21 | 0 | 0 | 240 |
+| Travelling sur mire | 760,16 | 2,22 | 91 | 143 | 6 |
+| Mire | 773,23 | 4,54 | 240 | 0 | 0 |
+| Aller-retour sur mire | 547,51 | 1,76 | 10 | 230 | 0 |
+
+Le bruit dépasse la cible de 2 s par minute à froid. Le zoom sur noir ne change aucun
+pixel. Le travelling lent présente des pas sans changement après réduction. Les
+intervalles sont en quarts de seconde, le dernier reprend la dernière différence.
+La luminance seule ne détecte pas un changement de teinte à luminance constante.

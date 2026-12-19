@@ -181,3 +181,58 @@ Tests ciblés de géométrie et de revue réussis. `cargo fmt --all` et
 `cargo clippy --workspace --all-targets -- -D warnings` réussis.
 `cargo test --workspace` exécuté une fois, 325 réussites, 5 ignorés, aucun échec.
 Interface inchangée.
+
+## Lot 3 — seconde moitié
+
+### Réalisation
+
+- A4. `add_marker` et `update_marker` prennent `end`, `reason` et `accepts`.
+  `list_markers` donne la fin explicite ou, à défaut, la borne de scène habituelle.
+  `accepts: []` révoque les dérogations. Les erreurs et les défauts techniques restent
+  exclus. Le rapport détaillé et la sortie MCP distinguent les portions intentionnelles.
+- C1. Taille automatique des plans et cartes, contrôle des dimensions imposées et
+  estimation des occultations dans la scène animée. Le témoin WireGuard conserve la
+  caméra et les autres objets. Seul le VPS disparaît dans la seconde variante.
+- A2. Profil par média sur proxy à 4 i/s, invalidation sur changement de source ou de
+  proxy, conversion des temps et traitement des intervalles inconnus. L’instantané
+  du projet sans proxy indique désormais une mesure manquante.
+
+### Écarts et limites
+
+- Les suggestions sans date ne sont pas acceptées sur une plage. Un repère motivé
+  doit avoir une fin pour porter une dérogation. Les portions restantes conservent
+  le message initial de l’alerte, y compris sa durée initiale.
+- Le contrôle 3D échantillonne les textes directs des plaques, deux fois par seconde
+  avec un maximum de 240 instants. Il ignore les tubes courbes dont la boîte englobe
+  trop de vide. Les boîtes peuvent surestimer un obstacle et un passage bref peut
+  échapper au contrôle. Aucun verdict GPU automatique. Le masquage estimé reste
+  un avertissement. La taille automatique garde les dimensions historiques minimales.
+- Le cache utilise les métadonnées des fichiers. Une substitution qui conserve chemin,
+  taille et date peut lui échapper. Les cas ambigus interrompent le diagnostic fixe.
+  Le bruit dépasse la cible de calcul à froid, voir les mesures dans VALIDATION.
+
+### Commits proposés
+
+Chemins Rust relatifs à `crates/kadra-core/src/` sauf indication contraire. Répartir
+les changements de `review.rs` et `review/tests.rs` par chantier.
+
+1. `Track editorial intentions across timeline edits` — `model.rs`, `command.rs`,
+   `command/range.rs`, `intent.rs`, `intent/tests.rs`, `review.rs`, `review/tests.rs`
+   et sous `crates/kadra-mcp/src/`, `args.rs`, `tools.rs`, `compact.rs`.
+2. `Fit local plate text and flag estimated 3D occlusion` — `scene.rs`,
+   `scene/catalogue.rs`, `scene/read.rs`, `scene/draw.rs`, `scene/widgets.rs`,
+   `scene/solid.rs`, `scene/solid/project.rs`, `scene/tests/wireguard.json`,
+   `review.rs`, `review/text.rs`.
+3. `Cache proxy motion and account for trim and speed in review` — `ffmpeg.rs`,
+   `ffmpeg/motion.rs`, `engine/review.rs`, `review.rs`, `review/pace.rs`, `review/tests.rs`,
+   `review/snapshots/kadra_core__review__tests__report_of_the_sample_project.snap`.
+4. `Document range intentions, 3D review and motion measurements` — sous `docs/`,
+   `ARCHITECTURE.md`, `TODO.md`, `VALIDATION.md`, `IMPLEMENTATION.md`.
+
+### Vérifications
+
+- Tests ciblés des commandes, de la revue, des plaques, du cache et du mouvement réussis.
+- `benchmark_motion` exécuté explicitement avec les cinq signaux synthétiques.
+- `cargo fmt --all` et `cargo clippy --workspace --all-targets -- -D warnings` réussis.
+- `cargo test --workspace` lancé une seule fois pour cette seconde moitié. 333 tests
+  réussis, 6 ignorés, aucun échec. Interface inchangée.

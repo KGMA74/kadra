@@ -240,3 +240,31 @@ centrée séparément. Le retour se fait à la largeur du cadre sauf si `wrap: f
 Le même `gap` sépare les éléments et les lignes. La hauteur de ligne est celle du plus
 grand enfant. La revue transforme les rectangles au repos dans le repère du cadre et
 les réutilise pour les sous-titres et les zones sûres. Elle ne simule pas les animations.
+
+### Repères de plage et revue
+
+Un repère conserve son identifiant et son instant. Sa fin facultative est exclusive.
+Les commandes de coupe et de remplacement transforment les deux bornes comme les repères
+ponctuels. L’historique restaure aussi les plages supprimées. La validation limite
+`accepts` aux suggestions éditoriales et exige une plage motivée. La revue découpe
+les avertissements datés aux bornes. Seules les portions extérieures restent dans la note.
+Les portions acceptées figurent dans `intentional`.
+
+### Texte en volume
+
+Le dessin mesure les enfants texte directs dans le repère de la face. Les dimensions
+omises du plan gardent les minima de 700 et 440. La carte automatique réserve la largeur
+des libellés de la maquette de référence. Les contraintes explicites restent inchangées.
+Pour les scènes 3D, la revue reprend les poses et la caméra du dessin. Elle intersecte
+les segments entre le texte et la caméra avec les boîtes orientées des autres objets.
+Cette estimation CPU produit un avertissement `scene_text_occluded` non dérogeable.
+
+### Mouvement du média
+
+Le moteur analyse chaque proxy vidéo utilisé sur une piste visible, hors images fixes
+et scènes générées. FFmpeg fournit quatre images de luminance à 64 × 36 par seconde.
+Les différences entre images successives donnent trois états, fixe, mobile ou inconnu.
+Le cache `.kadra/motion/<uuid>.json` porte une version et les chemins, tailles et dates
+de modification de la source et du proxy. La revue convertit les intervalles du média
+en temps du montage avec les bornes du clip et sa vitesse. Les intervalles inconnus
+interrompent les passages fixes. Sans mesure, `source_motion` figure dans `unverified`.

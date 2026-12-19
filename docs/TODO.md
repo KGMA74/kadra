@@ -203,8 +203,8 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Bouton « Vérifier le montage » dans la fenêtre d'export : un clic sur un problème mène au passage
 - [x] Textes 2D des piles, grilles et rangées au repos, zones sûres et chevauchement avec les sous-titres
 - [x] Rangées de largeurs variables avec espacement et retour automatique
-- [ ] Profil de mouvement sur proxy et intentions sur plages (A2, A4)
-- [ ] Dimensions automatiques des plaques et cartes (C1)
+- [x] Profil de mouvement sur proxy et intentions sur plages (A2, A4)
+- [x] Dimensions automatiques des plaques et cartes (C1)
 
 ### Mouvement
 - [x] Courbes `expo_out`, `spring`, `cubic_bezier`, `emphasized_decelerate` (entrées, 0,35 s) et `emphasized_accelerate` (sorties, 0,25 s) ; option `easing` des animations nommées
@@ -243,6 +243,6 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 - [x] Afficher le nombre de projets du banc et les mesures manquantes.
 - [x] Lot 1. Fondus sonores, essai de relâchement, largeur des scènes et sous-titres.
 - [x] Lot 2. Destination, cadre, seuils communs, consignes MCP et cadence par genre.
-- [ ] Lot suivant avec C1 — texte de plaque caché par un objet 3D plus proche de la caméra.
-  Reprendre le cas du VPS à 11,5 s et 15 s avec et sans l’objet (VALIDATION, C2).
+- [x] C1 — estimation du masquage du texte de plaque par un objet 3D plus proche de la caméra.
+  Cas du VPS avec et sans l’objet (VALIDATION, C2).
 - [ ] Vérifier les coupes sur le corpus, les masquages en mouvement et les polices système.
