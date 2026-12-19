@@ -201,7 +201,10 @@ Règles de goût vérifiées par du code ; chaque règle d'un skill cite sa sour
 ### `review_edit`
 - [x] `review_edit` : 14 contrôles (scènes, polices, couleurs, taille, zones sûres, contraste mesuré sur l'image, chevauchements, rythme, volume, voix couverte, clics), note sur 100, erreurs et avertissements
 - [x] Bouton « Vérifier le montage » dans la fenêtre d'export : un clic sur un problème mène au passage
-- [ ] Places des éléments de scène rangés par une pile ou une grille : seuls ceux qui donnent `y` sont jugés pour les zones sûres et les chevauchements
+- [x] Textes 2D des piles, grilles et rangées au repos, zones sûres et chevauchement avec les sous-titres
+- [x] Rangées de largeurs variables avec espacement et retour automatique
+- [ ] Profil de mouvement sur proxy et intentions sur plages (A2, A4)
+- [ ] Dimensions automatiques des plaques et cartes (C1)
 
 ### Mouvement
 - [x] Courbes `expo_out`, `spring`, `cubic_bezier`, `emphasized_decelerate` (entrées, 0,35 s) et `emphasized_accelerate` (sorties, 0,25 s) ; option `easing` des animations nommées

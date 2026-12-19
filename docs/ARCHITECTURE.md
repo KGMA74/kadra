@@ -231,3 +231,12 @@ dépend du contenu et peut aussi changer entre versions du serveur.
 Le commentaire `<!-- rule:typo-color-4 -->` donne la clé à fournir dans le champ `rule`
 de `propose_skill_change`. Une citation reste acceptée. `skills/legacy.json` conserve les
 formulations remplacées. Le patch exporte aussi les changements de valeurs par défaut.
+
+### Placement des textes 2D
+
+Dans `scene/draw.rs`, `group_places` centre les enfants et applique l’ancrage de la première
+rangée. Le dessin et la revue partagent ce calcul. Avec `layout: row`, chaque ligne est
+centrée séparément. Le retour se fait à la largeur du cadre sauf si `wrap: false`.
+Le même `gap` sépare les éléments et les lignes. La hauteur de ligne est celle du plus
+grand enfant. La revue transforme les rectangles au repos dans le repère du cadre et
+les réutilise pour les sous-titres et les zones sûres. Elle ne simule pas les animations.

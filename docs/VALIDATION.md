@@ -109,3 +109,11 @@ L'unique passage workspace après reprise a validé 261 tests du core, 22 tests 
 à la liste des champs autorisés dans intent.rs, la suite serveur ciblée passe avec 19 succès
 et un test ignoré. Au total sur ces suites, 322 succès après correction et 5 tests ignorés.
 Les doctests n'ont pas été atteints lors du passage global.
+
+### Lot 3 — Placement 2D
+
+Pour 380, 420 et 520 unités avec un écart de 20, le test `row_centres` vérifie les
+centres par rapport au bloc. À 1 640, les abscisses sont −490, −70 et 420 sur une ligne.
+À 1 000, les centres sont (−220, −40), (200, −40) et (0, 40) pour des hauteurs de 60.
+`packed_text_meets_caption` vérifie une collision à 30 % et son absence à 70 % de hauteur
+pour chaque disposition. Ces tests CPU ne mesurent ni la projection 3D ni le mouvement.

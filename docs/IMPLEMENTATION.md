@@ -149,3 +149,35 @@ D-2 reste en vigueur, sans comparaison D2. Le masquage 3D rejoint C1 au lot suiv
 - `git diff --check` réussi. Aucun commit ni envoi.
 - Après D-8, formatage et Clippy réussis. `cargo test -p kadra-mcp` passe avec 21 tests
   unitaires et 19 tests serveur réussis, un ignoré. Claude relancera la suite complète.
+
+## Lot 3 — Livraison partielle
+
+Ouverture des consignes MCP et C3. La revue utilise les rectangles des textes 2D au
+repos pour les collisions avec les sous-titres et leur centre pour les zones sûres.
+Les autres éléments gardent le contrôle déclaratif. Les libellés identiques peuvent
+rendre ambigu le rapprochement avec ce contrôle. Retour automatique activé par défaut.
+
+### Reste à réaliser
+
+- C1, dimensions locales automatiques des cartes et plans, contraintes explicites,
+  occultation et test avec et sans VPS. Distinguer estimation et confirmation.
+- A2, profil sur proxy à 4 i/s, invalidation, rognage et vitesse, états inconnu et
+  non vérifié, mesures à froid et à chaud sur les cinq signaux.
+- A4, plages et intentions, validation des codes, coupes, remplacement et annulation,
+  lecture des anciens projets et conservation des portions non couvertes des alertes.
+
+### Commits proposés
+
+1. `Introduce Kadra in MCP instructions` — `crates/kadra-mcp/src/prompts.rs`.
+2. `Share packed text placement with review and support wrapping rows` —
+   sous `crates/kadra-core/src/`, `scene.rs`, `scene/draw.rs`, `scene/catalogue.rs`,
+   `review/text.rs` et `review/tests.rs`.
+3. `Document row layout and remaining lot 3 work` — sous `docs/`, `TODO.md`,
+   `ARCHITECTURE.md`, `VALIDATION.md` et `IMPLEMENTATION.md`.
+
+### Vérifications
+
+Tests ciblés de géométrie et de revue réussis. `cargo fmt --all` et
+`cargo clippy --workspace --all-targets -- -D warnings` réussis.
+`cargo test --workspace` exécuté une fois, 325 réussites, 5 ignorés, aucun échec.
+Interface inchangée.
