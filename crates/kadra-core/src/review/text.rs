@@ -17,6 +17,7 @@ const LARGE: f64 = 96.0;
 pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
     let unit = unit(inputs.project);
     let texts = timeline_texts(inputs.project);
+    let vertical = is_vertical(inputs.project);
     let mut issues = Vec::new();
 
     issues.extend(fonts(inputs, &texts));
@@ -40,7 +41,9 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
         }
 
         let place = Place::of(inputs.project, style);
-        if place.bottom > inputs.limits.safe_bottom || place.right > inputs.limits.safe_right {
+        let covered =
+            place.bottom > inputs.limits.safe_bottom || place.right > inputs.limits.safe_right;
+        if vertical && covered {
             let side = if place.bottom > inputs.limits.safe_bottom {
                 "bottom 20%"
             } else {
@@ -84,6 +87,11 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
 }
 
 /// Pixels du projet pour un pixel en 1080 de large.
+/// Les boutons des Shorts, de TikTok et des Reels ne couvrent que les vidéos verticales.
+fn is_vertical(project: &Project) -> bool {
+    project.height > project.width
+}
+
 fn unit(project: &Project) -> f64 {
     f64::from(project.width.min(project.height)) / 1080.0
 }
@@ -128,7 +136,9 @@ impl Place {
     pub(super) fn of(project: &Project, style: &TextStyle) -> Self {
         let (w, h) = (f64::from(project.width), f64::from(project.height));
         let lines: Vec<&str> = style.content.lines().collect();
-        let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
+        // Les astérisques ne marquent que les mots en couleur : ils ne s'affichent pas.
+        let shown = |line: &&str| line.chars().filter(|c| *c != '*').count();
+        let longest = lines.iter().map(shown).max().unwrap_or(0) as f64;
 
         // Une ligne trop longue passe à la ligne : 90 % de la largeur au plus.
         let width = (longest * style.size * 0.55).min(w * 0.9);
@@ -378,10 +388,11 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
                 }
             }
 
-            if object
-                .get("y")
-                .and_then(Value::as_f64)
-                .is_some_and(|y| y > safe_bottom)
+            if is_vertical(inputs.project)
+                && object
+                    .get("y")
+                    .and_then(Value::as_f64)
+                    .is_some_and(|y| y > safe_bottom)
             {
                 low.push(format!("\"{text}\""));
             }

@@ -157,9 +157,24 @@ fn small_or_low_text() {
     style(&mut p).size = 36.0;
     assert_eq!(codes(&p), [IssueCode::TextTooSmall]);
 
+    // 16 lettres à 84 px tiennent avant les boutons de droite ; les astérisques ne comptent
+    // pas, ils ne s'affichent pas.
+    let mut p = clean();
+    style(&mut p).size = 84.0;
+    style(&mut p).content = "Lu dans *10 ans* ?".into();
+    assert!(!codes(&p).contains(&IssueCode::OutsideSafeZone));
+    style(&mut p).content = "Lu dans dix ans, ou plus".into();
+    assert!(codes(&p).contains(&IssueCode::OutsideSafeZone));
+
     let mut p = clean();
     style(&mut p).y = 0.88;
     assert_eq!(codes(&p), [IssueCode::OutsideSafeZone]);
+
+    // En 16:9, pas de boutons d'application par-dessus.
+    (p.width, p.height) = (1920, 1080);
+    assert!(!codes(&p).contains(&IssueCode::OutsideSafeZone));
+    let mut p = clean();
+    style(&mut p).y = 0.88;
 
     let scene = placed(
         json!({ "children": [
