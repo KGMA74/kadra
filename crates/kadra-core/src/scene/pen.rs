@@ -136,16 +136,35 @@ pub(super) struct Ink<'a> {
     pub color: Rgba,
 }
 
-pub(crate) fn caption_width(font: &str, size: f64, line: &str) -> Option<f64> {
+fn caption_ink(font: &str, size: f64) -> Option<(Face<'static>, Face<'static>, f32)> {
     let face = Face::parse(fonts::bundled(font)?.data, 0).ok()?;
     let spare = Face::parse(fonts::scene_font(SPARE)?, 0).ok()?;
+    Some((face, spare, size as f32))
+}
+
+pub(crate) fn caption_width(font: &str, size: f64, line: &str) -> Option<f64> {
+    let (face, spare, size) = caption_ink(font, size)?;
     let ink = Ink {
         face: &face,
         spare: &spare,
-        size: size as f32,
+        size,
         color: WHITE,
     };
     Some(f64::from(ink.width(line)))
+}
+
+/// Enveloppe des glyphes du texte centré, sans les espaces en bord de ligne.
+pub(crate) fn caption_bounds(font: &str, size: f64, text: &str) -> Option<[f64; 4]> {
+    let (face, spare, size) = caption_ink(font, size)?;
+    let ink = Ink {
+        face: &face,
+        spare: &spare,
+        size,
+        color: WHITE,
+    };
+    let path = ink.outline(text)?;
+    let b = path.compute_tight_bounds()?;
+    Some([b.left(), b.top(), b.right(), b.bottom()].map(f64::from))
 }
 
 impl Ink<'_> {

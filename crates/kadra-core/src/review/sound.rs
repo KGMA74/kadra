@@ -6,7 +6,6 @@ use crate::model::TrackKind;
 /// Ce que vise l'export (ITU-R BS.1770, cible pratiquée par YouTube et Spotify).
 const TARGET_LUFS: f64 = -14.0;
 const TOLERANCE_LU: f64 = 1.0;
-const MAX_TRUE_PEAK: f64 = -1.0;
 
 /// Gain que l'export s'autorise pour atteindre la cible (`render::measure_gain`).
 const MAX_GAIN: f64 = 24.0;
@@ -50,12 +49,13 @@ fn loudness(inputs: &Inputs) -> Option<Issue> {
 
     // Le limiteur de l'export rattrape les crêtes ; au-delà de quelques dB, il s'entend.
     let peak = measured.true_peak_db + gain;
-    if peak > MAX_TRUE_PEAK + 3.0 {
+    let ceiling = inputs.limits.max_peak_dbtp;
+    if peak > ceiling + 3.0 {
         return Some(Issue::new(
             IssueCode::LoudnessOff,
             format!(
                 "Brought to {TARGET_LUFS} LUFS, the loudest peak would reach {peak:+.1} dBTP: \
-                 the limiter would squash it audibly (target ≤ {MAX_TRUE_PEAK} dBTP). Lower \
+                 the limiter would squash it audibly (target ≤ {ceiling} dBTP). Lower \
                  the loudest clip or sound effect (set_audio volume_db)."
             ),
         ));
@@ -75,9 +75,9 @@ fn masked(inputs: &Inputs) -> Vec<Issue> {
             Issue::new(
                 IssueCode::VoiceMasked,
                 format!(
-                    "The music is only {:.1} dB under the voice here (at least 8 dB, 12 dB \
+                    "The music is only {:.1} dB under the voice here (at least {} dB, 12 dB \
                      is better). Lower the music there (set_audio) or set_track duck_db.",
-                    passage.margin_db
+                    passage.margin_db, inputs.limits.voice_margin_db
                 ),
             )
             .during(passage.start, passage.end)

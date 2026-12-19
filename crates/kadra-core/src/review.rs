@@ -45,6 +45,7 @@ pub enum IssueCode {
     TextTooSmall,
     /// Texte sous l'interface des applications (bas et droite de l'image).
     OutsideSafeZone,
+    TextOutsideFrame,
     /// Contraste du texte sous 4,5:1.
     LowContrast,
     /// Deux textes au même endroit en même temps.
@@ -57,7 +58,7 @@ pub enum IssueCode {
     DeadTime,
     /// Son de l'export hors de −14 ± 1 LUFS, ou crêtes au-dessus de −1 dBTP.
     LoudnessOff,
-    /// La musique couvre la voix (marge sous 8 dB).
+    /// La musique couvre la voix.
     VoiceMasked,
     /// Son coupé net, sans fondu : un clic.
     AbruptCut,
@@ -69,7 +70,10 @@ pub enum IssueCode {
 impl IssueCode {
     pub fn severity(self) -> Severity {
         match self {
-            Self::SceneTextOverflow | Self::LowContrast | Self::LoudnessOff => Severity::Error,
+            Self::TextOutsideFrame
+            | Self::SceneTextOverflow
+            | Self::LowContrast
+            | Self::LoudnessOff => Severity::Error,
             _ => Severity::Warning,
         }
     }
@@ -159,7 +163,12 @@ pub struct PlacedScene {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
-    /// Plus petit texte, en pixels pour 1080 de large (typo-color).
+    pub min_contrast: f64,
+    pub large_contrast: f64,
+    pub large_text_px: f64,
+    pub voice_margin_db: f64,
+    pub max_peak_dbtp: f64,
+    /// Plus petit texte, en pixels pour 1080 sur le petit côté (typo-color).
     pub min_text_px: f64,
     /// Bas de la zone sûre, en fraction de la hauteur (typo-color).
     pub safe_bottom: f64,
@@ -177,20 +186,7 @@ pub struct Limits {
     pub dead_time_s: f64,
 }
 
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            min_text_px: 42.0,
-            safe_bottom: 0.80,
-            safe_right: 0.88,
-            max_families: 2,
-            max_accents: 2,
-            static_shot_s: 3.0,
-            hook_s: 1.5,
-            dead_time_s: 0.6,
-        }
-    }
-}
+mod defaults;
 
 /// Ce qui se mesure en rendant le montage.
 #[derive(Default)]

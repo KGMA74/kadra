@@ -17,7 +17,7 @@ mod draw;
 pub(crate) use draw::overflows;
 mod motion;
 mod pen;
-pub(crate) use pen::caption_width;
+pub(crate) use pen::{caption_bounds, caption_width};
 mod photo;
 mod presets;
 mod read;

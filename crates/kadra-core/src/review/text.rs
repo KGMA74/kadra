@@ -9,15 +9,10 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::model::{Clip, TextStyle, TrackKind, TrackRole};
 
-/// WCAG 2.2, SC 1.4.3 : 4,5:1, et 3:1 pour un grand texte.
-const CONTRAST: f64 = 4.5;
-const CONTRAST_LARGE: f64 = 3.0;
-const LARGE: f64 = 96.0;
-
 pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
     let unit = unit(inputs.project);
     let texts = timeline_texts(inputs.project);
-    let vertical = is_vertical(inputs.project);
+    let overlays = has_overlays(inputs.project);
     let mut issues = Vec::new();
 
     issues.extend(fonts(inputs, &texts));
@@ -43,11 +38,16 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
         let place = Place::of(inputs.project, style);
         let covered =
             place.bottom > inputs.limits.safe_bottom || place.right > inputs.limits.safe_right;
-        if vertical && covered {
+        if crosses_frame(inputs.project, style) {
+            issues.push(at(Issue::new(
+                IssueCode::TextOutsideFrame,
+                format!("Text {what} crosses the frame edge. Move it inward or reduce its size."),
+            )));
+        } else if overlays && covered {
             let side = if place.bottom > inputs.limits.safe_bottom {
-                "bottom 20%"
+                "bottom overlay area"
             } else {
-                "right 12%"
+                "right overlay area"
             };
             issues.push(at(Issue::new(
                 IssueCode::OutsideSafeZone,
@@ -64,10 +64,10 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
         }
 
         if let Some((ratio, against)) = contrast(inputs, clip, style, unit) {
-            let needed = if style.size >= LARGE * unit {
-                CONTRAST_LARGE
+            let needed = if style.size >= inputs.limits.large_text_px * unit {
+                inputs.limits.large_contrast
             } else {
-                CONTRAST
+                inputs.limits.min_contrast
             };
             if ratio < needed {
                 issues.push(at(Issue::new(
@@ -86,12 +86,15 @@ pub(super) fn check(inputs: &Inputs) -> Vec<Issue> {
     issues
 }
 
-/// Pixels du projet pour un pixel en 1080 de large.
-/// Les boutons des Shorts, de TikTok et des Reels ne couvrent que les vidéos verticales.
-fn is_vertical(project: &Project) -> bool {
-    project.height > project.width
+/// Une destination explicite prime sur le format.
+fn has_overlays(project: &Project) -> bool {
+    match project.publish.destination.as_deref() {
+        Some(name) => matches!(name, "shorts" | "tiktok" | "reels"),
+        None => project.height > project.width,
+    }
 }
 
+/// Pixels du projet pour un pixel sur le petit côté de référence.
 fn unit(project: &Project) -> f64 {
     f64::from(project.width.min(project.height)) / 1080.0
 }
@@ -135,6 +138,24 @@ fn caption_width(style: &TextStyle, line: &str) -> f64 {
     let shown = line.replace('*', "");
     crate::scene::caption_width(&style.font, style.size, &shown)
         .unwrap_or_else(|| shown.chars().count() as f64 * style.size * 0.55)
+}
+
+/// Le mode ASS WrapStyle 2 conserve les retours explicites. Une largeur estimée
+/// pour une police système ne permet pas de confirmer une sortie du cadre.
+fn crosses_frame(project: &Project, style: &TextStyle) -> bool {
+    // Le texte est centré sur son ancre, même sans métriques locales.
+    if [style.x, style.y].iter().any(|&v| v <= 0.0 || v >= 1.0) {
+        return !style.content.trim().is_empty();
+    }
+    let text = style.content.replace('*', "");
+    let Some([left, top, right, bottom]) =
+        crate::scene::caption_bounds(&style.font, style.size, &text)
+    else {
+        return false;
+    };
+    let (w, h) = (f64::from(project.width), f64::from(project.height));
+    let (x, y) = (style.x * w, style.y * h);
+    x + left < 0.0 || x + right > w || y + top < 0.0 || y + bottom > h
 }
 
 /// Boîte approchée d'un texte, en fractions de l'image.
@@ -376,10 +397,12 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
     let Limits {
         min_text_px: min,
         safe_bottom,
+        safe_right,
         ..
     } = *inputs.limits;
     let mut issues = Vec::new();
     let unit = unit(inputs.project);
+    let min = min * unit;
     let width = f64::from(inputs.project.width);
 
     for placed in inputs.scenes {
@@ -410,17 +433,18 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
                 } else {
                     size
                 };
-                if size < min * unit {
+                if size < min {
                     small.push(format!("\"{text}\" ({size:.0} px)"));
                 }
             }
 
-            if is_vertical(inputs.project)
-                && object
-                    .get("y")
+            let past = |axis: &str, limit: f64| {
+                object
+                    .get(axis)
                     .and_then(Value::as_f64)
-                    .is_some_and(|y| y > safe_bottom)
-            {
+                    .is_some_and(|v| v > limit)
+            };
+            if has_overlays(inputs.project) && (past("y", safe_bottom) || past("x", safe_right)) {
                 low.push(format!("\"{text}\""));
             }
         });
@@ -441,8 +465,8 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
             issues.push(during(Issue::new(
                 IssueCode::OutsideSafeZone,
                 format!(
-                    "In scene \"{}\", {} sit in the bottom 20%, possibly under the app buttons: \
-                     move them above y 0.8.",
+                    "In scene \"{}\", {} may sit under app buttons: \
+                     check y below {safe_bottom} and x below {safe_right}.",
                     placed.name,
                     low.join(", ")
                 ),
@@ -450,12 +474,13 @@ fn scene_texts(inputs: &Inputs) -> Vec<Issue> {
         }
 
         if let Some((ratio, text)) = scene_contrast(&placed.scene, &placed.value) {
-            if ratio < CONTRAST {
+            let needed = inputs.limits.min_contrast;
+            if ratio < needed {
                 issues.push(during(Issue::new(
                     IssueCode::LowContrast,
                     format!(
                         "Scene \"{}\": \"{text}\" has a contrast of {ratio:.1}:1 against the \
-                         scene's background (at least {CONTRAST}:1). Change its color or the \
+                         scene's background (at least {needed}:1). Change its color or the \
                          theme colors.",
                         placed.name
                     ),

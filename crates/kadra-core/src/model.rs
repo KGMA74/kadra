@@ -73,6 +73,8 @@ pub const MAX_HASHTAGS: usize = 30;
 /// Ce qu'on colle sur YouTube et TikTok en publiant. Les hashtags sont gardés sans `#`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Publish {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
@@ -88,6 +90,10 @@ pub struct Publish {
 impl Publish {
     /// Texte nettoyé : hashtags sans `#` ni espace, sans doublon.
     pub fn normalized(mut self) -> Self {
+        self.destination = self
+            .destination
+            .map(|d| d.trim().to_ascii_lowercase())
+            .filter(|d| !d.is_empty());
         self.title = self.title.trim().into();
         self.description = self.description.trim().into();
         self.link = self.link.trim().into();
@@ -105,6 +111,13 @@ impl Publish {
     }
 
     pub fn validate(&self) -> Result<()> {
+        if self.destination.as_ref().is_some_and(|d| {
+            d.len() > 32 || !d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        }) {
+            return Err(Error::invalid(
+                "destination attend un nom court de plateforme",
+            ));
+        }
         if self.title.chars().count() > MAX_TITLE {
             return Err(Error::invalid(format!(
                 "le titre fait {MAX_TITLE} caractères au plus"

@@ -241,6 +241,8 @@ pub enum EditIntent {
 
     /// Les champs absents ne changent pas.
     SetPublish {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        destination: Option<String>,
         title: Option<String>,
         description: Option<String>,
         hashtags: Option<Vec<String>>,
@@ -378,7 +380,7 @@ const FIELDS: &[(&str, &[&[&str]])] = &[
     ("set_script", &[&["script"]]),
     (
         "set_publish",
-        &[&["title", "description", "hashtags", "link"]],
+        &[&["title", "description", "hashtags", "link", "destination"]],
     ),
     ("cut_ranges", &[&["ranges"]]),
 ];
@@ -1152,6 +1154,7 @@ impl EditIntent {
             Self::SetScript { script } => (Box::new(SetScript::new(script)), None),
 
             Self::SetPublish {
+                destination,
                 title,
                 description,
                 hashtags,
@@ -1159,6 +1162,7 @@ impl EditIntent {
             } => {
                 let current = project.publish.clone();
                 let publish = Publish {
+                    destination: destination.or(current.destination),
                     title: title.unwrap_or(current.title),
                     description: description.unwrap_or(current.description),
                     hashtags: hashtags.unwrap_or(current.hashtags),

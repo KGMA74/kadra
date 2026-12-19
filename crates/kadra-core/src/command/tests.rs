@@ -428,6 +428,7 @@ fn script_is_written_and_restored() {
 #[test]
 fn publish_info_is_written_and_restored() {
     let publish = Publish {
+        destination: Some("web".into()),
         title: "Trois astuces".into(),
         description: "La troisième change tout.".into(),
         hashtags: vec!["cuisine".into()],

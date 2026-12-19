@@ -515,3 +515,32 @@ fn overflow_blocks_scene() {
         .iter()
         .any(|i| i.code == IssueCode::SceneTextOverflow));
 }
+
+#[test]
+fn destination_overrides_orientation() {
+    let mut p = clean();
+    style(&mut p).content = "A".into();
+    style(&mut p).x = 0.91;
+    style(&mut p).y = 0.9;
+    for (w, h, expected) in [(1080, 1920, true), (1920, 1080, false), (1080, 1080, false)] {
+        (p.width, p.height) = (w, h);
+        assert_eq!(codes(&p).contains(&IssueCode::OutsideSafeZone), expected);
+    }
+    p.publish.destination = Some("shorts".into());
+    assert!(codes(&p).contains(&IssueCode::OutsideSafeZone));
+    p.height = 1920;
+    p.publish.destination = Some("web".into());
+    assert!(codes(&p).is_empty());
+    style(&mut p).x = 1.0;
+    let report = review(&p, &[], &[], &Measures::default());
+    assert_eq!(report.errors[0].code, IssueCode::TextOutsideFrame);
+}
+
+#[test]
+fn measured_text_crosses_landscape_frame() {
+    let mut p = clean();
+    (p.width, p.height) = (1920, 1080);
+    style(&mut p).font = "Inter".into();
+    style(&mut p).x = 0.98;
+    assert_eq!(codes(&p), [IssueCode::TextOutsideFrame]);
+}
