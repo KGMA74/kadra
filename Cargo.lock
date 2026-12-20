@@ -2241,7 +2241,7 @@ dependencies = [
 
 [[package]]
 name = "kadra"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "kadra-core",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "kadra-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dunce",
  "insta",
@@ -2288,7 +2288,7 @@ dependencies = [
 
 [[package]]
 name = "kadra-mcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
